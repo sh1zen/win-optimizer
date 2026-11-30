@@ -1,5 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -16,7 +15,6 @@ using WinOptimizer.Core.Features.Common.Services;
 using WinOptimizer.UI.Features.Common.Controls;
 using WinOptimizer.UI.Features.Common.Helpers;
 using WinOptimizer.UI.Features.Common.Interfaces;
-using WinOptimizer.UI.Features.Common.Resources;
 using WinOptimizer.UI.Features.Common.Services;
 using WinOptimizer.UI.Features.Common.Utilities;
 using WinOptimizer.UI.Features.Dashboard;
@@ -24,7 +22,6 @@ using WinOptimizer.UI.Helpers;
 using WinOptimizer.UI.Features.Extensions;
 using WinOptimizer.UI.Features.Extensions.Notch;
 using WinOptimizer.UI.Features.Extensions.ViewModels;
-using WinOptimizer.UI.Features.Settings.ViewModels;
 using WinOptimizer.UI.ViewModels;
 using System;
 using System.ComponentModel;
@@ -39,7 +36,6 @@ namespace WinOptimizer.UI;
 /// </summary>
 public sealed partial class MainWindow : Window, INotifyPropertyChanged
 {
-    private const float BackgroundTintOpacity = 0.98f;
     private MainWindowViewModel? _viewModel;
     private WindowSizeManager? _windowSizeManager;
     private Task? _windowPlacementInitialization;
@@ -123,7 +119,7 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
     }
 
     /// <summary>Builds the shell in the existing window after storage and preferences are available.</summary>
-    internal void InitializeShell(WindowBackgroundPreferencesViewModel backgroundPreferences, AppColorResources colors)
+    internal void InitializeShell()
     {
         if (_shellInitialized || IsClosed) return;
         var requestedTheme = _loadingView.RequestedTheme;
@@ -132,7 +128,6 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
         TitleBarIcon.Source = new BitmapImage(new Uri(AppBranding.ImageUri));
         _pageFadeTransition = new PageFadeTransition(ContentFrame);
         RootGrid.RequestedTheme = requestedTheme;
-        InitializeBackground(backgroundPreferences, colors);
         _loadingView.RequestedTheme = ElementTheme.Default;
         LoadingOverlay.Children.Add(_loadingView);
         _shellInitialized = true;
@@ -168,35 +163,6 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
         NavSidebar.SizeChanged += (_, _) => UpdateSidebarLayout();
 
         // Set default navigation after sidebar is loaded
-    }
-
-    /// <summary>Updates the native background when Settings changes the shared preference.</summary>
-    private void InitializeBackground(WindowBackgroundPreferencesViewModel preferences, AppColorResources colors)
-    {
-        if (!DesktopAcrylicController.IsSupported()) return;
-
-        void ApplyBackground()
-        {
-            if (preferences.IsBlurEnabled)
-            {
-                SystemBackdrop ??= new TintedDesktopBackdrop(BackgroundTintOpacity, colors.GetCanvasColor);
-                SolidCanvas.Visibility = Visibility.Collapsed;
-            }
-            else
-            {
-                SolidCanvas.Visibility = Visibility.Visible;
-                SystemBackdrop = null;
-            }
-        }
-
-        void OnBackgroundChanged(object? sender, PropertyChangedEventArgs args)
-        {
-            if (args.PropertyName == nameof(WindowBackgroundPreferencesViewModel.IsBlurEnabled)) ApplyBackground();
-        }
-
-        ApplyBackground();
-        preferences.PropertyChanged += OnBackgroundChanged;
-        Closed += (_, _) => preferences.PropertyChanged -= OnBackgroundChanged;
     }
 
     /// <summary>Waits for the actual loading frame before constructing the full shell.</summary>
@@ -316,8 +282,7 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
                     App.Services.GetRequiredService<WinOptimizer.UI.Features.Drivers.ViewModels.DriverSettingsViewModel>().FlushAsync(),
                     App.Services.GetRequiredService<WinOptimizer.UI.Features.Settings.ViewModels.UpdatePreferencesViewModel>().FlushAsync(),
                     App.Services.GetRequiredService<WinOptimizer.UI.Features.Settings.ViewModels.SidebarPreferencesViewModel>().FlushAsync(),
-                    App.Services.GetRequiredService<WinOptimizer.UI.Features.Settings.ViewModels.AppColorPreferencesViewModel>().FlushAsync(),
-                    App.Services.GetRequiredService<WindowBackgroundPreferencesViewModel>().FlushAsync());
+                    App.Services.GetRequiredService<WinOptimizer.UI.Features.Settings.ViewModels.AppColorPreferencesViewModel>().FlushAsync());
             };
 
             this.AppWindow.Closing += async (sender, args) =>

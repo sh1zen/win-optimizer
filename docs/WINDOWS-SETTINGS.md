@@ -41,6 +41,8 @@ signed-in user's and all-users profiles. Select **Manage VPN in Windows** to
 open Windows Settings.
 
 Use **Reload** to reread VPN profiles and current Windows network settings.
+Network tuning shows settings whose current value differs from the suggested
+value. Select **Show all** beside search to include every tuning setting.
 In **Network settings → TCP behavior**, use **TCP receive-window auto-tuning** to
 choose a level such as **Normal**. In **Network settings → Network offloading**,
 use **Receive-side scaling (RSS)** to turn RSS on or off. Confirm each change.

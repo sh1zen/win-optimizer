@@ -70,9 +70,6 @@ public class SettingsViewModelTests
         _mockPreferencesService.Setup(p => p.SetPreferenceAsync(UserPreferenceKeys.Updates, It.IsAny<UpdateOptions>())).ReturnsAsync(OperationResult.Succeeded());
         _mockPreferencesService.Setup(p => p.GetPreferenceAsync(UserPreferenceKeys.SidebarExpanded, true)).ReturnsAsync(true);
         _mockPreferencesService.Setup(p => p.GetPreferenceAsync(UserPreferenceKeys.AppColor, "Blue")).ReturnsAsync("Blue");
-        _mockPreferencesService.Setup(p => p.GetPreferenceAsync(UserPreferenceKeys.BlurWindowBackground, It.IsAny<bool>()))
-            .ReturnsAsync((string _, bool defaultValue) => defaultValue);
-        _mockPreferencesService.Setup(p => p.SetPreferenceAsync(UserPreferenceKeys.BlurWindowBackground, It.IsAny<bool>())).ReturnsAsync(OperationResult.Succeeded());
         _mockPreferencesService.Setup(p => p.SetPreferenceAsync(UserPreferenceKeys.SidebarExpanded, It.IsAny<bool>())).ReturnsAsync(OperationResult.Succeeded());
         _mockPreferencesService.Setup(p => p.SetPreferenceAsync(It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync(OperationResult.Succeeded());
     }
@@ -104,7 +101,7 @@ public class SettingsViewModelTests
             new SidebarPreferencesViewModel(_mockPreferencesService.Object, _mockLocalization.Object),
             new AppColorPreferencesViewModel(_mockPreferencesService.Object, _mockLocalization.Object,
                 new WinOptimizer.UI.Features.Common.Resources.AppColorResources()),
-            new WindowBackgroundPreferencesViewModel(_mockPreferencesService.Object, _mockLocalization.Object), _retention.Object,
+            _retention.Object,
             new ApplicationStartupViewModel(_autoruns.Object, _mockLocalization.Object, _mode.Object,
                 new ExtensionTestDispatcher(), Mock.Of<ITaskProgressService>()));
     }
@@ -366,7 +363,7 @@ public class SettingsViewModelTests
     }
 
     [Fact]
-    public async Task AccountSearchFindsAllProfileScopedCategories_AndFooterUsesTheirOwnSelections()
+    public async Task AccountSearchFindsAllProfileScopedCategories_AndEachUsesItsOwnSelections()
     {
         using var vm = CreateViewModel();
         await vm.InitializeAsync();
@@ -408,7 +405,6 @@ public class SettingsViewModelTests
         _mockLocalization.SetupGet(service => service.CurrentLanguage).Returns("fr");
         _mockLocalization.Setup(service => service.SetLanguage("en")).Returns(true);
         _mockThemeService.SetupGet(service => service.CurrentTheme).Returns(WinOptimizerTheme.DarkNative);
-        _mockPreferencesService.Setup(p => p.GetPreferenceAsync(UserPreferenceKeys.BlurWindowBackground, It.IsAny<bool>())).ReturnsAsync(true);
         using var vm = CreateViewModel();
         await vm.InitializeAsync();
         vm.Cleaner.MinimumAgeDays = 30;
@@ -426,11 +422,9 @@ public class SettingsViewModelTests
         vm.SelectedTheme.Should().Be(WinOptimizerTheme.System);
         vm.SidebarPreferences.IsExpanded.Should().BeTrue();
         vm.AppColorPreferences.SelectedColor.Should().Be(WinOptimizer.UI.Features.Common.Resources.AppColor.Blue);
-        vm.WindowBackgroundPreferences.IsBlurEnabled.Should().BeFalse();
         _mockLocalization.Verify(service => service.SetLanguage("en"), Times.Once);
         _mockPreferencesService.Verify(service => service.SetPreferenceAsync("Language", "en"), Times.Once);
         _mockThemeService.Verify(service => service.SetTheme(WinOptimizerTheme.System), Times.Once);
-        _mockPreferencesService.Verify(service => service.SetPreferenceAsync(UserPreferenceKeys.BlurWindowBackground, false), Times.Once);
         vm.Cleaner.Options.MinimumAgeDays.Should().Be(30);
         vm.Drivers.Options.OnlyWhqlUpdates.Should().BeFalse();
         _retention.Verify(service => service.UpdateRetentionAsync(It.IsAny<int>()), Times.Never);
@@ -463,8 +457,6 @@ public class SettingsViewModelTests
     [InlineData("Settings_AppColor")]
     [InlineData("Settings_AppColorDescription")]
     [InlineData("Settings_AppColor_Purple")]
-    [InlineData("Settings_BlurWindowBackground")]
-    [InlineData("Settings_BlurWindowBackgroundDescription")]
     [InlineData("Settings_Info")]
     [InlineData("Dialog_Update_CurrentVersion")]
     [InlineData("Menu_CheckForUpdates")]

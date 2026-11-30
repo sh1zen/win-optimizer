@@ -60,7 +60,7 @@ public sealed class SettingsPageTests
             Assert.Equal(Visibility.Visible, general.Visibility);
             var generalCards = Descendants<CommunityToolkit.WinUI.Controls.SettingsCard>(general).ToArray();
             var appearanceCards = general.Children.OfType<CommunityToolkit.WinUI.Controls.SettingsCard>().ToArray();
-            Assert.Equal(new[] { viewModel.LanguageHeader, viewModel.ThemeHeader, viewModel.WindowBackgroundPreferences.Label,
+            Assert.Equal(new[] { viewModel.LanguageHeader, viewModel.ThemeHeader,
                     viewModel.SidebarPreferences.ExpandedLabel, viewModel.AppColorPreferences.Label },
                 appearanceCards.Select(card => Assert.IsType<string>(card.Header)));
             foreach (var (previous, next) in appearanceCards.Zip(appearanceCards.Skip(1)))
@@ -116,6 +116,19 @@ public sealed class SettingsPageTests
             Assert.Same(settingsPage, page);
             Assert.Equal(SettingsCategory.Registry, page.ViewModel.SelectedCategory?.Category);
             Assert.Same(page.ViewModel.Cleaner, Descendants<CleanerSettingsControl>(page).Single().ViewModel);
+            page.Height = 430;
+            await RenderCurrentSettingsAsync(frame);
+            var detailsScroll = Assert.IsType<ScrollViewer>(page.FindName("PreferenceDetailsScroll"));
+            var accountHeading = Assert.Single(Descendants<TextBlock>(detailsScroll),
+                text => text.Text == viewModel.Cleaner.RegistryAccountsLabel);
+            Assert.True(detailsScroll.ScrollableHeight > 0);
+            Assert.True(accountHeading.TransformToVisual(detailsScroll).TransformPoint(default).Y >= detailsScroll.ActualHeight);
+            Assert.True(detailsScroll.ChangeView(null, detailsScroll.ScrollableHeight, null, disableAnimation: true));
+            await RenderCurrentSettingsAsync(frame);
+            var headingTop = accountHeading.TransformToVisual(detailsScroll).TransformPoint(default).Y;
+            Assert.InRange(headingTop, 0, detailsScroll.ActualHeight - accountHeading.ActualHeight);
+            detailsScroll.ChangeView(null, 0, null, disableAnimation: true);
+            page.ClearValue(FrameworkElement.HeightProperty);
             viewModel.Query = "";
             categories = Assert.IsType<ListView>(page.FindName("CategoryList"));
             categories.SelectedItem = page.ViewModel.Categories.Single(item => item.Category == SettingsCategory.Drivers);
@@ -125,7 +138,25 @@ public sealed class SettingsPageTests
             Assert.Same(initialization, page.ViewModel.InitializeAsync());
             Assert.IsType<SuppressNavigationTransitionInfo>(Assert.IsType<NavigationThemeTransition>(Assert.Single(page.Transitions)).DefaultNavigationTransitionInfo);
             Assert.Equal(SettingsCategory.Drivers, page.ViewModel.SelectedCategory?.Category);
-            Assert.Same(page.ViewModel.Drivers, Descendants<DriverSettingsControl>(page).Single().ViewModel);
+            var driverSettings = Descendants<DriverSettingsControl>(page).Single();
+            Assert.Same(page.ViewModel.Drivers, driverSettings.ViewModel);
+            var sourcesList = Assert.IsType<ItemsControl>(driverSettings.FindName("DriverSourcesList"));
+            var sourceSwitches = Descendants<ToggleSwitch>(sourcesList).ToArray();
+            Assert.Equal(viewModel.Drivers.SourceChoices.Select(choice => choice.Name),
+                sourceSwitches.Select(toggle => AutomationProperties.GetName(toggle)));
+            Assert.All(sourceSwitches, toggle => Assert.True(toggle.IsEnabled && toggle.IsOn));
+            for (var index = 1; index < sourceSwitches.Length; index++)
+                Assert.True(sourceSwitches[index].TransformToVisual(sourceSwitches[index - 1]).TransformPoint(default).Y > 0);
+            var firstSource = viewModel.Drivers.SourceChoices[0];
+            var sourceToggle = new ToggleSwitchAutomationPeer(sourceSwitches[0]);
+            sourceToggle.Toggle();
+            Assert.True(await viewModel.Drivers.FlushAsync());
+            Assert.False(viewModel.Drivers.Options.Sources.HasFlag(firstSource.Source));
+            Assert.All(viewModel.Drivers.SourceChoices.Skip(1),
+                choice => Assert.True(viewModel.Drivers.Options.Sources.HasFlag(choice.Source)));
+            sourceToggle.Toggle();
+            Assert.True(await viewModel.Drivers.FlushAsync());
+            Assert.True(viewModel.Drivers.Options.Sources.HasFlag(firstSource.Source));
 
             frame.GoBack();
             page = await RenderCurrentSettingsAsync(frame);
@@ -193,12 +224,6 @@ public sealed class SettingsPageTests
             Assert.Equal("en", language.SelectedValue);
             Assert.Same(viewModel.SelectedThemeOption, Assert.IsType<ComboBox>(page.FindName("ThemePicker")).SelectedItem);
             Assert.Same(viewModel.AppColorPreferences.SelectedOption, Assert.IsType<ComboBox>(page.FindName("AppColorPicker")).SelectedItem);
-            var backgroundToggle = Assert.IsType<ToggleSwitch>(page.FindName("WindowBackgroundToggle"));
-            Assert.True(backgroundToggle.IsEnabled);
-            Assert.False(backgroundToggle.IsOn);
-            backgroundToggle.IsOn = true;
-            Assert.True(viewModel.WindowBackgroundPreferences.IsBlurEnabled);
-            Assert.True(await viewModel.WindowBackgroundPreferences.FlushAsync());
 
             page.Width = 600;
             await RenderCurrentSettingsAsync(frame);

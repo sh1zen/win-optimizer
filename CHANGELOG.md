@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Use a solid, theme-aware background for the main window.
+- Focus Network settings on values that differ from their suggestions, with a Show all toggle.
+- Give each driver scan source its own switch in a vertical list.
+
+### Fixed
+
+- Scroll Cleaner options and account selection together in Settings.
+
 ## [v26.11.27] - 2026-11-27
 
 ### Added

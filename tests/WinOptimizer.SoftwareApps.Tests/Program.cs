@@ -165,7 +165,8 @@ public sealed partial class SortingTestApplication(string resultPath) : WinOptim
         var shell = (Grid)window.Content;
         var colors = Resources.MergedDictionaries.OfType<AppColorResources>().Single();
         colors.Apply(AppColor.Purple);
-        shell.Background = new SolidColorBrush(colors.GetCanvasColor(true));
+        var darkPalette = Assert.IsType<ResourceDictionary>(colors.ThemeDictionaries["Default"]);
+        shell.Background = new SolidColorBrush(Assert.IsType<SolidColorBrush>(darkPalette["AppCanvasBrush"]).Color);
         shell.RequestedTheme = ElementTheme.Dark;
         var page = new SoftwareAppsPage { Margin = new Thickness(14, 0, 14, 0) };
         shell.Children.Add(page);

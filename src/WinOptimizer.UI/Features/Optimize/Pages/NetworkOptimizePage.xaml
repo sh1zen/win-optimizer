@@ -167,13 +167,20 @@
                 </Border>
             </Grid>
             <StackPanel x:Name="NetworkSettingsSection" Spacing="12" Margin="0,12,0,0">
-                <Grid ColumnSpacing="16">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*" MaxWidth="320"/></Grid.ColumnDefinitions>
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*" MaxWidth="320"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
                     <TextBlock Text="{x:Bind ViewModel.SettingsTitle}" Style="{StaticResource SubtitleTextBlockStyle}"
                                TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2"/>
                     <AutoSuggestBox x:Name="NetworkSettingsSearch" Grid.Column="1" QueryIcon="Find"
                                     PlaceholderText="{x:Bind ViewModel.SettingsSearchLabel}" AutomationProperties.Name="{x:Bind ViewModel.SettingsSearchLabel}"
                                     Text="{x:Bind ViewModel.SettingsSearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                    <ToggleButton x:Name="ShowAllNetworkSettings" Grid.Column="2" VerticalAlignment="Center"
+                                  Content="{x:Bind ViewModel.ShowAllSettingsLabel}"
+                                  IsChecked="{x:Bind ViewModel.ShowAllSettings, Mode=TwoWay}"/>
                 </Grid>
                 <TextBlock Text="{x:Bind ViewModel.NoSettingsMatchesLabel}" Visibility="{x:Bind ViewModel.HasNoSettingsMatches}"
                            TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.LiveSetting="Polite"/>

@@ -24,8 +24,8 @@ plan.
 
 Use **Settings → Cleaner** to change the scan targets, file age, registry
 categories, deep scan, cache locations, or drive. Privacy, junk, registry,
-and shortcut scans each have an account selection. Cleaner selects the
-signed-in account by default. Clear all accounts to scan only the enabled
+and shortcut scans each have an **Accounts to scan** card below their options.
+Cleaner selects the signed-in account by default. Clear all accounts to scan only the enabled
 common locations. Cleaner reports unavailable profiles.
 
 ## Scan coverage and protections

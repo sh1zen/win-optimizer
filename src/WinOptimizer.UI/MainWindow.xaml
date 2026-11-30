@@ -11,7 +11,7 @@
     Title="win-optimizer">
 
     <Grid x:Name="RootGrid" Loaded="RootGrid_Loaded" PreviewKeyDown="RootGrid_PreviewKeyDown"
-          Background="Transparent" KeyboardAcceleratorPlacementMode="Hidden">
+          Background="{ThemeResource AppCanvasBrush}" KeyboardAcceleratorPlacementMode="Hidden">
         <Grid.KeyboardAccelerators>
             <!-- Ctrl+1-5: Navigate to sections -->
             <KeyboardAccelerator Key="Number1" Modifiers="Control" Invoked="NavigateAccelerator_Invoked"/>
@@ -40,8 +40,6 @@
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <Border x:Name="SolidCanvas" Grid.RowSpan="3" Grid.ColumnSpan="2"
-                Background="{ThemeResource AppCanvasBrush}" IsHitTestVisible="False"/>
         <Grid x:Name="SidebarSurface" Grid.RowSpan="3"
               Background="{ThemeResource AppSurfaceBrush}" IsHitTestVisible="False">
             <Rectangle x:Name="SidebarSeparator" Width="1" HorizontalAlignment="Right"

@@ -132,7 +132,6 @@ public static class UIServicesExtensions
         services.AddTransient<WinOptimizer.UI.Features.Settings.ViewModels.LogsAndHistoryViewModel>();
         services.AddSingleton<WinOptimizer.UI.Features.Settings.ViewModels.UpdatePreferencesViewModel>();
         services.AddSingleton<WinOptimizer.UI.Features.Settings.ViewModels.SidebarPreferencesViewModel>();
-        services.AddSingleton<WinOptimizer.UI.Features.Settings.ViewModels.WindowBackgroundPreferencesViewModel>();
         services.AddSingleton(_ => Microsoft.UI.Xaml.Application.Current.Resources.MergedDictionaries
             .OfType<WinOptimizer.UI.Features.Common.Resources.AppColorResources>().Single());
         services.AddSingleton<WinOptimizer.UI.Features.Settings.ViewModels.AppColorPreferencesViewModel>();

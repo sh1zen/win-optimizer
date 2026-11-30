@@ -78,6 +78,8 @@ to Cloudflare. Compare with the previous result, configure DNS in the
 **Network** card, and manage Windows VPN profiles. In **Network settings**, edit
 TCP auto-tuning and RSS individually, limit background download bandwidth on
 supported Windows editions, and compare saved original values with suggested values.
+Choose **Show all** beside search to include tuning settings that already match
+their suggested value.
 
 [Measure and tune the connection](docs/WINDOWS-SETTINGS.md#internet)
 

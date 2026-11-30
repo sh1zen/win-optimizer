@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Moq;
@@ -123,6 +124,19 @@ public sealed partial class NetworkTestApplication(string outputDirectory) : Win
             shell.Children.Add(page); await loaded.Task; await Task.Delay(80); shell.UpdateLayout();
             Assert.Equal(26, vm.Choices.Count);
             Assert.False(vm.IsError);
+            var showAll = Assert.IsType<ToggleButton>(page.FindName("ShowAllNetworkSettings"));
+            Assert.Equal(false, showAll.IsChecked);
+            Assert.Equal(strings["OptimizeNetwork_ShowAll"], showAll.Content);
+            var initialVisible = vm.Choices.Where(choice => choice.IsVisible).Select(choice => choice.Definition.Id).ToArray();
+            Assert.Contains("ipv4-hop-limit", initialVisible);
+            Assert.DoesNotContain(NetworkTuningCatalog.AutoTuningId, initialVisible);
+            Assert.DoesNotContain("tcp-timestamps", initialVisible);
+            Assert.DoesNotContain("delivery-background-limit", initialVisible);
+            Assert.False(vm.Groups.Single(group => group.Choices.Any(choice => choice.Definition.Id == "delivery-background-limit")).IsVisible);
+            var allOptionsToggle = (IToggleProvider)new ToggleButtonAutomationPeer(showAll).GetPattern(PatternInterface.Toggle);
+            allOptionsToggle.Toggle();
+            Assert.True(vm.ShowAllSettings);
+            shell.UpdateLayout();
             Assert.Equal(11, Descendants<ToggleSwitch>(page).Count(control => control.Visibility == Visibility.Visible));
             Assert.Equal(13, Descendants<NumberBox>(page).Count(control => control.Visibility == Visibility.Visible));
             var selectors = Descendants<ComboBox>(page)
@@ -257,12 +271,33 @@ public sealed partial class NetworkTestApplication(string outputDirectory) : Win
             Assert.All(settingRows, row => Assert.Equal(Visibility.Visible, row.Visibility));
             Assert.Equal(Visibility.Visible, dnsControls.Visibility);
             Assert.Equal(Visibility.Visible, vpnCard.Visibility);
+
+            search.Text = "Timestamps";
+            allOptionsToggle.Toggle();
+            Assert.False(vm.ShowAllSettings);
+            Assert.True(vm.HasNoSettingsMatches);
+            states = states.Select(state => state.Id == "tcp-timestamps" ? state with { Value = "Enabled" } : state).ToArray();
+            await vm.RefreshAsync();
+            var differingRow = Assert.Single(settingRows, row => row.Visibility == Visibility.Visible);
+            Assert.Equal("tcp-timestamps", Assert.IsType<NetworkTuningChoice>(differingRow.DataContext).Definition.Id);
+            timestamps.SelectedItem = allowed;
+            await Task.Delay(40);
+            Assert.Equal(Visibility.Collapsed, differingRow.Visibility);
+            Assert.True(vm.HasNoSettingsMatches);
+            allOptionsToggle.Toggle();
+            Assert.Equal(Visibility.Visible, differingRow.Visibility);
+            Assert.False(vm.HasNoSettingsMatches);
+            search.Text = "";
             foreach (var width in new[] { 620, 1040, 1300 })
             {
                 _window!.AppWindow.ResizeClient(new SizeInt32(width, 900)); await Task.Delay(80); shell.UpdateLayout();
                 scroll.ChangeView(null, 0, null, true); await Task.Delay(40);
                 var speedPosition = speedCard.TransformToVisual(shell).TransformPoint(default);
                 var networkPosition = networkCard.TransformToVisual(shell).TransformPoint(default);
+                var searchPosition = search.TransformToVisual(shell).TransformPoint(default);
+                var filterPosition = showAll.TransformToVisual(shell).TransformPoint(default);
+                Assert.True(search.ActualWidth > 0 && searchPosition.X + search.ActualWidth < filterPosition.X);
+                Assert.True(filterPosition.X + showAll.ActualWidth <= shell.ActualWidth);
                 if (width >= 1040)
                 {
                     Assert.True(networkPosition.X > speedPosition.X + speedCard.ActualWidth);

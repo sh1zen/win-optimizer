@@ -82,7 +82,9 @@
                     </Button>
                 </Grid>
                 <settings:LogsAndHistoryControl Grid.Row="1" ViewModel="{x:Bind ViewModel.Logs}" Visibility="{x:Bind ViewModel.ShowLogsAndHistory, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-                <ScrollViewer Padding="{StaticResource ScrollContentPadding}" Grid.Row="1" Visibility="{x:Bind ViewModel.ShowPreferenceDetails, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" helpers:ScrollBarAutoHide.HideAfter="0:0:2">
+                <ScrollViewer x:Name="PreferenceDetailsScroll" Padding="{StaticResource ScrollContentPadding}" Grid.Row="1" Background="Transparent"
+                              Visibility="{x:Bind ViewModel.ShowPreferenceDetails, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"
+                              HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" helpers:ScrollBarAutoHide.HideAfter="0:0:2">
                     <StackPanel Spacing="{StaticResource PageCardSpacing}">
                         <StackPanel x:Name="GeneralSettings" Spacing="{StaticResource PageCardSpacing}" Visibility="{x:Bind ViewModel.ShowGeneral, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <TextBlock Text="{x:Bind ViewModel.AppearanceHeading, Mode=OneWay}" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3"/>
@@ -98,13 +100,6 @@
                                 <controls:SettingsCard.HeaderIcon><fluent:FluentIcon Icon="PaintBrushSparkle" IconVariant="Regular" IconSize="Size20"/></controls:SettingsCard.HeaderIcon>
                                 <ComboBox x:Name="ThemePicker" MinWidth="180" ItemsSource="{x:Bind ViewModel.Themes}" SelectedItem="{x:Bind ViewModel.SelectedThemeOption, Mode=TwoWay}" DisplayMemberPath="DisplayText" AutomationProperties.Name="{x:Bind ViewModel.ThemeHeader, Mode=OneWay}"/>
                             </controls:SettingsCard>
-                            <controls:SettingsCard Header="{x:Bind ViewModel.WindowBackgroundPreferences.Label, Mode=OneWay}" Description="{x:Bind ViewModel.WindowBackgroundPreferences.Description, Mode=OneWay}" Style="{StaticResource PageSettingsCardStyle}">
-                                <controls:SettingsCard.HeaderIcon><fluent:FluentIcon Icon="Window" IconVariant="Regular" IconSize="Size20"/></controls:SettingsCard.HeaderIcon>
-                                <ToggleSwitch x:Name="WindowBackgroundToggle" IsOn="{x:Bind ViewModel.WindowBackgroundPreferences.IsBlurEnabled, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.WindowBackgroundPreferences.CanEdit, Mode=OneWay}" AutomationProperties.Name="{x:Bind ViewModel.WindowBackgroundPreferences.Label, Mode=OneWay}"/>
-                            </controls:SettingsCard>
-                            <TextBlock Text="{x:Bind ViewModel.WindowBackgroundPreferences.Status, Mode=OneWay}"
-                                       Visibility="{x:Bind StatusVisibility(ViewModel.WindowBackgroundPreferences.Status), Mode=OneWay}"
-                                       TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite"/>
                             <controls:SettingsCard Header="{x:Bind ViewModel.SidebarPreferences.ExpandedLabel, Mode=OneWay}" Description="{x:Bind ViewModel.SidebarPreferences.ExpandedDescription, Mode=OneWay}" Style="{StaticResource PageSettingsCardStyle}">
                                 <controls:SettingsCard.HeaderIcon><fluent:FluentIcon Icon="Navigation" IconVariant="Regular" IconSize="Size20"/></controls:SettingsCard.HeaderIcon>
                                 <ToggleSwitch IsOn="{x:Bind ViewModel.SidebarPreferences.IsExpanded, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.SidebarPreferences.CanEdit, Mode=OneWay}" AutomationProperties.Name="{x:Bind ViewModel.SidebarPreferences.ExpandedLabel, Mode=OneWay}"/>
@@ -188,28 +183,26 @@
                                 <Button Grid.Column="1" Content="{x:Bind ViewModel.ResetLabel, Mode=OneWay}" Command="{x:Bind ViewModel.ResetCommand}" IsEnabled="{x:Bind ViewModel.CanReset, Mode=OneWay}" VerticalAlignment="Center"/>
                             </Grid>
                         </Border>
+                        <Border Padding="16" Visibility="{x:Bind ViewModel.ShowCleanerAccounts, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" Style="{StaticResource PageCardStyle}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="{x:Bind ViewModel.Cleaner.RegistryAccountsLabel, Mode=OneWay}" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3"/>
+                                <ItemsControl ItemsSource="{x:Bind ViewModel.CleanerAccountChoices, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.Cleaner.CanEdit, Mode=OneWay}">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel HorizontalSpacing="20" VerticalSpacing="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate><DataTemplate>
+                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="{Binding Title}"/>
+                                                <TextBlock Text="{Binding Description}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            </StackPanel>
+                                        </CheckBox>
+                                    </DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{x:Bind ViewModel.CleanerAccountsDescription, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
-                <StackPanel Grid.Row="2" Spacing="{StaticResource PageCardSpacing}">
-                    <Border Padding="16" Visibility="{x:Bind ViewModel.ShowCleanerAccounts, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" Style="{StaticResource PageCardStyle}">
-                        <StackPanel Spacing="8">
-                            <TextBlock Text="{x:Bind ViewModel.Cleaner.RegistryAccountsLabel, Mode=OneWay}" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3"/>
-                            <ItemsControl ItemsSource="{x:Bind ViewModel.CleanerAccountChoices, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.Cleaner.CanEdit, Mode=OneWay}">
-                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel HorizontalSpacing="20" VerticalSpacing="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate><DataTemplate>
-                                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <TextBlock Text="{Binding Title}"/>
-                                            <TextBlock Text="{Binding Description}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                        </StackPanel>
-                                    </CheckBox>
-                                </DataTemplate></ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <TextBlock Text="{x:Bind ViewModel.CleanerAccountsDescription, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                        </StackPanel>
-                    </Border>
-                    <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite"/>
-                </StackPanel>
+                <TextBlock Grid.Row="2" Text="{x:Bind ViewModel.Status, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite"/>
             </Grid>
         </Grid>
     </Grid>

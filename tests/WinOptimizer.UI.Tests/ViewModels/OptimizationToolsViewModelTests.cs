@@ -159,6 +159,7 @@ public sealed class OptimizationToolsViewModelTests
         var ipv6 = vm.Groups.Single(group => group.Title == "Protocollo di nuova generazione");
         var routeLimit = vm.Choices.Single(choice => choice.Definition.Id == "ipv6-route-cache");
 
+        vm.ShowAllSettings = true;
         vm.SettingsSearchText = "NUOVA generazione";
         Assert.Same(ipv6, Assert.Single(vm.Groups, group => group.IsVisible));
         Assert.All(ipv6.Choices, choice => Assert.True(choice.IsVisible));
@@ -188,6 +189,7 @@ public sealed class OptimizationToolsViewModelTests
         const string title = "OptimizeNetwork_tcp-timestamps_Title";
         _localization.Setup(service => service.GetString(title)).Returns("TCP timestamps");
         using var vm = Network();
+        vm.ShowAllSettings = true;
         vm.SettingsSearchText = "marcature temporali";
         Assert.True(vm.HasNoSettingsMatches);
 

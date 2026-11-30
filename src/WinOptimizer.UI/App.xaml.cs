@@ -7,7 +7,6 @@ using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.Core.Features.Common.Services;
 using WinOptimizer.UI.Features.Common.Extensions.DI;
 using WinOptimizer.UI.Features.Common.Interfaces;
-using WinOptimizer.UI.Features.Common.Resources;
 using WinOptimizer.UI.Features.Settings.ViewModels;
 
 namespace WinOptimizer.UI;
@@ -212,15 +211,13 @@ public partial class App : Microsoft.UI.Xaml.Application
             }
 
             // Restore the shell appearance while the loader still covers the window.
-            var backgroundPreferences = Services.GetRequiredService<WindowBackgroundPreferencesViewModel>();
             await Task.WhenAll(
-                Services.GetRequiredService<Features.Settings.ViewModels.SidebarPreferencesViewModel>().LoadAsync(startupPreferences),
-                Services.GetRequiredService<Features.Settings.ViewModels.AppColorPreferencesViewModel>().LoadAsync(startupPreferences),
-                backgroundPreferences.LoadAsync(startupPreferences));
+                Services.GetRequiredService<SidebarPreferencesViewModel>().LoadAsync(startupPreferences),
+                Services.GetRequiredService<AppColorPreferencesViewModel>().LoadAsync(startupPreferences));
             if (window.IsClosed) { _host.Dispose(); return; }
 
             // Complete the shell in the window that is already displaying startup progress.
-            window.InitializeShell(backgroundPreferences, Services.GetRequiredService<AppColorResources>());
+            window.InitializeShell();
             window.InitializeWidgetPreferenceWatcher();
             StartupLogger.Log("App", "MainWindow shell initialized");
 

@@ -40,7 +40,9 @@ public sealed partial class NetworkTuningChoice(NetworkTuningDefinition definiti
     public Visibility ResetVisibility => Visible(Definition.HasRegistryOverride && State.Value != null);
     public string OriginalLabel => string.Format(localization.GetString("OptimizeNetwork_OriginalValue"), FormatReference(State.Original));
     public string SuggestedLabel => string.Format(localization.GetString("OptimizeNetwork_SuggestedValue"),
-        FormatReference(Definition.Suggestion ?? State.Original));
+        FormatReference(SuggestedValue));
+    private NetworkTuningValue? SuggestedValue => Definition.Suggestion ?? State.Original;
+    public bool DiffersFromSuggested => IsAvailable && SuggestedValue is { } suggested && State.Value != suggested.Value;
     public Visibility UnavailableVisibility => Visible(!IsAvailable);
     public string UnavailableLabel => string.Format(localization.GetString("OptimizeNetwork_Unavailable"),
         State.ErrorMessage ?? localization.GetString("OptimizeNetwork_Unknown"));

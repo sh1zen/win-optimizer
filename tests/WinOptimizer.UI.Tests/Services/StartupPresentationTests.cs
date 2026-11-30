@@ -7,7 +7,6 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Composition;
-using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using WinOptimizer.Core.Features.Common.Constants;
@@ -311,8 +310,6 @@ public sealed class StartupPresentationTests
             window.InitializeLoadingPresentation(localization.Object);
             loader.RequestedTheme = ElementTheme.Dark;
             var preferences = new Mock<IUserPreferencesService>(MockBehavior.Strict);
-            preferences.Setup(service => service.SetPreferenceAsync(UserPreferenceKeys.BlurWindowBackground, It.IsAny<bool>()))
-                .ReturnsAsync(OperationResult.Succeeded());
             var log = Mock.Of<ILogService>();
             var saved = new UserPreferencesSnapshot(new Dictionary<string, object>
             {
@@ -350,32 +347,9 @@ public sealed class StartupPresentationTests
 
             // The production handover keeps the same loader and native window alive.
             var id = window.AppWindow.Id;
-            using var background = new WindowBackgroundPreferencesViewModel(preferences.Object, localization.Object);
-            Assert.True(await background.LoadAsync(saved));
-            Assert.False(background.IsBlurEnabled);
-            preferences.Verify(service => service.SetPreferenceAsync(UserPreferenceKeys.BlurWindowBackground, It.IsAny<bool>()), Times.Never);
             var colors = Microsoft.UI.Xaml.Application.Current.Resources.MergedDictionaries.OfType<AppColorResources>().Single();
-            window.InitializeShell(background, colors);
+            window.InitializeShell();
             var shell = Assert.IsType<Grid>(window.Content);
-            var solidCanvas = Assert.IsType<Border>(shell.FindName("SolidCanvas"));
-            Assert.Equal(Visibility.Visible, solidCanvas.Visibility);
-            Assert.Null(window.SystemBackdrop);
-            background.IsBlurEnabled = true;
-            if (DesktopAcrylicController.IsSupported())
-            {
-                Assert.Equal(0.98f, Assert.IsType<TintedDesktopBackdrop>(window.SystemBackdrop).TintOpacity);
-                Assert.Equal(Visibility.Collapsed, solidCanvas.Visibility);
-            }
-            else
-            {
-                Assert.Null(window.SystemBackdrop);
-                Assert.Equal(Visibility.Visible, solidCanvas.Visibility);
-            }
-            background.IsBlurEnabled = false;
-            Assert.Null(window.SystemBackdrop);
-            Assert.Equal(Visibility.Visible, solidCanvas.Visibility);
-            Assert.True(await background.FlushAsync());
-            preferences.Verify(service => service.SetPreferenceAsync(UserPreferenceKeys.BlurWindowBackground, false), Times.Once);
             var frame = Assert.IsType<Frame>(shell.FindName("ContentFrame"));
             var navigation = Assert.IsType<NavigationThemeTransition>(Assert.Single(frame.ContentTransitions));
             Assert.IsType<SuppressNavigationTransitionInfo>(navigation.DefaultNavigationTransitionInfo);
@@ -398,6 +372,9 @@ public sealed class StartupPresentationTests
 
             var highContrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
             var palette = Assert.IsType<ResourceDictionary>(colors.ThemeDictionaries[highContrast ? "HighContrast" : "Default"]);
+            var canvasColor = Assert.IsType<SolidColorBrush>(shell.Background).Color;
+            Assert.Equal(Assert.IsType<SolidColorBrush>(palette["AppCanvasBrush"]).Color, canvasColor);
+            Assert.Equal(byte.MaxValue, canvasColor.A);
             Assert.Equal(Assert.IsType<SolidColorBrush>(palette["AppSurfaceBrush"]).Color,
                 Assert.IsType<SolidColorBrush>(sidebarSurface.Background).Color);
             Assert.Equal(Assert.IsType<SolidColorBrush>(palette["AppSurfaceStrokeBrush"]).Color,
@@ -501,15 +478,13 @@ public sealed class StartupPresentationTests
         var localization = Mock.Of<ILocalizationService>();
         using var updates = new UpdateCheckViewModel(versions.Object, localization, Mock.Of<ILogService>(),
             Mock.Of<IBackgroundUpdateCheckService>(), new ExtensionTestDispatcher(), Mock.Of<IApplicationCloseService>());
-        using var background = new WindowBackgroundPreferencesViewModel(Mock.Of<IUserPreferencesService>(), localization);
         var window = new WinOptimizer.UI.MainWindow();
         try
         {
             window.InitializeLoadingPresentation(localization);
             window.Activate();
             await window.WaitForLoadingFrameAsync().WaitAsync(TimeSpan.FromSeconds(5));
-            var colors = Microsoft.UI.Xaml.Application.Current.Resources.MergedDictionaries.OfType<AppColorResources>().Single();
-            window.InitializeShell(background, colors);
+            window.InitializeShell();
             var shell = Assert.IsType<Grid>(window.Content);
             Assert.IsType<Grid>(shell.FindName("LoadingOverlay")).Visibility = Visibility.Collapsed;
             var toast = Assert.IsType<UpdateToast>(shell.FindName("UpdateNotification"));
@@ -792,15 +767,12 @@ public sealed class StartupPresentationTests
     [Fact]
     public async Task TitleBarSearchMatchesTranslatedNamesAndNavigatesAcrossPages()
     {
-        var localization = WinOptimizer.UI.App.Services.GetRequiredService<ILocalizationService>();
-        using var background = new WindowBackgroundPreferencesViewModel(Mock.Of<IUserPreferencesService>(), localization);
         var window = new WinOptimizer.UI.MainWindow();
         try
         {
             window.Activate();
             await window.WaitForLoadingFrameAsync().WaitAsync(TimeSpan.FromSeconds(5));
-            var colors = Microsoft.UI.Xaml.Application.Current.Resources.MergedDictionaries.OfType<AppColorResources>().Single();
-            window.InitializeShell(background, colors);
+            window.InitializeShell();
             var shell = Assert.IsType<Grid>(window.Content);
             Assert.IsType<Grid>(shell.FindName("LoadingOverlay")).Visibility = Visibility.Collapsed;
             var frame = window.NavigationFrame;

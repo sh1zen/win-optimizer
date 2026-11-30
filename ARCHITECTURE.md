@@ -61,10 +61,9 @@ validation commands.
 `App` owns host and storage initialization. `MainWindow` hosts `StartupLoadingView`
 and the full shell in one native window; `WindowSizeManager` owns saved placement.
 The loader and shell share extended title-bar geometry. `App` uses one preference
-snapshot for language, theme, window placement, sidebar, accent and main-window blur.
-It applies each before its first presentation. `WindowBackgroundPreferencesViewModel`
-shares the live blur setting with Settings and queues saves. The shell and Preview
-use `TintedDesktopBackdrop` to manage desktop acrylic with their own tint and opacity.
+snapshot for language, theme, window placement, sidebar and accent.
+It applies each before its first presentation. The shell uses `AppCanvasBrush`
+for its solid, theme-aware background.
 `SoftwareAppsViewModel` restores list
 presentation separately from inventory discovery.
 
@@ -218,6 +217,8 @@ including the machine policy for Delivery Optimization background bandwidth.
 machine state directory. The service supplies it alongside live Windows readback.
 The Network card summarizes TCP auto-tuning and RSS from the same readback used
 by the individual editors in Network settings.
+The view model combines search with a comparison of the live value and the
+displayed suggestion. A setting without a fixed suggestion uses its saved original.
 The [network guide](src/WinOptimizer.Infrastructure/Features/Optimize/README.md)
 defines their boundary formats. The Internet page uses `IInternetSpeedTest` for
 explicit, cancellable measurements. `CloudflareInternetSpeedTest` owns HTTPS
@@ -717,7 +718,7 @@ Windows Share through the Notch window's share contract.
 overview and Preview details and allows one settings request at a time.
 `PreviewExtensionSettings` stores background opacity under the desktop account's
 Preview registry key. It applies changes through the same settings channel.
-`PreviewBackdrop` owns the window's desktop acrylic controller and tint.
+`TintedDesktopBackdrop` owns the Preview window's desktop acrylic controller and tint.
 Enabling the shortcut starts the non-elevated Preview
 process in the background if needed. Settings requests use that instance when
 available. Sign-in registration belongs to the desktop account and can be

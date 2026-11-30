@@ -33,7 +33,6 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     public UpdatePreferencesViewModel UpdatePreferences { get; }
     public SidebarPreferencesViewModel SidebarPreferences { get; }
     public AppColorPreferencesViewModel AppColorPreferences { get; }
-    public WindowBackgroundPreferencesViewModel WindowBackgroundPreferences { get; }
     public ApplicationStartupViewModel ApplicationStartup { get; }
     private readonly PreferenceSaveQueue<string> _languageSaves;
     private Task? _initialization;
@@ -166,7 +165,6 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         LogsAndHistoryViewModel logs,
         ApplicationInfoViewModel info, UpdatePreferencesViewModel updatePreferences,
         SidebarPreferencesViewModel sidebarPreferences, AppColorPreferencesViewModel appColorPreferences,
-        WindowBackgroundPreferencesViewModel windowBackgroundPreferences,
         ITimeMachineRetentionService timeMachineRetention, ApplicationStartupViewModel applicationStartup)
     {
         _localizationService = localizationService;
@@ -181,7 +179,6 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         UpdatePreferences = updatePreferences;
         SidebarPreferences = sidebarPreferences;
         AppColorPreferences = appColorPreferences;
-        WindowBackgroundPreferences = windowBackgroundPreferences;
         ApplicationStartup = applicationStartup;
         _languageSaves = new(language => _preferencesService.SetPreferenceAsync("Language", language), _ => { },
             error =>
@@ -221,7 +218,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     private async Task InitializeCoreAsync()
     {
         await Task.WhenAll(Cleaner.LoadAsync(), Drivers.LoadAsync(), UpdatePreferences.LoadAsync(),
-            SidebarPreferences.LoadAsync(), AppColorPreferences.LoadAsync(), WindowBackgroundPreferences.LoadAsync(), LoadTimeMachineRetentionAsync());
+            SidebarPreferences.LoadAsync(), AppColorPreferences.LoadAsync(), LoadTimeMachineRetentionAsync());
         if (!_disposed) RebuildGroups();
     }
 
@@ -229,7 +226,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     [
         new(SettingsCategory.General, "Category_General", "Settings_GeneralDescription", "Settings_GroupApplication", Icon.Settings,
             "Settings_Appearance", "Settings_Menu_Language", "Settings_Theme_Title", "Settings_ExpandNavigation", "Settings_ExpandNavigationDescription",
-            "Settings_AppColor", "Settings_AppColorDescription", "Settings_BlurWindowBackground", "Settings_BlurWindowBackgroundDescription",
+            "Settings_AppColor", "Settings_AppColorDescription",
             "Settings_Info", "Logs_Topic_Updates", "Dialog_Update_CurrentVersion", "Menu_CheckForUpdates", "Menu_SupportWinOptimizer", "Tooltip_Documentation", "Tooltip_ReportBug",
             "Settings_AutomaticAppUpdates", "Settings_AutomaticScriptUpdates")
         { TrailingSearchKeys = ["Autoruns_ApplicationStartup", "Autoruns_ApplicationStartupDescription"] },
@@ -323,7 +320,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
             else reset = await Cleaner.ResetSectionAsync(cleanerSection);
             if (!reset && Status.Length == 0) Status = string.Join(Environment.NewLine,
                 new[] { Cleaner.Status, Drivers.Status, UpdatePreferences.Status, SidebarPreferences.Status,
-                    AppColorPreferences.Status, WindowBackgroundPreferences.Status }.Where(message => message.Length > 0));
+                    AppColorPreferences.Status }.Where(message => message.Length > 0));
         }
         finally { IsResetting = false; }
     }
@@ -388,8 +385,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         var languageSaved = await _languageSaves.FlushAsync();
         var sidebarSaved = await SidebarPreferences.ResetAsync();
         var colorSaved = await AppColorPreferences.ResetAsync();
-        var backgroundSaved = await WindowBackgroundPreferences.ResetAsync();
-        return languageSaved && sidebarSaved && colorSaved && backgroundSaved;
+        return languageSaved && sidebarSaved && colorSaved;
     }
 
     /// <summary>

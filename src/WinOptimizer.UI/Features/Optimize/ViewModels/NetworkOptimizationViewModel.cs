@@ -37,8 +37,10 @@ public partial class NetworkOptimizationViewModel : UtilityViewModel
     public IReadOnlyList<NetworkTuningGroup> Groups { get; }
     public string SettingsTitle => Text("OptimizeNetwork_SettingsTitle");
     public string SettingsSearchLabel => Text("Settings_Search");
+    public string ShowAllSettingsLabel => Text("OptimizeNetwork_ShowAll");
     public string NoSettingsMatchesLabel => Text("Settings_NoMatches");
     [ObservableProperty] public partial string SettingsSearchText { get; set; } = "";
+    [ObservableProperty] public partial bool ShowAllSettings { get; set; }
     [ObservableProperty] public partial bool HasNoSettingsMatches { get; private set; }
     [ObservableProperty] public partial bool ShowDnsSettings { get; private set; } = true;
     [ObservableProperty] public partial bool ShowVpnSettings { get; private set; } = true;
@@ -62,6 +64,7 @@ public partial class NetworkOptimizationViewModel : UtilityViewModel
         Groups = Choices.GroupBy(choice => choice.Definition.Owner)
             .OrderBy(group => group.Key != NetworkTuningOwner.DeliveryOptimization)
             .Select(group => new NetworkTuningGroup(group.Key, group.ToArray(), localization)).ToArray();
+        ApplySettingsFilter();
     }
 
     public string SpeedTestTitle => Text("SpeedTest_Title");
@@ -70,8 +73,9 @@ public partial class NetworkOptimizationViewModel : UtilityViewModel
     public string CancelLabel => Text("Button_Cancel");
 
     partial void OnSettingsSearchTextChanged(string value) => ApplySettingsFilter();
+    partial void OnShowAllSettingsChanged(bool value) => ApplySettingsFilter();
 
-    /// <summary>Filters the existing controls and keeps a group visible when it contains a match.</summary>
+    /// <summary>Combines the live value comparison and search, hiding groups with no matching rows.</summary>
     private void ApplySettingsFilter()
     {
         var query = SearchHelper.Prepare(SettingsSearchText);
@@ -85,7 +89,8 @@ public partial class NetworkOptimizationViewModel : UtilityViewModel
             foreach (var choice in group.Choices)
             {
                 var definition = choice.Definition;
-                choice.IsVisible = query.Matches([groupTitle, choice.Title, choice.Description, definition.Id, definition.Property, definition.Parameter]);
+                choice.IsVisible = (ShowAllSettings || choice.DiffersFromSuggested) &&
+                    query.Matches([groupTitle, choice.Title, choice.Description, definition.Id, definition.Property, definition.Parameter]);
                 groupHasMatches |= choice.IsVisible;
             }
             group.IsVisible = groupHasMatches;
@@ -155,6 +160,7 @@ public partial class NetworkOptimizationViewModel : UtilityViewModel
     {
         UpdateNetworkSummary(null);
         foreach (var choice in Choices) choice.Update(choice.State with { IsAvailable = false });
+        ApplySettingsFilter();
         ApplyStates(await _service.ReadNetworkTuningsAsync());
     }
 
@@ -182,7 +188,11 @@ public partial class NetworkOptimizationViewModel : UtilityViewModel
             finally
             {
                 // Failed writes may be partial; require a fresh read before another edit.
-                if (!completed) choice.Update(choice.State with { IsAvailable = false });
+                if (!completed)
+                {
+                    choice.Update(choice.State with { IsAvailable = false });
+                    ApplySettingsFilter();
+                }
             }
         }, write: true);
     }
@@ -191,6 +201,7 @@ public partial class NetworkOptimizationViewModel : UtilityViewModel
     {
         foreach (var choice in Choices)
             choice.Update(states.Single(state => state.Id == choice.Definition.Id));
+        ApplySettingsFilter();
         UpdateNetworkSummary(_autoTuning.IsAvailable && _rss.IsAvailable && _autoTuning.State.Value is { } autoTuningLevel
             ? (autoTuningLevel, _rss.IsOn) : null);
         var unavailable = Choices.Count(choice => !choice.IsAvailable);

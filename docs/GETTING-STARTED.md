@@ -87,10 +87,6 @@ check for updates, and find version and support information. Use the category
 list or search to find other preferences. In a narrow window, select
 **Choose a settings category** to open the list. The app saves changes automatically.
 
-The main window uses a solid background by default. In **Settings → General**,
-turn on **Blurred window background** to use a 98% opaque tint. If Windows acrylic
-is unavailable, the window uses a solid background.
-
 To reset a category, select the reset icon in its header. Use **Reset all settings**
 to reset all preferences on the page. If the app cannot read the preferences file,
 it stops incremental saves to protect the existing settings.

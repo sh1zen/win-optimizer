@@ -204,7 +204,7 @@ public class UserPreferencesService : IUserPreferencesService
     internal static IReadOnlyList<string> TimeMachineKeys { get; } =
     [
         "Language", "Theme", "Cleaner", "Drivers", "SoftwareAppsViewMode", "SoftwareAppsSortMode",
-        UserPreferenceKeys.AppColor, UserPreferenceKeys.BlurWindowBackground, UserPreferenceKeys.SidebarExpanded, UserPreferenceKeys.UiZoomFactor,
+        UserPreferenceKeys.AppColor, UserPreferenceKeys.SidebarExpanded, UserPreferenceKeys.UiZoomFactor,
         UserPreferenceKeys.Updates, UserPreferenceKeys.EnableWindowsVersionFilter
     ];
 

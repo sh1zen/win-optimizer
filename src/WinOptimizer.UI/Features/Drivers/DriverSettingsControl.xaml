@@ -12,14 +12,21 @@
                     <CheckBox Content="Game Ready" IsChecked="{x:Bind ViewModel.GameReady, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"/>
                     <CheckBox Content="Studio" IsChecked="{x:Bind ViewModel.Studio, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"/>
                 </toolkit:WrapPanel>
-                <TextBlock Text="{x:Bind ViewModel.SourcesLabel, Mode=OneWay}" FontWeight="SemiBold"/>
-                <ItemsControl ItemsSource="{x:Bind ViewModel.SourceChoices}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate><toolkit:WrapPanel Orientation="Horizontal" HorizontalSpacing="16"/></ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
+                <TextBlock Text="{x:Bind ViewModel.SourcesLabel, Mode=OneWay}" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3"/>
+                <ItemsControl x:Name="DriverSourcesList" ItemsSource="{x:Bind ViewModel.SourceChoices}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:DriverSourcePreference">
-                            <CheckBox Content="{x:Bind Name}" IsChecked="{x:Bind Enabled, Mode=TwoWay}"/>
+                            <Border Padding="0,5" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{x:Bind Name}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                    <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" MinWidth="0" OnContent="" OffContent=""
+                                                  IsOn="{x:Bind Enabled, Mode=TwoWay}" AutomationProperties.Name="{x:Bind Name}"/>
+                                </Grid>
+                            </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>

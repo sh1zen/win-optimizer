@@ -23,8 +23,9 @@ and version from the device's applicable INF install section with the installed
 driver and selects the best verified update for each matching device and release channel.
 
 The app enables **Only show WHQL-tested driver updates** by default in
-**Settings → Drivers**. Use **Filter settings** to edit scan preferences from
-the results page, then select **Scan again** to apply them.
+**Settings → Drivers**. Under **Sources**, use the switch next to each source
+to include or exclude it from the scan. Use **Filter settings** to edit scan
+preferences from the results page, then select **Scan again** to apply them.
 
 Select **Download selected**
 to save packages under `%ProgramData%\win-optimizer\Downloads\Drivers`.
