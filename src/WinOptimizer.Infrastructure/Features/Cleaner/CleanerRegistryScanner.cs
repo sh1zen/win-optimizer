@@ -325,13 +325,6 @@ public sealed partial class CleanerRegistryScanner(ICleanerRegistrySessions sess
             parts.Length == 1 && (parts[0] is "DATAHANDLER" or "DROPHANDLER" or "ICONHANDLER" or "PROPERTYHANDLER" || Guid.TryParseExact(parts[0], "B", out _));
     }
 
-    /// <summary>Uses the reference's registry view and interactive profile, preserving unresolved user variables.</summary>
-    internal string ExpandReferenceEnvironment(string text, RegistryView view)
-    {
-        using var account = sessions.Open(null);
-        return CleanerAccountEnvironment.Expand(text, view, account);
-    }
-
     /// <summary>Reads an entire literal file reference without interpreting executable suffixes as arguments.</summary>
     internal static string? ExtractLocalPath(string text)
     {

@@ -5,7 +5,12 @@ $ErrorActionPreference = 'Stop'
 $device = [pscustomobject]@{ InstanceId = 'PCI\TEST'; FriendlyName = 'Test adapter'; Class = 'Net' }
 $store = Join-Path $env:windir 'System32\DriverStore\FileRepository'
 $visited = [Collections.Generic.List[string]]::new()
-function Get-PnpDevice { param([switch]$PresentOnly, $ErrorAction) $device }
+$pnpQueries = [Collections.Generic.List[bool]]::new()
+function Get-PnpDevice {
+    param([switch]$PresentOnly, $ErrorAction)
+    $pnpQueries.Add([bool]$PresentOnly)
+    $device
+}
 function Get-PnpDeviceProperty {
     param($InputObject, $ErrorAction)
     [pscustomobject]@{ KeyName = 'DEVPKEY_Device_DriverInfPath'; Data = 'oem2.inf' }
@@ -66,5 +71,14 @@ $selectedPackages = @()
 $deviceOnly = (& $ScriptPath) | ConvertFrom-Json
 if ($visited.Count -ne 0 -or -not $deviceOnly.Devices[0].Present -or $deviceOnly.Packages.Count -ne 2) {
     throw 'A device-only selection must keep presence evidence without traversing package folders.'
+}
+$measureSelectedOnly = $false
+$sourceDetectionOnly = $true
+$pnpQueries.Clear()
+$sourceDetection = (& $ScriptPath) | ConvertFrom-Json
+if ($pnpQueries.Count -ne 1 -or -not $pnpQueries[0] -or $visited.Count -ne 0 -or $sourceDetection.Packages.Count -ne 0 -or
+    -not $sourceDetection.Devices[0].Present -or $sourceDetection.Devices[0].HardwareIds.Count -ne 2 -or
+    $sourceDetection.System.Model -ne 'Test Model') {
+    throw 'Source detection must read present device IDs and system identity without querying the driver store.'
 }
 Write-Output 'Driver inventory script scenarios passed.'

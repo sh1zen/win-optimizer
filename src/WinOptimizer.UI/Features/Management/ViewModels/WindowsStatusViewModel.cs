@@ -19,24 +19,28 @@ public partial class WindowsStatusViewModel : UtilityViewModel
     private const string RepairTitleKey = "WindowsStatus_Title";
     private readonly IWindowsServicingService _service;
     private readonly IDialogService _dialogs;
-    private readonly IFilePickerService _pickers;
     private readonly ITaskProgressService _tasks;
     private readonly ScanCancellationNotifications? _scanNotifications;
     private CancellationTokenSource? _activeTask;
     protected override string TitleKey => RepairTitleKey;
-    [ObservableProperty] public partial string SourcePath { get; set; } = "";
-    [ObservableProperty] public partial double WimIndex { get; set; } = 1;
-    [ObservableProperty] public partial bool LimitAccess { get; set; }
     [ObservableProperty] public partial bool ResetBase { get; set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DiagnosisAction))]
-    public partial bool UseQuickCheck { get; set; }
+    [NotifyPropertyChangedFor(nameof(NeedsRepair), nameof(ReportSummary))]
+    [NotifyCanExecuteChangedFor(nameof(RunCommand))]
+    public partial bool RepairVerificationPending { get; private set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasReport), nameof(ReportTitle), nameof(ReportSummary), nameof(ReportSeverity), nameof(ReportIcon), nameof(ReportActionLabel))]
+    [NotifyPropertyChangedFor(nameof(HasReport), nameof(ShowReport), nameof(ReportTitle), nameof(ReportSummary), nameof(ReportSeverity), nameof(ReportIcon), nameof(ReportActionLabel))]
     [NotifyPropertyChangedFor(nameof(NeedsRepair), nameof(ReportHealthNote), nameof(ProblemCount), nameof(ProblemCategory), nameof(StoreSize), nameof(StoreCleanupAdvice))]
+    [NotifyPropertyChangedFor(nameof(StoreReclaimablePackages), nameof(FileIntegrityNote))]
+    [NotifyCanExecuteChangedFor(nameof(RunCommand))]
     public partial WindowsServicingReport? Report { get; private set; }
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStoreScan), nameof(StoreScanSummary))]
+    public partial WindowsServicingReport? StoreScanReport { get; private set; }
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOperationRunning), nameof(OperationLabel), nameof(ProgressTitle))]
+    [NotifyPropertyChangedFor(nameof(IsDiagnosing), nameof(ShowReport), nameof(ReportActionLabel))]
+    [NotifyPropertyChangedFor(nameof(ProgressCaption), nameof(IsProgressIndeterminate))]
     [NotifyCanExecuteChangedFor(nameof(CancelOperationCommand))]
     public partial WindowsServicingAction? ActiveAction { get; private set; }
     [ObservableProperty]
@@ -48,47 +52,63 @@ public partial class WindowsStatusViewModel : UtilityViewModel
     public partial bool IsCancelling { get; private set; }
 
     public bool HasReport => Report != null;
+    public bool IsDiagnosing => ActiveAction == WindowsServicingAction.Diagnosis;
+    public bool ShowReport => HasReport && !IsDiagnosing;
     public bool IsOperationRunning => ActiveAction.HasValue;
     public string OperationLabel => GetActionLabel(ActiveAction);
     public string ProgressTitle => OperationProgress is { } progress ? Text("WindowsStatus_Step" + progress.Step) : OperationLabel;
-    public string ProgressCaption => IsCancelling ? Text("Progress_Cancelling")
+    public string ProgressCaption => IsCancelling ? Text(ActiveAction == WindowsServicingAction.Repair
+        ? "WindowsStatus_StopAfterRepairStep" : "Progress_Cancelling")
+        : ActiveAction == WindowsServicingAction.Diagnosis ? DiagnosisProgressCaption()
         : OperationProgress is { } progress ? $"{progress.Completed:N0} / {progress.Total:N0}" : "";
-    public double ProgressPercent => OperationProgress is { Total: > 0 } progress ? 100.0 * progress.Completed / progress.Total : 0;
-    public bool IsProgressIndeterminate => OperationProgress is not { Total: > 1 };
+    public double ProgressPercent => OperationProgress?.OverallPercent ??
+        (OperationProgress is { Total: > 0 } progress ? 100.0 * progress.Completed / progress.Total : 0);
+    public bool IsProgressIndeterminate => ActiveAction != WindowsServicingAction.Diagnosis && OperationProgress is not { Total: > 1 };
+
+    private string DiagnosisProgressCaption()
+    {
+        var culture = CultureInfo.CurrentCulture;
+        var percent = (Math.Floor(ProgressPercent) / 100).ToString("P0", culture);
+        if (ProgressPercent >= 100) return percent;
+        if (OperationProgress?.EstimatedRemaining is not { } remaining)
+            return $"{percent} · {Text("WindowsStatus_EstimatingTime")}";
+
+        var duration = remaining.TotalHours >= 1
+            ? string.Format(culture, "{0}:{1:00}:{2:00}", (int)remaining.TotalHours, remaining.Minutes, remaining.Seconds)
+            : remaining.ToString(@"m\:ss", culture);
+        var key = OperationProgress.EstimateIsForCurrentStep ? "WindowsStatus_PhaseTimeRemaining" : "WindowsStatus_TimeRemaining";
+        return $"{percent} · {string.Format(culture, Text(key), duration)}";
+    }
     public string CancelLabel => Text("Button_Cancel");
-    public string ReportActionLabel => GetActionLabel(Report?.Request.Action);
+    public string ReportActionLabel => IsDiagnosing ? DiagnosisLabel : GetActionLabel(Report?.Request.Action);
     public string Hint => Text("WindowsStatus_Hint");
-    public string QuickCheckLabel => Text("WindowsStatus_QuickCheck");
+    public string RepairVerificationNotice => Text("WindowsStatus_RepairVerificationPending");
     public string DiagnosisLabel => Text("WindowsStatus_DiagnosisShort");
     public string AnalyzeLabel => Text("WindowsStatus_AnalyzeStore");
+    public string ComponentStoreLabel => Text("WindowsStatus_ComponentStore");
+    public string RefreshStoreLabel => Text("Button_Refresh");
+    public string DeleteStoreComponentsLabel => Text("Button_Delete");
     public string RepairLabel => Text("WindowsStatus_Repair");
     public string ReportRepairLabel => Text("WindowsStatus_RepairShort");
     public string CleanupLabel => Text("WindowsStatus_Cleanup");
     public string CleanupDescription => Text("WindowsStatus_CleanupDescription");
-    public string SourceLabel => Text("WindowsStatus_Source");
-    public string SourceHint => Text("WindowsStatus_SourceHint");
-    public string IndexLabel => Text("WindowsStatus_Index");
-    public string BrowseWimLabel => Text("WindowsStatus_BrowseWim");
-    public string BrowseFolderLabel => Text("WindowsStatus_BrowseFolder");
-    public string LimitAccessLabel => Text("WindowsStatus_LimitAccess");
     public string ResetBaseLabel => Text("WindowsStatus_ResetBase");
     public string LogsHint => Text("WindowsStatus_Logs");
     public string DocsLabel => Text("WindowsStatus_Docs");
     public string ScanStep => Text("WindowsStatus_ScanStep");
     public string ResultsLabel => Text("WindowsStatus_Results");
-    public string RepairOptionsLabel => Text("WindowsStatus_RepairOptions");
     public string MaintenanceLabel => Text("WindowsStatus_Maintenance");
-    public bool NeedsRepair => Report is { State: WindowsServicingState.NeedsAttention, ImageHealth: WindowsImageHealth.Repairable };
-    /// <summary>Selects the servicing action for the overview's Diagnose button.</summary>
-    public string DiagnosisAction => UseQuickCheck ? nameof(WindowsServicingAction.QuickCheck) : nameof(WindowsServicingAction.Diagnosis);
+    public bool NeedsRepair => !RepairVerificationPending && Report is { Request.Action: WindowsServicingAction.Diagnosis,
+        State: WindowsServicingState.NeedsAttention or WindowsServicingState.Failed,
+        ImageHealth: not WindowsImageHealth.NonRepairable } report &&
+        (report.ImageHealth == WindowsImageHealth.Repairable || report.FileIntegrity == WindowsFileIntegrity.Corrupt);
     public string IntroTitle => Text("WindowsStatus_ScanTitle");
     public string IntroDescription => Text("WindowsStatus_ScanDescription");
 
     /// <summary>Names the requested operation consistently in progress and completed reports.</summary>
     private string GetActionLabel(WindowsServicingAction? action) => action switch
     {
-        WindowsServicingAction.QuickCheck => QuickCheckLabel,
-        WindowsServicingAction.Diagnosis => Text("WindowsStatus_Diagnosis"),
+        WindowsServicingAction.Diagnosis => DiagnosisLabel,
         WindowsServicingAction.AnalyzeStore => AnalyzeLabel,
         WindowsServicingAction.Repair => RepairLabel,
         WindowsServicingAction.Cleanup => CleanupLabel,
@@ -100,8 +120,10 @@ public partial class WindowsStatusViewModel : UtilityViewModel
         null => "",
         { State: WindowsServicingState.RestartRequired } => Text("WindowsStatus_RestartRequiredTitle"),
         { State: WindowsServicingState.Failed } => Text("WindowsStatus_OperationFailed"),
-        { State: WindowsServicingState.NeedsAttention } report => Text("WindowsStatus_Health" + report.ImageHealth),
-        { Request.Action: WindowsServicingAction.QuickCheck, ImageHealth: WindowsImageHealth.Healthy } => Text("WindowsStatus_HealthHealthy"),
+        { State: WindowsServicingState.NeedsAttention, ImageHealth: WindowsImageHealth.Repairable or WindowsImageHealth.NonRepairable } report =>
+            Text("WindowsStatus_Health" + report.ImageHealth),
+        { State: WindowsServicingState.NeedsAttention, FileIntegrity: WindowsFileIntegrity.Corrupt } => Text("WindowsStatus_FilesCorrupt"),
+        { State: WindowsServicingState.NeedsAttention } => Text("WindowsStatus_HealthUnknown"),
         _ => Text("WindowsStatus_OperationCompleted")
     };
 
@@ -109,20 +131,18 @@ public partial class WindowsStatusViewModel : UtilityViewModel
     public string ReportSummary => Report switch
     {
         null => "",
-        { State: WindowsServicingState.NeedsAttention, ImageHealth: WindowsImageHealth.Repairable } =>
-            Text(Report.Request.Action switch
-            {
-                WindowsServicingAction.Repair => "WindowsStatus_StateRepairIncomplete",
-                WindowsServicingAction.Cleanup => "WindowsStatus_StateCleanupNeedsRepair",
-                _ => "WindowsStatus_StateRepairable"
-            }),
         { State: WindowsServicingState.NeedsAttention, ImageHealth: WindowsImageHealth.NonRepairable } => Text("WindowsStatus_StateNonRepairable"),
-        { State: WindowsServicingState.Completed, Request.Action: WindowsServicingAction.QuickCheck } => "",
+        { State: WindowsServicingState.NeedsAttention, Request.Action: WindowsServicingAction.Repair } => Text("WindowsStatus_StateRepairIncomplete"),
+        { State: WindowsServicingState.NeedsAttention, Request.Action: WindowsServicingAction.Cleanup, ImageHealth: WindowsImageHealth.Repairable } => Text("WindowsStatus_StateCleanupNeedsRepair"),
+        { State: WindowsServicingState.NeedsAttention, Request.Action: WindowsServicingAction.Diagnosis } when NeedsRepair => Text("WindowsStatus_StateRepairable"),
+        { State: WindowsServicingState.Completed, Request.Action: WindowsServicingAction.Diagnosis or WindowsServicingAction.Repair } => Text("WindowsStatus_HealthVerified"),
         { State: WindowsServicingState.Completed, Request.Action: WindowsServicingAction.AnalyzeStore } =>
             StoreAnalysis == null ? Text("WindowsStatus_AnalysisUnavailable") : "",
         _ => Text("WindowsStatus_State" + Report.State)
     };
     public string ReportActionError => Text("WindowsStatus_StateFailed");
+    public string FileIntegrityNote => Report is { FileIntegrity: WindowsFileIntegrity.Corrupt,
+        ImageHealth: WindowsImageHealth.Repairable or WindowsImageHealth.NonRepairable } ? Text("WindowsStatus_FilesCorrupt") : "";
     public string ReportHealthNote => Report is { State: WindowsServicingState.RestartRequired or WindowsServicingState.Failed or WindowsServicingState.ReviewFileResults,
         ImageHealth: not WindowsImageHealth.Unknown } report ? Text("WindowsStatus_Health" + report.ImageHealth) : "";
     private bool HasStoreProblems => Report?.ImageHealth is WindowsImageHealth.Repairable or WindowsImageHealth.NonRepairable;
@@ -133,15 +153,36 @@ public partial class WindowsStatusViewModel : UtilityViewModel
     {
         { AffectedComponents: { } count } => string.Format(Text("WindowsStatus_AffectedComponentCount"), count),
         { DetectedProblems: var count } => string.Format(Text("WindowsStatus_DetectedProblemCount"), count),
-        _ => Text(Report?.Request.Action == WindowsServicingAction.QuickCheck
-            ? "WindowsStatus_QuickCheckDetails" : "WindowsStatus_ComponentCountUnavailable")
+        _ => Text("WindowsStatus_ComponentCountUnavailable")
     };
     public string ProblemCategory => HasStoreProblems ? StoreFindings?.SingleComponentName ?? Text("WindowsStatus_ProblemCategory") : "";
     private WindowsComponentStoreAnalysis? StoreAnalysis => Report is { Request.Action: not WindowsServicingAction.Cleanup } report
-        ? report.Steps.FirstOrDefault(step => step.StoreAnalysis != null)?.StoreAnalysis : null;
-    public string StoreSize => StoreAnalysis?.SizeBytes is { } size
+        ? GetStoreAnalysis(report) : null;
+    public string StoreSize => FormatStoreSize(StoreAnalysis);
+    public string StoreReclaimablePackages => FormatReclaimablePackages(StoreAnalysis);
+    public string StoreCleanupAdvice => FormatCleanupAdvice(StoreAnalysis);
+    public bool HasStoreScan => StoreScanReport != null;
+    public string StoreScanSummary
+    {
+        get
+        {
+            if (StoreScanReport is not { } report) return "";
+            if (GetStoreAnalysis(report) is not { } analysis) return Text("WindowsStatus_AnalysisUnavailable");
+            return string.Join(Environment.NewLine, new[]
+            {
+                FormatStoreSize(analysis), FormatReclaimablePackages(analysis), FormatCleanupAdvice(analysis)
+            }.Where(text => text.Length > 0));
+        }
+    }
+
+    private static WindowsComponentStoreAnalysis? GetStoreAnalysis(WindowsServicingReport report) =>
+        report.Steps.FirstOrDefault(step => step.StoreAnalysis != null)?.StoreAnalysis;
+
+    private string FormatStoreSize(WindowsComponentStoreAnalysis? analysis) => analysis?.SizeBytes is { } size
         ? string.Format(Text("WindowsStatus_StoreSize"), ByteSizeFormatter.FormatBytes(size, CultureInfo.CurrentCulture)) : "";
-    public string StoreCleanupAdvice => StoreAnalysis?.CleanupRecommended switch
+    private string FormatReclaimablePackages(WindowsComponentStoreAnalysis? analysis) => analysis?.ReclaimablePackages is { } count
+        ? string.Format(Text("WindowsStatus_ReclaimablePackages"), count) : "";
+    private string FormatCleanupAdvice(WindowsComponentStoreAnalysis? analysis) => analysis?.CleanupRecommended switch
     {
         true => Text("WindowsStatus_CleanupRecommended"),
         false => Text("WindowsStatus_CleanupNotRecommended"),
@@ -162,39 +203,37 @@ public partial class WindowsStatusViewModel : UtilityViewModel
         _ => Icon.Info
     };
 
-    public WindowsStatusViewModel(IWindowsServicingService service, IDialogService dialogs, IFilePickerService pickers,
+    public WindowsStatusViewModel(IWindowsServicingService service, IDialogService dialogs,
         ILocalizationService localization, IApplicationModeService mode, IDispatcherService dispatcher, ITaskProgressService tasks,
         ScanCancellationNotifications? scanNotifications = null)
         : base(localization, mode, dispatcher, tasks, RepairTitleKey)
-    { _service = service; _dialogs = dialogs; _pickers = pickers; _tasks = tasks; _scanNotifications = scanNotifications; }
+    { _service = service; _dialogs = dialogs; _tasks = tasks; _scanNotifications = scanNotifications; }
 
-    [RelayCommand(CanExecute = nameof(IsIdle))]
-    private void BrowseWim()
+    public async Task ReadRepairVerificationAsync()
     {
-        if (_pickers.PickFile([Text("WindowsStatus_WimFiles"), "*.wim"]) is { } path) SourcePath = path;
+        if (!IsIdle || Report != null) return;
+        try
+        {
+            var pending = await _service.HasPendingRepairAsync();
+            if (IsIdle && Report == null) RepairVerificationPending = pending;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            if (IsIdle && Report == null) { Status = ex.Message; IsError = true; }
+        }
     }
 
-    [RelayCommand(CanExecute = nameof(IsIdle))]
-    private void BrowseFolder()
-    {
-        if (_pickers.PickFolder(SourceLabel) is { } path) SourcePath = path;
-    }
+    private bool CanRun(string? actionName) => CanWrite &&
+        (actionName != nameof(WindowsServicingAction.Repair) || NeedsRepair);
 
-    /// <summary>Freezes options before confirmation and uses the shared task and shutdown lifetime.</summary>
-    [RelayCommand(CanExecute = nameof(CanWrite))]
+    /// <summary>Runs a confirmed repair locally and requests separate consent for a Windows Update retry.</summary>
+    [RelayCommand(CanExecute = nameof(CanRun))]
     private Task RunAsync(string actionName) => ExecuteAsync(async () =>
     {
         if (!Enum.TryParse<WindowsServicingAction>(actionName, out var action) || !Enum.IsDefined(action))
             throw new ArgumentException("Unknown Windows servicing action.");
-        var request = new WindowsServicingRequest(action);
-        if (action == WindowsServicingAction.Repair)
-        {
-            var isWim = Path.GetExtension(SourcePath.Trim()).Equals(".wim", StringComparison.OrdinalIgnoreCase);
-            if (isWim && (!double.IsFinite(WimIndex) || WimIndex < 1 || WimIndex > int.MaxValue || WimIndex != Math.Truncate(WimIndex)))
-                throw new ArgumentException(Text("WindowsStatus_InvalidIndex"));
-            request = request with { SourcePath = SourcePath.Trim(), WimIndex = isWim ? (int)WimIndex : 1, LimitAccess = LimitAccess };
-        }
-        if (action == WindowsServicingAction.Cleanup) request = request with { ResetBase = ResetBase };
+        if (action == WindowsServicingAction.Repair && !NeedsRepair) return;
+        var request = new WindowsServicingRequest(action, ResetBase: action == WindowsServicingAction.Cleanup && ResetBase);
         if (action is WindowsServicingAction.Repair or WindowsServicingAction.Cleanup)
         {
             var confirmation = await _dialogs.ShowConfirmationAsync(new ConfirmationRequest
@@ -204,13 +243,12 @@ public partial class WindowsStatusViewModel : UtilityViewModel
                 CheckboxText = request.ResetBase ? Text("WindowsStatus_ResetBaseAcknowledgement") : null,
                 CheckboxInitiallyChecked = false,
                 ConfirmButtonText = action == WindowsServicingAction.Repair ? RepairLabel : CleanupLabel,
-                CancelButtonText = Text("Button_Cancel"),
-                Items = action == WindowsServicingAction.Repair ? [request.SourcePath.Length == 0 ? Text("WindowsStatus_DefaultSource") : request.SourcePath,
-                    request.LimitAccess ? LimitAccessLabel : Text("WindowsStatus_WindowsUpdateAllowed")] : null
+                CancelButtonText = Text("Button_Cancel")
             });
             if (!confirmation.Confirmed || request.ResetBase && !confirmation.CheckboxChecked) return;
         }
         var task = _tasks.CurrentTaskCancellationSource ?? throw new InvalidOperationException("The servicing task was not started.");
+        if (action is WindowsServicingAction.Repair or WindowsServicingAction.Cleanup) StoreScanReport = null;
         WindowsServicingReport report;
         _activeTask = task;
         ActiveAction = action;
@@ -221,6 +259,25 @@ public partial class WindowsStatusViewModel : UtilityViewModel
                 if (ReferenceEquals(_activeTask, task) && !task.IsCancellationRequested) OperationProgress = value;
             });
             report = await _service.RunAsync(request, progress, task.Token);
+            if (action is WindowsServicingAction.Diagnosis or WindowsServicingAction.Repair)
+                RepairVerificationPending = report.RepairVerificationPending;
+            if (action == WindowsServicingAction.Repair && !task.IsCancellationRequested && report is
+                { State: WindowsServicingState.Failed or WindowsServicingState.NeedsAttention, ImageHealth: not WindowsImageHealth.NonRepairable })
+            {
+                var consent = await _dialogs.ShowConfirmationAsync(new ConfirmationRequest
+                {
+                    Title = Title,
+                    Message = Text("WindowsStatus_WindowsUpdateAllowed"),
+                    ConfirmButtonText = Text("Button_Download"),
+                    CancelButtonText = Text("Button_Cancel")
+                });
+                if (consent.Confirmed && !task.IsCancellationRequested)
+                {
+                    OperationProgress = null;
+                    report = await _service.RunAsync(request with { AllowWindowsUpdate = true }, progress, task.Token);
+                    RepairVerificationPending = report.RepairVerificationPending;
+                }
+            }
         }
         catch (OperationCanceledException) when (task.IsCancellationRequested)
         { NotifyCancellation(action); return; }
@@ -236,6 +293,8 @@ public partial class WindowsStatusViewModel : UtilityViewModel
             NotifyCancellation(action);
             return;
         }
+        if (action == WindowsServicingAction.AnalyzeStore)
+            StoreScanReport = report.State == WindowsServicingState.Completed ? report : null;
         Report = report;
     }, write: true, canCancel: true, showInTaskBar: false);
 
@@ -253,8 +312,5 @@ public partial class WindowsStatusViewModel : UtilityViewModel
         task.Cancel();
     }
 
-    protected override void NotifyActions()
-    {
-        RunCommand.NotifyCanExecuteChanged(); BrowseWimCommand.NotifyCanExecuteChanged(); BrowseFolderCommand.NotifyCanExecuteChanged();
-    }
+    protected override void NotifyActions() => RunCommand.NotifyCanExecuteChanged();
 }

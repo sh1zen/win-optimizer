@@ -36,28 +36,17 @@ public sealed class WindowsStatusViewModelTests : IDisposable
                     [new(WindowsServicingStep.RepairFiles, true, 0, WindowsImageHealth.Unknown, false, "SFC native result")]));
     }
 
-    private WindowsStatusViewModel Create(ScanCancellationNotifications? notifications = null) => new(_service.Object, _dialogs.Object, Mock.Of<IFilePickerService>(),
+    private WindowsStatusViewModel Create(ScanCancellationNotifications? notifications = null) => new(_service.Object, _dialogs.Object,
         _localization.Object, _mode.Object, new ExtensionTestDispatcher(), _tasks.Object, notifications);
 
     [Fact]
     public void OpeningTheToolDoesNotRunCommandsOrEnableResetBase()
     {
-        using var vm = Create(); Assert.False(vm.ResetBase); Assert.False(vm.HasReport); Assert.Empty(vm.SourcePath);
+        using var vm = Create(); Assert.False(vm.ResetBase); Assert.False(vm.HasReport);
+        Assert.False(vm.RunCommand.CanExecute("Repair"));
         Assert.Equal("WindowsStatus_Title", vm.SectionTitle); _service.VerifyNoOtherCalls();
     }
 
-    [Fact]
-    public async Task RepairPassesExplicitSourceOptionsAndPreservesNativeOutput()
-    {
-        using var vm = Create(); vm.SourcePath = @"D:\sources\install.wim"; vm.WimIndex = 6; vm.LimitAccess = true;
-        await vm.RunCommand.ExecuteAsync("Repair");
-        _service.Verify(service => service.RunAsync(It.Is<WindowsServicingRequest>(request =>
-            request.Action == WindowsServicingAction.Repair && request.SourcePath == @"D:\sources\install.wim" && request.WimIndex == 6 && request.LimitAccess && !request.ResetBase),
-            It.IsAny<IProgress<WindowsServicingProgress>>(), It.IsAny<CancellationToken>()), Times.Once);
-        Assert.Equal("SFC native result", Assert.Single(vm.Report!.Steps).Output);
-        Assert.Equal("WindowsStatus_StateReviewFileResults", vm.ReportSummary);
-        Assert.Equal(Microsoft.UI.Xaml.Controls.InfoBarSeverity.Informational, vm.ReportSeverity);
-    }
 
     [Theory]
     [InlineData(false, false)]
@@ -75,11 +64,10 @@ public sealed class WindowsStatusViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task DismissingRepairConfirmationDoesNotRunAnything()
+    public async Task RepairCannotRunBeforeDiagnosis()
     {
-        _dialogs.Setup(dialog => dialog.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>())).ReturnsAsync(new ConfirmationResponse());
         using var vm = Create(); await vm.RunCommand.ExecuteAsync("Repair");
-        Assert.False(vm.HasReport); _service.VerifyNoOtherCalls();
+        Assert.False(vm.HasReport); _service.VerifyNoOtherCalls(); _dialogs.VerifyNoOtherCalls();
     }
 
     [Theory]
@@ -92,12 +80,6 @@ public sealed class WindowsStatusViewModelTests : IDisposable
         await vm.RunCommand.ExecuteAsync("Diagnosis"); _service.VerifyNoOtherCalls(); _dialogs.VerifyNoOtherCalls();
     }
 
-    [Fact]
-    public async Task FractionalImageIndexCannotReachTheService()
-    {
-        using var vm = Create(); vm.SourcePath = @"D:\sources\install.wim"; vm.WimIndex = 1.5;
-        await vm.RunCommand.ExecuteAsync("Repair"); Assert.True(vm.IsError); _service.VerifyNoOtherCalls();
-    }
 
     [Fact]
     public async Task InlineCancellationKeepsTheOperationReservedUntilTheWorkerStops()
@@ -126,72 +108,83 @@ public sealed class WindowsStatusViewModelTests : IDisposable
         Assert.Equal("WindowsStatus_StateCancelled", Assert.Single(notices).Message);
         Assert.False(vm.IsOperationRunning);
         Assert.False(vm.IsCancelling);
-        Assert.Equal("Diagnosis", vm.DiagnosisAction);
         Assert.Equal("WindowsStatus_DiagnosisShort", vm.DiagnosisLabel);
     }
 
     [Theory]
-    [InlineData("QuickCheck", WindowsImageHealth.Repairable, "WindowsStatus_StateRepairable", true)]
-    [InlineData("Diagnosis", WindowsImageHealth.Repairable, "WindowsStatus_StateRepairable", true)]
-    [InlineData("Cleanup", WindowsImageHealth.Repairable, "WindowsStatus_StateCleanupNeedsRepair", true)]
-    [InlineData("Repair", WindowsImageHealth.Repairable, "WindowsStatus_StateRepairIncomplete", true)]
-    [InlineData("QuickCheck", WindowsImageHealth.NonRepairable, "WindowsStatus_StateNonRepairable", false)]
-    [InlineData("QuickCheck", WindowsImageHealth.Unknown, "WindowsStatus_StateNeedsAttention", false)]
-    public async Task AttentionGuidanceReflectsTheHealthAndTheOperationActuallyRun(string action, WindowsImageHealth health, string summary, bool needsRepair)
+    [InlineData(WindowsImageHealth.Repairable, WindowsFileIntegrity.Healthy, true)]
+    [InlineData(WindowsImageHealth.Healthy, WindowsFileIntegrity.Corrupt, true)]
+    [InlineData(WindowsImageHealth.Healthy, WindowsFileIntegrity.Healthy, false)]
+    [InlineData(WindowsImageHealth.Unknown, WindowsFileIntegrity.Unknown, false)]
+    [InlineData(WindowsImageHealth.NonRepairable, WindowsFileIntegrity.Corrupt, false)]
+    public async Task RepairIsOfferedOnlyForDiagnosedRepairableProblems(WindowsImageHealth health, WindowsFileIntegrity files, bool repairable)
     {
         _service.Setup(service => service.RunAsync(It.IsAny<WindowsServicingRequest>(), It.IsAny<IProgress<WindowsServicingProgress>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((WindowsServicingRequest request, IProgress<WindowsServicingProgress>? _, CancellationToken _) =>
-                new WindowsServicingReport(request, DateTimeOffset.Now, WindowsServicingState.NeedsAttention, health, []));
-        using var vm = Create(); await vm.RunCommand.ExecuteAsync(action);
-        Assert.Equal(summary, vm.ReportSummary);
-        Assert.Equal(needsRepair, vm.NeedsRepair);
-        Assert.Equal("Diagnosis", vm.DiagnosisAction);
-        Assert.Equal(Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning, vm.ReportSeverity);
-        _service.Verify(service => service.RunAsync(It.IsAny<WindowsServicingRequest>(), It.IsAny<IProgress<WindowsServicingProgress>>(), It.IsAny<CancellationToken>()), Times.Once);
+            .ReturnsAsync(Diagnosis(health, files));
+        using var vm = Create();
+        await vm.RunCommand.ExecuteAsync("Diagnosis");
+        Assert.Equal(repairable, vm.NeedsRepair);
+        Assert.Equal(repairable, vm.RunCommand.CanExecute("Repair"));
+        if (!repairable) return;
+
+        var diagnosis = vm.Report;
+        _dialogs.Setup(dialog => dialog.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>())).ReturnsAsync(new ConfirmationResponse());
+        await vm.RunCommand.ExecuteAsync("Repair");
+        Assert.Same(diagnosis, vm.Report);
+        Assert.True(vm.NeedsRepair);
+        _service.Verify(service => service.RunAsync(It.Is<WindowsServicingRequest>(request => request.Action == WindowsServicingAction.Repair),
+            It.IsAny<IProgress<WindowsServicingProgress>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Theory]
-    [InlineData(WindowsServicingState.Failed)]
-    [InlineData(WindowsServicingState.RestartRequired)]
-    public async Task FailureAndRestartGuidanceTakePrecedenceOverRepairableHealth(WindowsServicingState state)
+    [InlineData(WindowsServicingState.Failed, false, 1, 1)]
+    [InlineData(WindowsServicingState.Failed, true, 2, 1)]
+    [InlineData(WindowsServicingState.RestartRequired, true, 1, 0)]
+    public async Task WindowsUpdateRequiresSeparateConsentAndIsTriedAtMostOnce(WindowsServicingState localState, bool consent, int attempts, int prompts)
     {
+        var requests = new List<WindowsServicingRequest>();
         _service.Setup(service => service.RunAsync(It.IsAny<WindowsServicingRequest>(), It.IsAny<IProgress<WindowsServicingProgress>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new WindowsServicingReport(new(WindowsServicingAction.Diagnosis), DateTimeOffset.Now, state, WindowsImageHealth.Repairable, []));
-        using var vm = Create(); await vm.RunCommand.ExecuteAsync("Diagnosis");
-        Assert.Equal("WindowsStatus_State" + state, vm.ReportSummary); Assert.False(vm.NeedsRepair); Assert.Equal("Diagnosis", vm.DiagnosisAction);
+            .ReturnsAsync((WindowsServicingRequest request, IProgress<WindowsServicingProgress>? _, CancellationToken _) =>
+            {
+                if (request.Action == WindowsServicingAction.Diagnosis) return Diagnosis(WindowsImageHealth.Repairable, WindowsFileIntegrity.Corrupt);
+                requests.Add(request);
+                return new WindowsServicingReport(request, DateTimeOffset.Now, localState, WindowsImageHealth.Unknown, [])
+                { RepairVerificationPending = true };
+            });
+        _dialogs.Setup(dialog => dialog.ShowConfirmationAsync(It.Is<ConfirmationRequest>(value => value.Message == "WindowsStatus_WindowsUpdateAllowed")))
+            .ReturnsAsync(new ConfirmationResponse { Confirmed = consent });
+        using var vm = Create();
+        await vm.RunCommand.ExecuteAsync("Diagnosis");
+        await vm.RunCommand.ExecuteAsync("Repair");
+
+        Assert.Equal(attempts, requests.Count);
+        Assert.False(requests[0].AllowWindowsUpdate);
+        Assert.Equal(consent && prompts > 0, vm.Report!.Request.AllowWindowsUpdate);
+        Assert.False(vm.NeedsRepair);
+        Assert.True(vm.RepairVerificationPending);
+        _dialogs.Verify(dialog => dialog.ShowConfirmationAsync(It.Is<ConfirmationRequest>(value =>
+            value.Message == "WindowsStatus_WindowsUpdateAllowed" && value.ConfirmButtonText == "Button_Download")), Times.Exactly(prompts));
     }
 
     [Fact]
-    public async Task RepairRecommendationSurvivesCancellationAndClearsWhenTheImageIsHealthy()
+    public async Task OpeningRepairReadsTheCheckpointWithoutStartingServicing()
     {
-        _service.SetupSequence(service => service.RunAsync(It.IsAny<WindowsServicingRequest>(), It.IsAny<IProgress<WindowsServicingProgress>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new WindowsServicingReport(new(WindowsServicingAction.QuickCheck), DateTimeOffset.Now,
-                WindowsServicingState.NeedsAttention, WindowsImageHealth.Repairable, []))
-            .ReturnsAsync(new WindowsServicingReport(new(WindowsServicingAction.Repair), DateTimeOffset.Now,
-                WindowsServicingState.ReviewFileResults, WindowsImageHealth.Healthy, []));
+        _service.Setup(service => service.HasPendingRepairAsync()).ReturnsAsync(true);
         using var vm = Create();
-        vm.UseQuickCheck = true;
-        await vm.RunCommand.ExecuteAsync(vm.DiagnosisAction);
-        Assert.True(vm.NeedsRepair);
-        Assert.Equal("WindowsStatus_RepairShort", vm.ReportRepairLabel);
-        var diagnosis = vm.Report;
-        _dialogs.Setup(dialog => dialog.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>())).ReturnsAsync(new ConfirmationResponse());
-        await vm.RunCommand.ExecuteAsync(nameof(WindowsServicingAction.Repair));
-        Assert.Same(diagnosis, vm.Report);
-        Assert.True(vm.NeedsRepair);
-        Assert.Equal("QuickCheck", vm.DiagnosisAction);
-        Assert.Equal("WindowsStatus_DiagnosisShort", vm.DiagnosisLabel);
-        _service.Verify(service => service.RunAsync(It.IsAny<WindowsServicingRequest>(), It.IsAny<IProgress<WindowsServicingProgress>>(), It.IsAny<CancellationToken>()), Times.Once);
-        _dialogs.Setup(dialog => dialog.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>())).ReturnsAsync(new ConfirmationResponse { Confirmed = true });
-        var notifications = new List<string?>(); vm.PropertyChanged += (_, change) => notifications.Add(change.PropertyName);
-        await vm.RunCommand.ExecuteAsync(nameof(WindowsServicingAction.Repair));
-        Assert.False(vm.NeedsRepair);
-        Assert.Equal("QuickCheck", vm.DiagnosisAction);
-        Assert.Equal("WindowsStatus_DiagnosisShort", vm.DiagnosisLabel);
-        Assert.Contains(nameof(vm.NeedsRepair), notifications);
-        Assert.Equal("WindowsStatus_StateReviewFileResults", vm.ReportSummary);
-        _dialogs.Verify(dialog => dialog.ShowConfirmationAsync(It.Is<ConfirmationRequest>(request => request.Message == "WindowsStatus_ConfirmRepair")), Times.Exactly(2));
+        await vm.ReadRepairVerificationAsync();
+        Assert.True(vm.RepairVerificationPending);
+        Assert.False(vm.RunCommand.CanExecute("Repair"));
+        _service.Verify(service => service.HasPendingRepairAsync(), Times.Once);
+        _service.VerifyNoOtherCalls();
     }
+
+    private static WindowsServicingReport Diagnosis(WindowsImageHealth health, WindowsFileIntegrity files) =>
+        new(new(WindowsServicingAction.Diagnosis), DateTimeOffset.Now,
+            health == WindowsImageHealth.Healthy && files == WindowsFileIntegrity.Healthy ? WindowsServicingState.Completed
+            : health != WindowsImageHealth.Unknown || files == WindowsFileIntegrity.Corrupt ? WindowsServicingState.NeedsAttention
+            : WindowsServicingState.ReviewFileResults, health,
+            [new(WindowsServicingStep.VerifyFiles, true, 0, WindowsImageHealth.Unknown, false, "SFC") { FileIntegrity = files }]);
+
 
     public void Dispose() { foreach (var source in _sources) source.Dispose(); }
 }

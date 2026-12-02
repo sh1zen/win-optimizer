@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using WinOptimizer.Core.Features.Management;
 using WinOptimizer.UI.Features.Management.ViewModels;
 
 namespace WinOptimizer.UI.Features.Management;
@@ -18,10 +19,11 @@ public sealed partial class WindowsStatusPage : Page
         InitializeComponent();
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        await ViewModel.ReadRepairVerificationAsync();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -30,28 +32,28 @@ public sealed partial class WindowsStatusPage : Page
         base.OnNavigatedFrom(e);
     }
 
-    /// <summary>Opens a completed report while this page owns the navigation frame.</summary>
+    /// <summary>Opens Results when diagnosis starts or when another operation produces a report.</summary>
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ViewModel.Report)) OpenReport();
+        if (e.PropertyName == nameof(ViewModel.IsDiagnosing) && ViewModel.IsDiagnosing ||
+            e.PropertyName == nameof(ViewModel.Report) && ViewModel.Report is not
+                { Request.Action: WindowsServicingAction.AnalyzeStore, State: WindowsServicingState.Completed })
+            OpenReport();
     }
 
     private void ReviewReport_Click(object sender, RoutedEventArgs e) => OpenReport();
 
     private void OpenReport()
     {
-        if (ViewModel.HasReport && Frame is { } frame && ReferenceEquals(frame.Content, this))
+        if ((ViewModel.IsDiagnosing || ViewModel.HasReport) && Frame is { } frame && ReferenceEquals(frame.Content, this))
             frame.Navigate(typeof(WindowsStatusResultsPage));
     }
 
-    /// <summary>Places the scan action and servicing cards side by side when each has enough space.</summary>
+    /// <summary>Places the Diagnose button alongside the introduction when there is enough space.</summary>
     private void LayoutRoot_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         var wide = e.NewSize.Width >= 760;
         WideLayoutTrigger.IsActive = wide;
         CompactLayoutTrigger.IsActive = !wide;
-        var cardsFitSideBySide = e.NewSize.Width >= 980;
-        SideBySideCardsTrigger.IsActive = cardsFitSideBySide;
-        StackedCardsTrigger.IsActive = !cardsFitSideBySide;
     }
 }

@@ -14,13 +14,17 @@ internal sealed class MicrosoftDriverCatalogSource(OfficialDriverHttp http)
     private static readonly Regex Row = Rx("""<tr\s+id=["']([0-9a-f-]{36})_R\d+["'][^>]*>(.*?)</tr>""");
     private static readonly Regex Cell = Rx(@"<td\b[^>]*>(.*?)</td>");
     private static readonly Regex Audience = Rx(@"\bWindows\s+(10|11)\b(.*?)(?=\bWindows\s+(?:10|11)\b|$)");
+    private static readonly Regex SearchableId = Rx(@"^(PCI\\VEN_|USB\\VID_|HDAUDIO\\FUNC_|INTELAUDIO\\FUNC_|ACPI\\)[A-Z0-9_&.\\-]+$");
+
+    public override bool Supports(DriverInventory inventory) => Client(inventory.System) &&
+        inventory.Devices.Any(device => device.Present && device.HardwareIds.Any(SearchableId.IsMatch));
 
     protected override async Task CollectAsync(Query query, DriverInventory inventory, DriverScanOptions options, CancellationToken ct)
     {
         if (!Client(inventory.System)) { query.Unsupported("The adapter targets Windows 10 and 11 clients."); return; }
         var hardware = inventory.Devices.Where(device => device.Present)
             .OrderBy(device => DevicePriority(device.ClassName))
-            .SelectMany(device => device.HardwareIds.Where(id => Rx(@"^(PCI\\VEN_|USB\\VID_|HDAUDIO\\FUNC_|INTELAUDIO\\FUNC_|ACPI\\)[A-Z0-9_&.\\-]+$").IsMatch(id))
+            .SelectMany(device => device.HardwareIds.Where(id => SearchableId.IsMatch(id))
                 .OrderBy(id => Contains(id, "&REV_") ? 1 : 0).Take(1))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if (hardware.Length == 0) { query.Unsupported("No supported PnP hardware identifiers were detected."); return; }

@@ -113,9 +113,6 @@ public partial class WindowsRegistryService(ILogService logService, IInteractive
     };
 
     /// <summary>Protects broad system branches while allowing individual setting keys below them.</summary>
-    internal static bool IsProtectedDeletionPath(string subKeyPath) =>
-        IsProtectedCanonicalDeletionPath(string.Join('\\', subKeyPath.Split('\\', StringSplitOptions.RemoveEmptyEntries)));
-
     private static bool IsProtectedCanonicalDeletionPath(string canonicalPath)
     {
         var parentSeparator = canonicalPath.LastIndexOf('\\');

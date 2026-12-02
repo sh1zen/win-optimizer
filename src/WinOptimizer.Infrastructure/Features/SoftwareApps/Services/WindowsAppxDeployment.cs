@@ -15,8 +15,8 @@ public interface IAppxDeployment
     /// <summary>Explicit SID under alternate-account elevation; empty means the calling account.</summary>
     string InteractiveAccountSid { get; }
     Task<IReadOnlyList<AppxPackageIdentity>> GetPackagesAsync(string accountSid, CancellationToken ct);
-    async Task<(IReadOnlyList<AppxPackageIdentity> Packages, IReadOnlyList<AppxRegistration>? Registrations)> ReadAccountInventoryAsync(
-        string accountSid, CancellationToken ct) => (await GetPackagesAsync(accountSid, ct).ConfigureAwait(false), null);
+    Task<(IReadOnlyList<AppxPackageIdentity> Packages, IReadOnlyList<AppxRegistration>? Registrations)> ReadAccountInventoryAsync(
+        string accountSid, CancellationToken ct);
     Task RemovePackageAsync(string fullName, string accountSid, Action<int> progress, CancellationToken ct);
 }
 

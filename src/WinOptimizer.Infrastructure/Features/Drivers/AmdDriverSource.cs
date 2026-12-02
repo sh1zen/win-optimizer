@@ -10,14 +10,24 @@ internal sealed class AmdDriverSource(OfficialDriverHttp http) : OfficialDriverS
     protected override Uri SupportPage { get; } = new("https://www.amd.com/en/support/download/drivers.html");
     internal sealed record Listing(string Title, string Revision, string Date, long? Bytes, Uri Url, Uri? Notes, string Branch);
 
+    private static IEnumerable<DriverDevice> Graphics(DriverInventory inventory) => Devices(inventory, "PCI\\VEN_1002&", "Display");
+
+    private static string Chipset(DriverInventory inventory)
+    {
+        if (!Devices(inventory, "PCI\\VEN_1022&", "System").Any()) return "";
+        var chipset = Group(inventory.System.BoardProduct + " " + inventory.System.Model, @"\b([ABX]\d{3}(?:E|M)?|TRX\d{2}|WRX\d{2})\b");
+        return chipset.EndsWith('M') && chipset.Length == 5 ? chipset[..^1] : chipset;
+    }
+
+    public override bool Supports(DriverInventory inventory) =>
+        X64Client(inventory.System) && (Graphics(inventory).Any() || Chipset(inventory).Length > 0);
+
     protected override async Task CollectAsync(Query query, DriverInventory inventory, DriverScanOptions options, CancellationToken ct)
     {
         var system = inventory.System;
-        var graphics = Devices(inventory, "PCI\\VEN_1002&", "Display").ToArray();
-        var chipset = Group(system.BoardProduct + " " + system.Model, @"\b([ABX]\d{3}(?:E|M)?|TRX\d{2}|WRX\d{2})\b");
-        if (chipset.EndsWith('M') && chipset.Length == 5) chipset = chipset[..^1];
-        if (!Devices(inventory, "PCI\\VEN_1022&", "System").Any()) chipset = "";
-        if (!Client(system) || system.Architecture != "X64" || graphics.Length == 0 && chipset.Length == 0)
+        var graphics = Graphics(inventory).ToArray();
+        var chipset = Chipset(inventory);
+        if (!X64Client(system) || graphics.Length == 0 && chipset.Length == 0)
         { query.Unsupported("No recognized AMD graphics or chipset model is available for this Windows platform."); return; }
 
         var html = await query.HtmlAsync(SupportPage, ct).ConfigureAwait(false);

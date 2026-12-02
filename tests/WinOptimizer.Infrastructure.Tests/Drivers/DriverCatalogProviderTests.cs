@@ -17,6 +17,77 @@ public sealed class DriverCatalogProviderTests : IDisposable
     private static DriverInventory Inventory(DriverSystemContext system) =>
         new([new("gpu", "NVIDIA GeForce RTX 4090", "Display", "oem.inf", true, "31.0", [Hardware])], [], true, []) { System = system };
 
+    [Theory]
+    [InlineData("Acer", "Nitro AN515-58", "", "", "", DriverSources.Acer)]
+    [InlineData("ASUSTeK COMPUTER INC.", "ASUS Notebook", "", "", "", DriverSources.Asus)]
+    [InlineData("System manufacturer", "System Product Name", "ASUSTeK COMPUTER INC.", "ROG STRIX B650-A", "", DriverSources.Asus)]
+    [InlineData("Micro-Star International Co., Ltd.", "PRO B650M-A WIFI", "", "", "", DriverSources.Msi)]
+    [InlineData("", "", "GIGABYTE Technology", "B650 AORUS ELITE AX", "", DriverSources.Gigabyte)]
+    [InlineData("", "", "ASRock", "B650 Pro RS", "", DriverSources.AsRock)]
+    [InlineData("Dell Inc.", "Latitude 5440", "", "", "", DriverSources.Dell)]
+    [InlineData("HP", "EliteBook 840", "", "8A43", "", DriverSources.Hp)]
+    [InlineData("Hewlett-Packard", "EliteBook", "", "not-an-id", "", (DriverSources)0)]
+    [InlineData("LENOVO", "21CB", "", "", "LENOVO_MT_21CB", DriverSources.Lenovo)]
+    [InlineData("Other", "Test PC", "Other", "Test Board", "", (DriverSources)0)]
+    public void SourceSupportUsesTheOemIdentityAndPresentSupportedHardware(string make, string model,
+        string boardMake, string board, string sku, DriverSources oem)
+    {
+        using var http = Transport(_ => throw new InvalidOperationException("Hardware detection must be local."));
+        OfficialDriverSource[] sources = [new MicrosoftDriverCatalogSource(http), new NvidiaDriverSource(http), new AmdDriverSource(http),
+            new IntelDriverSource(http), new RealtekDriverSource(http), new AsusDriverSource(http), new MsiDriverSource(http),
+            new GigabyteDriverSource(http), new AsRockDriverSource(http), new DellDriverSource(http), new HpDriverSource(http),
+            new LenovoDriverSource(http), new AcerDriverSource(http)];
+        var pc = Inventory(Windows with { Manufacturer = make, Model = model, BoardManufacturer = boardMake, BoardProduct = board, Sku = sku });
+        var amd = new DriverDevice("amd", "Radeon Graphics", "Display", "", false, "", [@"PCI\VEN_1002&DEV_164E"]);
+        var intel = new DriverDevice("intel", "Intel Wi-Fi 6 AX200", "Net", "", true, "", [@"PCI\VEN_8086&DEV_2723"]);
+        var realtek = new DriverDevice("realtek", "Realtek PCIe GbE", "Net", "", true, "", [@"PCI\VEN_10EC&DEV_8168"]);
+        pc = pc with { Devices = [.. pc.Devices, amd, intel, realtek] };
+        DriverSources Detected(DriverInventory inventory) => sources.Where(source => source.Supports(inventory))
+            .Aggregate((DriverSources)0, (mask, source) => mask | source.Source);
+
+        var expected = oem | DriverSources.MicrosoftCatalog | DriverSources.Nvidia | DriverSources.Intel | DriverSources.Realtek;
+        Assert.Equal(expected, Detected(pc));
+        Assert.Equal(expected | DriverSources.Amd, Detected(pc with { Devices = [.. pc.Devices, amd with { Present = true }] }));
+        Assert.Equal(oem, Detected(pc with { Devices = [] }));
+    }
+
+    [Theory]
+    [InlineData("Nitro AN515-58")]
+    [InlineData("AN515-58")]
+    public async Task AcerUsesOfficialDriverRowsForTheDetectedModelAndWindowsVersion(string model)
+    {
+        const string prefix = "https://global-download.acer.com/GDFiles";
+        const string product = "BC=ACER&amp;LC=en&amp;OS=ALL&amp;SC=PA_6&amp;Step3=NITRO+AN515-58";
+        static string Row(string path, string query, string title, string category = "Audio") => $"""
+            <tr><td>{category}</td><td>{title}</td><td>Realtek</td><td>2024/12/03</td><td>6.0.9658.1</td>
+                <td>211.42 MB</td><td><a href="{path}?{query}">Download</a></td></tr>
+            """;
+        using var http = Transport(request =>
+        {
+            Assert.Equal("www.acer.com", request.RequestUri!.Host);
+            Assert.Equal($"/us-en/support/product-support/{model.Replace(' ', '_')}/downloads", request.RequestUri.AbsolutePath);
+            return Response("<table>" +
+                Row(prefix + "/Driver/Audio/Audio_Realtek_6.0.9658.1_W11x64_A.zip", product + "&amp;acerid=638688151640163141", "Audio Driver(ALC287)") +
+                Row(prefix + "/Driver/Audio/Audio_Realtek_W10x64_A.zip", product, "Windows 10") +
+                Row(prefix + "/Driver/Audio/Audio_Realtek_W11x64_A.zip", "Step3=NITRO+AN515-58G", "Similar model") +
+                Row(prefix + "/BIOS/BIOS_W11x64_A.zip", product, "BIOS", "BIOS") +
+                Row("https://unrelated.example/GDFiles/Driver/Audio/Driver_W11x64_A.zip", product, "Unapproved host") + "</table>");
+        });
+        var provider = new AcerDriverSource(http);
+        var context = new DriverDiscoveryContext(Inventory(Windows with { Manufacturer = "Acer", Model = model }), new());
+
+        var result = await provider.SearchAsync(context, null, default);
+
+        Assert.Equal(DriverSourceState.Success, result.State);
+        var update = Assert.Single(result.Updates);
+        Assert.Equal("Acer:638688151640163141", update.Id);
+        Assert.Equal("Audio Driver(ALC287)", update.Title);
+        Assert.Equal("2024-12-03", update.Date);
+        Assert.Equal(model, update.Catalog!.Target.Model);
+        Assert.Equal(DriverVerification.Metadata, update.Catalog.Verification);
+        Assert.Equal("global-download.acer.com", Assert.Single(update.Catalog.Payloads).Url.Host);
+    }
+
     [Fact]
     public async Task NvidiaSelectsDetectedSeriesAndProductAndRequestsOnlyStudio()
     {

@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using WinOptimizer.Core.Features.Common.Models;
 
 namespace WinOptimizer.Core.Features.Common.Localization;
@@ -79,60 +78,5 @@ public static class SettingLocalizationKeys
                value.StartsWith("Setting_") ||
                value.StartsWith("PowerPlan_") ||
                value.StartsWith("ServiceOption_");
-    }
-
-    /// <summary>
-    /// The COMPLETE set of localization keys this setting will actually request at runtime,
-    /// applying the same conditionals as the service:
-    /// <list type="bullet">
-    /// <item>Name and Description are always requested.</item>
-    /// <item>Group keys (both compact and snake-case variants) only when <c>GroupName != null</c>.</item>
-    /// <item>For a ComboBox setting: the per-setting Custom override key and <c>Common_CustomState</c>;
-    /// per option, the per-setting option-display key (only when the display name is NOT already a
-    /// localization key), the option-tooltip key (only when the option has a non-empty tooltip), and
-    /// the option-warning key (only when the option has a non-empty warning).</item>
-    /// </list>
-    /// Both group variants are returned; a consumer treats the group as covered if ANY variant exists.
-    /// </summary>
-    public static IEnumerable<string> ExpectedKeys(SettingDefinition setting)
-    {
-        yield return Name(setting);
-        yield return Description(setting);
-
-        if (setting.GroupName != null)
-        {
-            yield return GroupCompact(setting.GroupName);
-            yield return GroupSnake(setting.GroupName);
-        }
-
-        if (setting.ComboBox != null)
-        {
-            yield return OptionCustom(setting);
-            yield return CommonCustomState;
-
-            var options = setting.ComboBox.Options;
-            if (options != null)
-            {
-                for (int i = 0; i < options.Count; i++)
-                {
-                    var option = options[i];
-
-                    if (!IsLocalizationKey(option.DisplayName))
-                    {
-                        yield return OptionDisplay(setting, i);
-                    }
-
-                    if (!string.IsNullOrEmpty(option.Tooltip))
-                    {
-                        yield return OptionTooltip(setting, i);
-                    }
-
-                    if (!string.IsNullOrEmpty(option.Warning))
-                    {
-                        yield return OptionWarning(setting, i);
-                    }
-                }
-            }
-        }
     }
 }

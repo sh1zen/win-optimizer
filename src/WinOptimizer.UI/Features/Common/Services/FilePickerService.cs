@@ -1,4 +1,3 @@
-using Microsoft.UI.Xaml;
 using WinOptimizer.Application.Configuration;
 using WinOptimizer.UI.Features.Common.Helpers;
 using WinOptimizer.UI.Features.Common.Interfaces;
@@ -57,17 +56,6 @@ public class FilePickerService : IFilePickerService, IConfigurationFilePicker
         if (window == null) return null;
 
         return Win32FileDialogHelper.ShowFolderPicker(window, title ?? "Select Folder");
-    }
-
-    /// <summary>Opens the native multiple-file picker from a non-elevated desktop window.</summary>
-    public async Task<IReadOnlyList<string>> PickFilesAsync(IEnumerable<string> extensions)
-    {
-        var window = _mainWindowProvider.MainWindow ?? throw new InvalidOperationException("No main window.");
-        var picker = new Windows.Storage.Pickers.FileOpenPicker();
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(window));
-        foreach (var extension in extensions) picker.FileTypeFilter.Add(extension);
-        var files = await picker.PickMultipleFilesAsync();
-        return files.Select(file => file.Path).ToArray();
     }
 
     /// <inheritdoc />

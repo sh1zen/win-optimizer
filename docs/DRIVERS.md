@@ -23,8 +23,12 @@ and version from the device's applicable INF install section with the installed
 driver and selects the best verified update for each matching device and release channel.
 
 The app enables **Only show WHQL-tested driver updates** by default in
-**Settings → Drivers**. Under **Sources**, use the switch next to each source
-to include or exclude it from the scan. Use **Filter settings** to edit scan
+**Settings → Drivers**. The app enables Windows Update and selects other
+sources based on the detected PC, motherboard, and connected devices.
+For example, it enables ASUS for a supported ASUS model and NVIDIA for a
+connected NVIDIA GPU. Acer is available for supported Windows PCs.
+Use a source switch to save your own selection. Reset **Settings → Drivers**
+to restore automatic selection. Use **Filter settings** to edit scan
 preferences from the results page, then select **Scan again** to apply them.
 
 Select **Download selected**

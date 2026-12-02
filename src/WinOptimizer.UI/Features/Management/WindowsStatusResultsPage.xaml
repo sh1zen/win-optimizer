@@ -20,7 +20,7 @@
                      Severity="{x:Bind ViewModel.StatusSeverity, Mode=OneWay}" IsClosable="False"
                      Visibility="{x:Bind ViewModel.HasStatus, Mode=OneWay, Converter={StaticResource ReportVisibilityConverter}}"/>
             <Border x:Name="ReportCard" Style="{StaticResource PageCardStyle}" Padding="24"
-                    Visibility="{x:Bind ViewModel.HasReport, Mode=OneWay, Converter={StaticResource ReportVisibilityConverter}}">
+                    Visibility="{x:Bind ViewModel.ShowReport, Mode=OneWay, Converter={StaticResource ReportVisibilityConverter}}">
                 <Grid ColumnSpacing="16" SizeChanged="ReportLayout_SizeChanged">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -48,8 +48,12 @@
                                    Visibility="{x:Bind ShowText(ViewModel.ReportSummary), Mode=OneWay}"/>
                         <TextBlock x:Name="HealthOutcome" Text="{x:Bind ViewModel.ReportHealthNote, Mode=OneWay}" TextWrapping="Wrap" FontWeight="SemiBold"
                                    Visibility="{x:Bind ShowText(ViewModel.ReportHealthNote), Mode=OneWay}"/>
+                        <TextBlock Text="{x:Bind ViewModel.FileIntegrityNote, Mode=OneWay}" TextWrapping="Wrap" FontWeight="SemiBold"
+                                   Visibility="{x:Bind ShowText(ViewModel.FileIntegrityNote), Mode=OneWay}"/>
                         <TextBlock x:Name="StoreSize" Text="{x:Bind ViewModel.StoreSize, Mode=OneWay}" TextWrapping="Wrap"
                                    Visibility="{x:Bind ShowText(ViewModel.StoreSize), Mode=OneWay}"/>
+                        <TextBlock x:Name="StoreReclaimablePackages" Text="{x:Bind ViewModel.StoreReclaimablePackages, Mode=OneWay}" TextWrapping="Wrap"
+                                   Visibility="{x:Bind ShowText(ViewModel.StoreReclaimablePackages), Mode=OneWay}"/>
                         <TextBlock x:Name="StoreCleanupAdvice" Text="{x:Bind ViewModel.StoreCleanupAdvice, Mode=OneWay}" TextWrapping="Wrap"
                                    Visibility="{x:Bind ShowText(ViewModel.StoreCleanupAdvice), Mode=OneWay}"/>
                         <StackPanel Spacing="2" Margin="0,4,0,0" Visibility="{x:Bind ShowText(ViewModel.ProblemCount), Mode=OneWay}">

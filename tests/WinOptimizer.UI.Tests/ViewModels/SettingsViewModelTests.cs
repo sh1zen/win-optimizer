@@ -9,6 +9,7 @@ using Xunit;
 using WinOptimizer.Core.Features.Cleaner.Interfaces;
 using WinOptimizer.Core.Features.Cleaner.Models;
 using WinOptimizer.Core.Features.Drivers.Models;
+using WinOptimizer.Core.Features.Drivers.Interfaces;
 using WinOptimizer.Core.Features.Management;
 using WinOptimizer.UI.Features.Cleaner.ViewModels;
 using WinOptimizer.UI.Features.Drivers.ViewModels;
@@ -21,6 +22,9 @@ namespace WinOptimizer.UI.Tests.ViewModels;
 
 public class SettingsViewModelTests
 {
+    internal const DriverSources DetectedDriverSources =
+        DriverSources.WindowsUpdate | DriverSources.MicrosoftCatalog | DriverSources.Nvidia | DriverSources.Acer;
+
     private readonly Mock<ILocalizationService> _mockLocalization = new();
     private readonly Mock<IThemeService> _mockThemeService = new();
     private readonly Mock<IUserPreferencesService> _mockPreferencesService = new();
@@ -82,7 +86,10 @@ public class SettingsViewModelTests
         backend.Setup(b => b.GetRegistryAccountsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new[] { new CleanerRegistryAccount("S-1-5-21-1-2-3-1001", "Current account", true) });
         backend.Setup(b => b.GetDrivesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new[] { "C:\\" });
         var cleaner = new CleanerSettingsViewModel(_mockPreferencesService.Object, backend.Object, _mockLocalization.Object);
-        var drivers = new DriverSettingsViewModel(_mockPreferencesService.Object, _mockLocalization.Object);
+        var scanner = new Mock<IDriverScanService>();
+        scanner.Setup(service => service.DetectSourcesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(DetectedDriverSources);
+        var drivers = new DriverSettingsViewModel(_mockPreferencesService.Object, _mockLocalization.Object, scanner.Object);
         var versions = new Mock<IVersionService>();
         var release = new VersionInfo { Version = "v26.11.24" };
         versions.Setup(service => service.GetCurrentVersion()).Returns(release);

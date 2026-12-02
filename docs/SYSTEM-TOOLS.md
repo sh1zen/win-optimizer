@@ -80,14 +80,14 @@ for sort options, open-file queries, and network traffic.
 ## Diagnose and repair Windows
 
 Open **Repair** in the sidebar and select **Diagnose** for a full diagnosis.
-For a quick health check, turn on **Quick status** before selecting **Diagnose**.
-Follow each phase in the progress card. The report summarizes the outcome and
-shows the next step. A full diagnosis can show how many components are affected
+Follow each phase in the progress card on **Results**. The report appears on
+the same page at completion. It summarizes the outcome and shows the next step.
+A full diagnosis can show how many components are affected
 and identify the component when Windows reports a single one. The analysis can
 also show the component store size and whether Windows recommends cleanup.
 Cancelling returns to the overview and shows a notification once the operation
 stops. Windows keeps the changes made by completed commands.
-Use **Repair** in a report that recommends it, or under **Repair options**.
+Use **Repair** in a report that recommends it.
 Return to the overview to run **Diagnose** again or reopen the latest report.
 Repair and component cleanup require confirmation. Select the **Info** icon
 next to the page title for requirements, log locations, and Microsoft's repair guidance.

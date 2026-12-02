@@ -4,23 +4,37 @@ using WinOptimizer.Core.Features.Drivers.Models;
 namespace WinOptimizer.Infrastructure.Features.Drivers;
 
 /// <summary>Scopes manufacturer driver listings to the identified PC or motherboard.</summary>
-internal abstract class BoardDriverSource(OfficialDriverHttp http, DriverSources source, string manufacturerToken)
+internal abstract class BoardDriverSource(OfficialDriverHttp http, DriverSources source, string manufacturerToken, string? manufacturerAlias = null)
     : OfficialDriverSource(http, source)
 {
+    public override bool Supports(DriverInventory inventory) => GetTarget(inventory.System) is not null;
+
     protected override Task CollectAsync(Query query, DriverInventory inventory, DriverScanOptions options, CancellationToken ct)
     {
         var system = inventory.System;
-        var onBoard = Contains(system.BoardManufacturer, manufacturerToken);
-        var oem = onBoard ? system.BoardManufacturer : system.Manufacturer;
-        var model = onBoard ? system.BoardProduct : system.Model;
-        if (!Client(system) || system.Architecture != "X64" || !Contains(oem, manufacturerToken) ||
-            model.Length < 3 || Contains(model, "to be filled") || Contains(model, "default string"))
+        var target = GetTarget(system);
+        if (target is null)
         {
             query.Unsupported("No supported model from this OEM was detected for the current Windows platform.");
             return Task.CompletedTask;
         }
-        return CollectModelAsync(query, system, model, ClientTarget(system, oem, model), ct);
+        return CollectModelAsync(query, system, target.Model, target, ct);
     }
+
+    private DriverTarget? GetTarget(DriverSystemContext system)
+    {
+        if (!X64Client(system)) return null;
+        if (IsManufacturer(system.BoardManufacturer) && HasModel(system.BoardProduct))
+            return ClientTarget(system, system.BoardManufacturer, system.BoardProduct);
+        return IsManufacturer(system.Manufacturer) && HasModel(system.Model)
+            ? ClientTarget(system, system.Manufacturer, system.Model) : null;
+    }
+
+    private bool IsManufacturer(string manufacturer) =>
+        Contains(manufacturer, manufacturerToken) || manufacturerAlias is not null && Contains(manufacturer, manufacturerAlias);
+
+    private static bool HasModel(string model) =>
+        model.Trim().Length >= 3 && !Contains(model, "to be filled") && !Contains(model, "default string");
 
     protected abstract Task CollectModelAsync(Query query, DriverSystemContext system, string model, DriverTarget target, CancellationToken ct);
     protected static bool DriverCategory(string category) =>
@@ -65,23 +79,9 @@ internal sealed class AsusDriverSource(OfficialDriverHttp http) : BoardDriverSou
     }
 }
 
-internal sealed class MsiDriverSource(OfficialDriverHttp http) : BoardDriverSource(http, DriverSources.Msi, "MSI")
+internal sealed class MsiDriverSource(OfficialDriverHttp http) : BoardDriverSource(http, DriverSources.Msi, "MSI", "Micro-Star")
 {
     protected override Uri SupportPage { get; } = new("https://www.msi.com/support");
-    protected override Task CollectAsync(Query query, DriverInventory inventory, DriverScanOptions options, CancellationToken ct)
-    {
-        // MSI often publishes its company name in SMBIOS rather than the short brand.
-        var system = inventory.System;
-        if (Contains(system.BoardManufacturer, "Micro-Star")) return FromMicroStar(query, system, ct);
-        return base.CollectAsync(query, inventory, options, ct);
-    }
-
-    private Task FromMicroStar(Query query, DriverSystemContext system, CancellationToken ct)
-    {
-        if (!Client(system) || system.Architecture != "X64" || system.BoardProduct.Length < 3)
-        { query.Unsupported("No supported MSI motherboard and Windows platform were detected."); return Task.CompletedTask; }
-        return CollectModelAsync(query, system, system.BoardProduct, ClientTarget(system, system.BoardManufacturer, system.BoardProduct), ct);
-    }
 
     protected override async Task CollectModelAsync(Query query, DriverSystemContext system, string model, DriverTarget target, CancellationToken ct)
     {

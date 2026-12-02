@@ -12,7 +12,6 @@ public static class ExplorerPreviewSelection
 
     public readonly record struct FocusedView(nint Window, nint FileView, nint Tab, bool IsDesktop);
 
-    public static nint ForegroundWindow => GetForegroundWindow();
 
     /// <summary>Captures just the native window hierarchy before any cross-process Shell call.</summary>
     public static FocusedView? Capture()

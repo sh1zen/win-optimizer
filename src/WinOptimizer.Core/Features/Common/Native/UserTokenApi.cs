@@ -19,11 +19,6 @@ public static class UserTokenApi
     public const int CREATE_UNICODE_ENVIRONMENT = 0x00000400;
     public const int STARTF_USESTDHANDLES = 0x00000100;
 
-    // Wait constants
-    public const uint WAIT_OBJECT_0 = 0x00000000;
-    public const uint INFINITE = 0xFFFFFFFF;
-    public const uint STILL_ACTIVE = 259;
-
     // advapi32.dll
     [DllImport("advapi32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

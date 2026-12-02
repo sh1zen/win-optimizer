@@ -583,31 +583,29 @@
   "Autoruns_Warning": "Some sources could not be inspected. Expand the scan count to review coverage and errors.",
   "WindowsStatus_Title": "Repair",
   "WindowsStatus_TitleDescription": "Diagnose and repair the Windows component store and protected system files with DISM and SFC.",
-  "WindowsStatus_Hint": "Quick check reads previously flagged corruption; full diagnosis runs a new scan and verifies files without repairs. Administrator rights and normal mode are required. Cancellation waits for the active command before stopping the remaining steps. Windows is never restarted automatically.",
-  "WindowsStatus_QuickCheck": "Quick status",
-  "WindowsStatus_Diagnosis": "Full diagnosis",
+  "WindowsStatus_Hint": "Administrator rights and normal mode are required.",
   "WindowsStatus_AnalyzeStore": "Analyze component store",
+  "WindowsStatus_ComponentStore": "Component store",
+  "WindowsStatus_ReclaimablePackages": "Reclaimable packages · {0:N0}",
   "WindowsStatus_Repair": "Repair image and system files",
   "WindowsStatus_Cleanup": "Clean component store",
-  "WindowsStatus_CleanupDescription": "DISM removes superseded components after a quick check confirms the component store is healthy.",
-  "WindowsStatus_Source": "Optional repair source: WIM file or Windows folder",
-  "WindowsStatus_SourceHint": "Leave blank for configured sources and Windows Update. For a WIM, choose the index for the required Windows edition. Use a source matching Windows version, architecture and installed languages, updated to the required cumulative update level; an older source may lack required files.",
-  "WindowsStatus_Index": "WIM image index",
-  "WindowsStatus_InvalidIndex": "Enter a whole WIM image index of at least 1.",
-  "WindowsStatus_BrowseWim": "Choose WIM",
-  "WindowsStatus_BrowseFolder": "Choose Windows folder",
-  "WindowsStatus_WimFiles": "Windows image files",
-  "WindowsStatus_LimitAccess": "Use configured/local sources only (do not contact Windows Update)",
+  "WindowsStatus_CleanupDescription": "DISM removes superseded components after a quick check confirms the component store is healthy. Windows determines which versions can be removed.",
   "WindowsStatus_ResetBase": "Advanced: ResetBase permanently prevents uninstalling currently installed updates",
-  "WindowsStatus_DefaultSource": "Configured repair sources and Windows Update",
-  "WindowsStatus_WindowsUpdateAllowed": "Windows Update may supply repair files, subject to system policy.",
+  "WindowsStatus_WindowsUpdateAllowed": "Allow Windows Update to download the files needed to retry the repair?",
+  "WindowsStatus_HealthVerified": "The component store and protected system files passed verification.",
+  "WindowsStatus_FilesCorrupt": "Protected system files are corrupted",
+  "WindowsStatus_RepairVerificationPending": "The previous repair still needs verification. Run Diagnose before starting a new repair.",
+  "WindowsStatus_StopAfterRepairStep": "Repair stops after the current step finishes.",
+  "WindowsStatus_EstimatingTime": "Estimating time…",
+  "WindowsStatus_TimeRemaining": "About {0} remaining",
+  "WindowsStatus_PhaseTimeRemaining": "About {0} left in this phase",
   "WindowsStatus_ConfirmRepair": "Run DISM RestoreHealth and, after a successful healthy result, SFC to repair protected files? These operations change Windows and can take a long time. Keep the computer powered on. A restart may be required before continuing.",
   "WindowsStatus_ConfirmCleanup": "Analyze and clean superseded Windows components? DISM immediately removes older component versions without the scheduled task's grace period. Cleanup runs only if the quick component-store check reports healthy.",
   "WindowsStatus_ConfirmResetBase": "ResetBase removes all superseded component versions. Currently installed update packages cannot be uninstalled afterward. This cannot be undone by this app. Continue only after checking Windows is stable and keeping a suitable system backup.",
   "WindowsStatus_ResetBaseAcknowledgement": "I understand that currently installed updates will no longer be uninstallable.",
   "WindowsStatus_StateCompleted": "Windows finished removing older components.",
   "WindowsStatus_StateReviewFileResults": "Windows finished the system file operation. The condition of the files could not be confirmed.",
-  "WindowsStatus_StateNeedsAttention": "Run a full diagnosis to check again.",
+  "WindowsStatus_StateNeedsAttention": "Run Diagnose again.",
   "WindowsStatus_StateFailed": "Try again. If the problem continues, select Info on the Repair page for help.",
   "WindowsStatus_StateRestartRequired": "Restart Windows, then run the check or repair again.",
   "WindowsStatus_RestartRequiredTitle": "Restart required",
@@ -616,7 +614,6 @@
   "WindowsStatus_AffectedComponentCount": "Affected components · {0:N0}",
   "WindowsStatus_DetectedProblemCount": "Problems reported · {0:N0}",
   "WindowsStatus_ComponentCountUnavailable": "Affected component count unavailable.",
-  "WindowsStatus_QuickCheckDetails": "Run a full diagnosis to check how many components are affected.",
   "WindowsStatus_ProblemCategory": "Windows component store",
   "WindowsStatus_StoreSize": "Component store size · {0}",
   "WindowsStatus_CleanupRecommended": "Windows recommends cleanup.",
@@ -626,7 +623,7 @@
   "WindowsStatus_HealthRepairable": "Component store needs repair",
   "WindowsStatus_HealthNonRepairable": "Component store needs recovery",
   "WindowsStatus_StepCheckHealth": "DISM · existing corruption flags",
-  "WindowsStatus_StepScanHealth": "DISM · full component-store scan",
+  "WindowsStatus_StepScanHealth": "DISM · component-store health scan",
   "WindowsStatus_StepAnalyzeStore": "DISM · component-store usage analysis",
   "WindowsStatus_StepRestoreHealth": "DISM · image repair",
   "WindowsStatus_StepVerifyFiles": "SFC · protected-file verification",
@@ -634,20 +631,19 @@
   "WindowsStatus_StepCleanup": "DISM · superseded component cleanup",
   "WindowsStatus_OperationCompleted": "Operation complete",
   "WindowsStatus_OperationFailed": "Operation couldn't finish",
-  "WindowsStatus_Logs": "Native logs: %WINDIR%\\Logs\\DISM\\dism.log and %WINDIR%\\Logs\\CBS\\CBS.log. If repair files are missing (for example 0x800f081f), check Windows Update access or choose a compatible, updated repair source. DISM health and SFC file results are separate findings.",
+  "WindowsStatus_Logs": "Native logs: %WINDIR%\\Logs\\DISM\\dism.log and %WINDIR%\\Logs\\CBS\\CBS.log",
   "WindowsStatus_Docs": "Microsoft repair guidance",
   "WindowsStatus_ScanStep": "DIAGNOSIS AND RESTORE",
   "WindowsStatus_ScanTitle": "Check Windows health",
-  "WindowsStatus_ScanDescription": "Scan the component store and verify protected system files without changing them. Choose quick status to read existing corruption flags, or analyze the store's usage separately.",
+  "WindowsStatus_ScanDescription": "Check the component store and protected system files without making repairs.",
   "WindowsStatus_RepairTitle": "Repair Windows",
   "WindowsStatus_DiagnosisShort": "Diagnose",
   "WindowsStatus_RepairShort": "Repair",
   "WindowsStatus_Results": "Results",
-  "WindowsStatus_RepairOptions": "Repair and source options",
   "WindowsStatus_Maintenance": "Requirements, logs and guidance",
   "WindowsStatus_StateRepairable": "Windows found a problem it can repair.",
   "WindowsStatus_StateCleanupNeedsRepair": "Repair Windows first, then try the cleanup again.",
-  "WindowsStatus_StateRepairIncomplete": "The problem is still present. Check the repair options before trying again.",
+  "WindowsStatus_StateRepairIncomplete": "Run Diagnose again.",
   "WindowsStatus_StateNonRepairable": "Select Info on the Repair page for Windows recovery options.",
   "EventsCleanup_Title": "Events cleanup",
   "EventsCleanup_TitleDescription": "Review and clear selected Windows Event Viewer logs with EVTX archives and individual results.",
@@ -1283,9 +1279,7 @@
 
   "Common_SelectAll": "Select All",
 
-  "Common_SelectAll_Installed": "Select All Installed",
 
-  "Common_SelectAll_NotInstalled": "Select All Not Installed",
 
   "Common_Unit_Minutes": "Minutes",
 
@@ -3705,7 +3699,6 @@
 
 
 
-  "WIMUtil_Status_XmlValidating": "Validating XML file...",
 
   "WIMUtil_Status_XmlInvalid": "Invalid XML file",
 
@@ -4099,7 +4092,6 @@
 
   "Progress_IsoCreationFailed": "ISO creation failed",
 
-  "Progress_Error": "Error: {0}",
 
   "Progress_CheckingRestorePoint": "Checking system restore point...",
 
@@ -4697,7 +4689,6 @@
 
   "Cleaner_Settings": "Cleaner settings",
 
-  "Cleaner_RegistryDescription": "Check user and system file references, COM components, context-menu handlers, uninstallers and startup entries. Results identify the registry value and view. Deep scanning includes additional application commands. Services, virtual devices and firewall rules require manual review.",
 
   "Cleaner_RegistryAccounts": "Accounts to scan",
 

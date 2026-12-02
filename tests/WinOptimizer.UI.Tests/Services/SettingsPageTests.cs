@@ -15,6 +15,7 @@ using WinOptimizer.UI.Features.Settings;
 using WinOptimizer.UI.Features.Settings.ViewModels;
 using WinOptimizer.UI.Helpers;
 using WinOptimizer.UI.Tests.Helpers;
+using WinOptimizer.UI.Tests.ViewModels;
 using Xunit;
 
 namespace WinOptimizer.UI.Tests.Services;
@@ -144,19 +145,20 @@ public sealed class SettingsPageTests
             var sourceSwitches = Descendants<ToggleSwitch>(sourcesList).ToArray();
             Assert.Equal(viewModel.Drivers.SourceChoices.Select(choice => choice.Name),
                 sourceSwitches.Select(toggle => AutomationProperties.GetName(toggle)));
-            Assert.All(sourceSwitches, toggle => Assert.True(toggle.IsEnabled && toggle.IsOn));
+            Assert.All(sourceSwitches, toggle => Assert.True(toggle.IsEnabled));
+            var detectedSources = SettingsViewModelTests.DetectedDriverSources;
+            Assert.Equal(viewModel.Drivers.SourceChoices.Where(choice => detectedSources.HasFlag(choice.Source)).Select(choice => choice.Name),
+                sourceSwitches.Where(toggle => toggle.IsOn).Select(toggle => AutomationProperties.GetName(toggle)));
             for (var index = 1; index < sourceSwitches.Length; index++)
                 Assert.True(sourceSwitches[index].TransformToVisual(sourceSwitches[index - 1]).TransformPoint(default).Y > 0);
             var firstSource = viewModel.Drivers.SourceChoices[0];
             var sourceToggle = new ToggleSwitchAutomationPeer(sourceSwitches[0]);
             sourceToggle.Toggle();
             Assert.True(await viewModel.Drivers.FlushAsync());
-            Assert.False(viewModel.Drivers.Options.Sources.HasFlag(firstSource.Source));
-            Assert.All(viewModel.Drivers.SourceChoices.Skip(1),
-                choice => Assert.True(viewModel.Drivers.Options.Sources.HasFlag(choice.Source)));
+            Assert.Equal(detectedSources & ~firstSource.Source, viewModel.Drivers.Options.Sources);
             sourceToggle.Toggle();
             Assert.True(await viewModel.Drivers.FlushAsync());
-            Assert.True(viewModel.Drivers.Options.Sources.HasFlag(firstSource.Source));
+            Assert.Equal(detectedSources, viewModel.Drivers.Options.Sources);
 
             frame.GoBack();
             page = await RenderCurrentSettingsAsync(frame);

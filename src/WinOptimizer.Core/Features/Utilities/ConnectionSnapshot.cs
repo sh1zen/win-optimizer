@@ -1,11 +1,7 @@
 namespace WinOptimizer.Core.Features.Utilities;
 
 /// <summary>Cumulative adapter counters reported by Windows since the adapter last reset.</summary>
-public sealed record ConnectionCounters(long BytesSent, long BytesReceived, long PacketsSent, long PacketsReceived)
-{
-    public decimal TotalBytes => (decimal)BytesSent + BytesReceived;
-    public decimal TotalPackets => (decimal)PacketsSent + PacketsReceived;
-}
+public sealed record ConnectionCounters(long BytesSent, long BytesReceived, long PacketsSent, long PacketsReceived);
 
 /// <summary>One adapter, including disconnected and virtual interfaces; unavailable counters stay null.</summary>
 public sealed record ConnectionAdapter(string Id, string Name, string Description, string Kind, string Status,

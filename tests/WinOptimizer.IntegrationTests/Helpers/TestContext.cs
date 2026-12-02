@@ -6,11 +6,8 @@ public static class TestContext
 {
     /// <summary>
     /// Resolves the solution root directory by walking up from this source file's
-    /// compile-time path. Anchoring on [CallerFilePath] (rather than
-    /// AppContext.BaseDirectory) is what lets us keep working when the test bin
-    /// folder lives outside the repo — e.g. when WIN_OPTIMIZER_LOCAL_BUILD_ROOT
-    /// redirects output to %LOCALAPPDATA%\win-optimizer-dev\build\... on a
-    /// network-share repo, where no parent of the bin dir contains win-optimizer.sln.
+    /// compile-time path. [CallerFilePath] keeps this lookup independent of the
+    /// test output directory, which can be outside the repository.
     /// </summary>
     public static string SolutionDir => FindSolutionDir();
 

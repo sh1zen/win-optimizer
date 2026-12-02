@@ -5,7 +5,8 @@ public enum DriverSources
 {
     WindowsUpdate = 1, MicrosoftCatalog = 2, Nvidia = 4, Amd = 8, Intel = 16, Realtek = 32,
     Asus = 64, Msi = 128, Gigabyte = 256, AsRock = 512, Dell = 1024, Hp = 2048, Lenovo = 4096,
-    All = 8191
+    Acer = 8192,
+    All = WindowsUpdate | MicrosoftCatalog | Nvidia | Amd | Intel | Realtek | Asus | Msi | Gigabyte | AsRock | Dell | Hp | Lenovo | Acer
 }
 
 [Flags]

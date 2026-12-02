@@ -1001,7 +1001,6 @@ public static class GamingAndPerformanceOptimizations
                         {
                             EnabledScript = @"Get-NetAdapter | ForEach-Object { Set-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -ServerAddresses @('{{primary}}','{{secondary}}') }",
                             DisabledScript = @"Get-NetAdapter | ForEach-Object { Set-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -ResetServerAddresses }",
-                            RequiresElevation = true,
                             RunContext = RunContext.User,
                         },
                         new PowerShellScriptSetting
@@ -1013,7 +1012,6 @@ public static class GamingAndPerformanceOptimizations
                             // when the user picks "System Default", which fires ScriptOption.Disabled).
                             EnabledScript = @"$known = @('1.1.1.1','1.0.0.1','8.8.8.8','8.8.4.4','9.9.9.9','149.112.112.112'); foreach ($s in $known) { netsh dns delete encryption server=$s 2>$null | Out-Null }; $t = '{{dohtemplate}}'; if ($t -and $t -notmatch '^\{\{') { netsh dns add encryption server={{primary}} dohtemplate=$t autoupgrade=yes udpfallback=no | Out-Null; netsh dns add encryption server={{secondary}} dohtemplate=$t autoupgrade=yes udpfallback=no | Out-Null }",
                             DisabledScript = @"$known = @('1.1.1.1','1.0.0.1','8.8.8.8','8.8.4.4','9.9.9.9','149.112.112.112'); foreach ($s in $known) { netsh dns delete encryption server=$s 2>$null | Out-Null }",
-                            RequiresElevation = true,
                             RunContext = RunContext.User,
                         },
                     },
@@ -4101,7 +4099,6 @@ public static class GamingAndPerformanceOptimizations
                         {
                             EnabledScript = @"Enable-ComputerRestore -Drive 'C:\'",
                             DisabledScript = @"Disable-ComputerRestore -Drive 'C:\'",
-                            RequiresElevation = true,
                             RunContext = RunContext.System,
                         },
                     },

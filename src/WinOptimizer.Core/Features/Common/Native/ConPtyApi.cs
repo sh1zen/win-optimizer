@@ -151,8 +151,6 @@ public static class ConPtyApi
         public int dwThreadId;
     }
 
-    // Wait constants
-    public const uint WAIT_OBJECT_0 = 0x00000000;
+    // Wait indefinitely.
     public const uint INFINITE = 0xFFFFFFFF;
-    public const uint STILL_ACTIVE = 259;
 }

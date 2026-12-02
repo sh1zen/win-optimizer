@@ -138,7 +138,6 @@ public partial class CleanerViewModel : ObservableObject, IDisposable
     public bool HasEmptyResults => HasScanned && !HasResults;
     public bool RequiresRescan => HasScanned && !ReferenceEquals(_scannedOptions, Settings.Options);
     public bool CanSelectResults => IsIdle && HasScanned && !RequiresRescan;
-    public string RescanDescription => Text("Cleaner_Rescan");
     public int ResultCount => Results.Count;
     public int SelectedCount => _selectedCount;
     public string SelectedSize => CleanerVisuals.FormatSize(_selectedBytes);

@@ -869,11 +869,6 @@ public partial class SettingItemViewModel : BaseViewModel
     /// serialization to emit the custom value without re-reading the system. Null otherwise.
     /// </summary>
     public Dictionary<string, object>? CapturedCustomStateValues { get; set; }
-    public bool IsToggleType => InputType == InputType.Toggle;
-    public bool IsSelectionType => InputType == InputType.Selection;
-    public bool IsNumericType => InputType == InputType.NumericRange;
-    public bool IsActionType => InputType == InputType.Action;
-    public bool IsCheckBoxType => InputType == InputType.CheckBox;
     public bool IsSubSetting => !string.IsNullOrEmpty(SettingDefinition?.ParentSettingId);
 
     [ObservableProperty]

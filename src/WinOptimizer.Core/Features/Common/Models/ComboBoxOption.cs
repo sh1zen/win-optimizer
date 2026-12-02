@@ -10,8 +10,6 @@ public sealed record ComboBoxOption
 {
     public required string DisplayName { get; init; }
     public Dictionary<string, object?>? ValueMappings { get; init; }
-    public int? SimpleValue { get; init; }
-    public bool? CommandValue { get; init; }
     public ScriptOption? Script { get; init; }
     public string? Tooltip { get; init; }
     public string? Warning { get; init; }

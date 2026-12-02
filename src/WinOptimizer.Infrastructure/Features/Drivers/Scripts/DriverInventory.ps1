@@ -1,7 +1,9 @@
 # Read-only inventory. Missing binding evidence suppresses unreferenced-package claims.
-$devices = @(Get-PnpDevice -ErrorAction Stop)
+$devices = @(if (-not $sourceDetectionOnly) { Get-PnpDevice -ErrorAction Stop })
+$connected = @(Get-PnpDevice -PresentOnly -ErrorAction Stop)
+if ($sourceDetectionOnly) { $devices = $connected }
 $present = @{}
-foreach ($device in @(Get-PnpDevice -PresentOnly -ErrorAction Stop)) { $present[$device.InstanceId] = $true }
+foreach ($device in $connected) { $present[$device.InstanceId] = $true }
 $notices = [Collections.Generic.List[string]]::new()
 $bindingsComplete = $true
 $inventory = [Collections.Generic.List[object]]::new()
@@ -58,24 +60,26 @@ function Measure-DriverPackage([string]$infPath) {
     }
     return $packageSizes[$directory]
 }
-$packages = @(Get-WindowsDriver -Online -ErrorAction Stop | ForEach-Object {
-    $driver = $_
-    $publishedName = [IO.Path]::GetFileName([string]$driver.Driver)
-    $size = $null
-    if (-not $measureSelectedOnly -or $selectedNames.Contains($publishedName)) {
-        try { $size = Measure-DriverPackage ([string]$driver.OriginalFileName) }
-        catch { $notices.Add(('{0}: Package size unavailable: {1}' -f $driver.Driver, $_.Exception.Message)) }
-    }
-    @{
-        PublishedName = $publishedName
-        OriginalName = [IO.Path]::GetFileName([string]$driver.OriginalFileName)
-        Provider = [string]$driver.ProviderName
-        ClassName = [string]$driver.ClassName
-        Version = [string]$driver.Version
-        Inbox = [bool]$driver.Inbox
-        BootCritical = [bool]$driver.BootCritical
-        Date = $(if ($driver.Date) { ([DateTime]$driver.Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) } else { '' })
-        SizeBytes = $size
+$packages = @(if (-not $sourceDetectionOnly) {
+    Get-WindowsDriver -Online -ErrorAction Stop | ForEach-Object {
+        $driver = $_
+        $publishedName = [IO.Path]::GetFileName([string]$driver.Driver)
+        $size = $null
+        if (-not $measureSelectedOnly -or $selectedNames.Contains($publishedName)) {
+            try { $size = Measure-DriverPackage ([string]$driver.OriginalFileName) }
+            catch { $notices.Add(('{0}: Package size unavailable: {1}' -f $driver.Driver, $_.Exception.Message)) }
+        }
+        @{
+            PublishedName = $publishedName
+            OriginalName = [IO.Path]::GetFileName([string]$driver.OriginalFileName)
+            Provider = [string]$driver.ProviderName
+            ClassName = [string]$driver.ClassName
+            Version = [string]$driver.Version
+            Inbox = [bool]$driver.Inbox
+            BootCritical = [bool]$driver.BootCritical
+            Date = $(if ($driver.Date) { ([DateTime]$driver.Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) } else { '' })
+            SizeBytes = $size
+        }
     }
 })
 $system = @{}

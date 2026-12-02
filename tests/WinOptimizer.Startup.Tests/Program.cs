@@ -153,10 +153,14 @@ public sealed partial class StartupTestApplication(string resultPath) : WinOptim
                 provider.GetRequiredService<ILocalizationService>(), provider.GetRequiredService<ILogService>(),
                 provider.GetRequiredService<IApplicationModeService>(), dashboardClock.Object);
         });
-        services.AddSingleton<WindowsStatusViewModel>(provider => new WindowsStatusViewModel(
-            Mock.Of<IWindowsServicingService>(MockBehavior.Strict), Mock.Of<IDialogService>(), Mock.Of<IFilePickerService>(),
-            provider.GetRequiredService<ILocalizationService>(), provider.GetRequiredService<IApplicationModeService>(),
-            new ExtensionTestDispatcher(), Mock.Of<ITaskProgressService>()));
+        services.AddSingleton<WindowsStatusViewModel>(provider =>
+        {
+            var servicing = new Mock<IWindowsServicingService>(MockBehavior.Strict);
+            servicing.Setup(service => service.HasPendingRepairAsync()).ReturnsAsync(false);
+            return new WindowsStatusViewModel(servicing.Object, Mock.Of<IDialogService>(),
+                provider.GetRequiredService<ILocalizationService>(), provider.GetRequiredService<IApplicationModeService>(),
+                new ExtensionTestDispatcher(), Mock.Of<ITaskProgressService>());
+        });
     }).Build();
     private Window? _window;
     protected override void OnLaunched(LaunchActivatedEventArgs args)

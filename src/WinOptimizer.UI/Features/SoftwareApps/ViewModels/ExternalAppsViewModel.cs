@@ -134,10 +134,6 @@ public partial class ExternalAppsViewModel : BaseViewModel, IExternalAppsItemsPr
 
     public bool IsAllSelected =>
         Items.Any(a => FilterItem(a)) && Items.Where(a => FilterItem(a)).All(a => a.IsSelected);
-    public bool IsAllSelectedInstalled =>
-        Items.Any(a => a.IsInstalled) && Items.Where(a => a.IsInstalled).All(a => a.IsSelected);
-    public bool IsAllSelectedNotInstalled =>
-        Items.Any(a => !a.IsInstalled) && Items.Where(a => !a.IsInstalled).All(a => a.IsSelected);
 
     [RelayCommand]
     private void ToggleSelectAll()
@@ -148,36 +144,14 @@ public partial class ExternalAppsViewModel : BaseViewModel, IExternalAppsItemsPr
         NotifySelectionStateChanged();
     }
 
-    [RelayCommand]
-    private void ToggleSelectAllInstalled()
-    {
-        var newValue = !IsAllSelectedInstalled;
-        foreach (var item in Items.Where(a => a.IsInstalled))
-            item.IsSelected = newValue;
-        NotifySelectionStateChanged();
-    }
-
-    [RelayCommand]
-    private void ToggleSelectAllNotInstalled()
-    {
-        var newValue = !IsAllSelectedNotInstalled;
-        foreach (var item in Items.Where(a => !a.IsInstalled))
-            item.IsSelected = newValue;
-        NotifySelectionStateChanged();
-    }
-
     private void NotifySelectionStateChanged()
     {
         OnPropertyChanged(nameof(IsAllSelected));
-        OnPropertyChanged(nameof(IsAllSelectedInstalled));
-        OnPropertyChanged(nameof(IsAllSelectedNotInstalled));
         OnPropertyChanged(nameof(HasSelectedItems));
         SelectedItemsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public string SelectAllLabel => _localizationService.GetString("Common_SelectAll") ?? "Select All";
-    public string SelectAllInstalledLabel => _localizationService.GetString("Common_SelectAll_Installed") ?? "Select All Installed";
-    public string SelectAllNotInstalledLabel => _localizationService.GetString("Common_SelectAll_NotInstalled") ?? "Select All Not Installed";
 
     [ObservableProperty]
     public partial bool IsTaskRunning { get; set; }
@@ -556,8 +530,6 @@ public partial class ExternalAppsViewModel : BaseViewModel, IExternalAppsItemsPr
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
         OnPropertyChanged(nameof(SelectAllLabel));
-        OnPropertyChanged(nameof(SelectAllInstalledLabel));
-        OnPropertyChanged(nameof(SelectAllNotInstalledLabel));
         ItemsView.RefreshSorting();
         RebuildCategories();
     }

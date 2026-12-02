@@ -17,17 +17,17 @@ public class SearchHelperTests
     }
 
     [Fact]
-    public void MatchesSearchTerm_MultiWordSearch_AllTermsMustMatch()
+    public void PreparedSearch_MultiWordSearch_AllTermsMustMatch()
     {
         // Both "power" and "plan" must appear in at least one field each
-        SearchHelper.MatchesSearchTerm("power plan", "Power Settings", "Active Plan")
-            .Should().BeTrue();
+        SearchHelper.Prepare("power plan").Matches(["Power Settings", "Active Plan"]).Should().BeTrue();
     }
 
     [Fact]
-    public void MatchesSearchTerm_NoFieldsWithText_ReturnsFalse()
+    public void PreparedSearch_NoFieldsWithText_ReturnsFalse()
     {
-        SearchHelper.MatchesSearchTerm("test", null!, null!).Should().BeFalse();
-        SearchHelper.MatchesSearchTerm("test").Should().BeFalse();
+        var query = SearchHelper.Prepare("test");
+        query.Matches([null, null]).Should().BeFalse();
+        query.Matches([]).Should().BeFalse();
     }
 }

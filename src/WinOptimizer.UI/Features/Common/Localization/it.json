@@ -583,31 +583,29 @@
   "Autoruns_Warning": "Alcune fonti non sono state esaminate. Espandi il conteggio per leggere la copertura e gli errori.",
   "WindowsStatus_Title": "Riparazione",
   "WindowsStatus_TitleDescription": "Diagnostica e ripara l'archivio componenti e i file protetti di Windows con DISM e SFC.",
-  "WindowsStatus_Hint": "Il controllo rapido legge le corruzioni già segnalate; la diagnosi completa esegue una nuova scansione e verifica i file senza ripararli. Servono privilegi di amministratore e modalità normale. L'annullamento attende il termine del comando attivo prima di fermare i successivi. Windows non viene riavviato automaticamente.",
-  "WindowsStatus_QuickCheck": "Stato rapido",
-  "WindowsStatus_Diagnosis": "Diagnosi completa",
+  "WindowsStatus_Hint": "Sono necessari i privilegi di amministratore e la modalità normale.",
   "WindowsStatus_AnalyzeStore": "Analizza archivio componenti",
+  "WindowsStatus_ComponentStore": "Archivio componenti",
+  "WindowsStatus_ReclaimablePackages": "Pacchetti rimovibili · {0:N0}",
   "WindowsStatus_Repair": "Ripara immagine e file di sistema",
   "WindowsStatus_Cleanup": "Pulisci archivio componenti",
-  "WindowsStatus_CleanupDescription": "DISM rimuove i componenti sostituiti dopo che un controllo rapido ha confermato l’integrità dell’archivio componenti.",
-  "WindowsStatus_Source": "Sorgente di riparazione facoltativa: file WIM o cartella Windows",
-  "WindowsStatus_SourceHint": "Lascia vuoto per le sorgenti configurate e Windows Update. Per un WIM scegli l'indice dell'edizione Windows richiesta. Usa una sorgente compatibile con versione, architettura e lingue installate, aggiornata al livello cumulativo necessario; una sorgente meno aggiornata può non contenere i file richiesti.",
-  "WindowsStatus_Index": "Indice immagine WIM",
-  "WindowsStatus_InvalidIndex": "Inserisci un indice WIM intero maggiore o uguale a 1.",
-  "WindowsStatus_BrowseWim": "Scegli WIM",
-  "WindowsStatus_BrowseFolder": "Scegli cartella Windows",
-  "WindowsStatus_WimFiles": "File immagine Windows",
-  "WindowsStatus_LimitAccess": "Usa solo sorgenti configurate/locali (non contattare Windows Update)",
+  "WindowsStatus_CleanupDescription": "DISM rimuove i componenti sostituiti dopo che un controllo rapido ha confermato l’integrità dell’archivio componenti. Windows determina quali versioni può rimuovere.",
   "WindowsStatus_ResetBase": "Avanzato: ResetBase impedisce definitivamente la disinstallazione degli aggiornamenti attualmente installati",
-  "WindowsStatus_DefaultSource": "Sorgenti configurate e Windows Update",
-  "WindowsStatus_WindowsUpdateAllowed": "Windows Update può fornire file di riparazione, secondo i criteri di sistema.",
+  "WindowsStatus_WindowsUpdateAllowed": "Consentire a Windows Update di scaricare i file necessari per riprovare la riparazione?",
+  "WindowsStatus_HealthVerified": "L’archivio componenti e i file di sistema protetti hanno superato la verifica.",
+  "WindowsStatus_FilesCorrupt": "File di sistema protetti danneggiati",
+  "WindowsStatus_RepairVerificationPending": "La riparazione precedente è ancora da verificare. Esegui la diagnosi prima di riparare di nuovo.",
+  "WindowsStatus_StopAfterRepairStep": "La riparazione si fermerà al termine del passaggio in corso.",
+  "WindowsStatus_EstimatingTime": "Calcolo del tempo rimanente…",
+  "WindowsStatus_TimeRemaining": "Circa {0} rimanenti",
+  "WindowsStatus_PhaseTimeRemaining": "Circa {0} rimanenti per questa fase",
   "WindowsStatus_ConfirmRepair": "Eseguire DISM RestoreHealth e, dopo un esito integro, SFC per riparare i file protetti? Le operazioni modificano Windows e possono durare a lungo. Mantieni il computer alimentato. Potrebbe essere necessario riavviare prima di proseguire.",
   "WindowsStatus_ConfirmCleanup": "Analizzare e pulire i componenti Windows sostituiti? DISM rimuove subito le versioni precedenti senza il periodo di attesa della manutenzione pianificata. La pulizia parte solo se il controllo rapido dell'archivio componenti indica un esito integro.",
   "WindowsStatus_ConfirmResetBase": "ResetBase rimuove tutte le versioni sostituite dei componenti. Gli aggiornamenti già installati non saranno più disinstallabili. L'app non può annullare questa operazione. Prosegui solo dopo aver verificato la stabilità di Windows e conservato un backup di sistema adeguato.",
   "WindowsStatus_ResetBaseAcknowledgement": "Ho compreso che gli aggiornamenti già installati non saranno più disinstallabili.",
   "WindowsStatus_StateCompleted": "Windows ha rimosso i componenti sostituiti.",
   "WindowsStatus_StateReviewFileResults": "Windows ha terminato l’operazione sui file di sistema. Lo stato dei file resta da verificare.",
-  "WindowsStatus_StateNeedsAttention": "Esegui una diagnosi completa per controllare di nuovo.",
+  "WindowsStatus_StateNeedsAttention": "Esegui di nuovo la diagnosi.",
   "WindowsStatus_StateFailed": "Riprova. Se il problema persiste, seleziona Info nella pagina Riparazione.",
   "WindowsStatus_StateRestartRequired": "Riavvia Windows, poi ripeti il controllo o la riparazione.",
   "WindowsStatus_RestartRequiredTitle": "Riavvio necessario",
@@ -616,7 +614,6 @@
   "WindowsStatus_AffectedComponentCount": "Componenti con problemi · {0:N0}",
   "WindowsStatus_DetectedProblemCount": "Problemi rilevati · {0:N0}",
   "WindowsStatus_ComponentCountUnavailable": "Numero di componenti interessati non disponibile.",
-  "WindowsStatus_QuickCheckDetails": "Esegui una diagnosi completa per sapere quanti componenti sono interessati.",
   "WindowsStatus_ProblemCategory": "Archivio componenti di Windows",
   "WindowsStatus_StoreSize": "Dimensione dell’archivio componenti · {0}",
   "WindowsStatus_CleanupRecommended": "Windows consiglia la pulizia.",
@@ -626,7 +623,7 @@
   "WindowsStatus_HealthRepairable": "L’archivio componenti richiede una riparazione",
   "WindowsStatus_HealthNonRepairable": "L’archivio componenti richiede un ripristino",
   "WindowsStatus_StepCheckHealth": "DISM · segnalazioni di corruzione esistenti",
-  "WindowsStatus_StepScanHealth": "DISM · scansione completa archivio componenti",
+  "WindowsStatus_StepScanHealth": "DISM · verifica dell’archivio componenti",
   "WindowsStatus_StepAnalyzeStore": "DISM · analisi utilizzo archivio componenti",
   "WindowsStatus_StepRestoreHealth": "DISM · riparazione immagine",
   "WindowsStatus_StepVerifyFiles": "SFC · verifica file protetti",
@@ -634,20 +631,19 @@
   "WindowsStatus_StepCleanup": "DISM · pulizia componenti sostituiti",
   "WindowsStatus_OperationCompleted": "Operazione completata",
   "WindowsStatus_OperationFailed": "Operazione non completata",
-  "WindowsStatus_Logs": "Log nativi: %WINDIR%\\Logs\\DISM\\dism.log e %WINDIR%\\Logs\\CBS\\CBS.log. Se mancano file di riparazione (ad esempio 0x800f081f), controlla l'accesso a Windows Update o scegli una sorgente compatibile e aggiornata. Lo stato DISM e l'esito dei file SFC sono verifiche distinte.",
+  "WindowsStatus_Logs": "Log nativi: %WINDIR%\\Logs\\DISM\\dism.log e %WINDIR%\\Logs\\CBS\\CBS.log",
   "WindowsStatus_Docs": "Guida Microsoft alla riparazione",
   "WindowsStatus_ScanStep": "DIAGNOSI E RIPRISTINO",
   "WindowsStatus_ScanTitle": "Controlla lo stato di Windows",
-  "WindowsStatus_ScanDescription": "Analizza l'archivio componenti e verifica i file protetti senza modificarli. Usa lo stato rapido per leggere le corruzioni già segnalate, oppure analizza separatamente l'utilizzo dell'archivio.",
+  "WindowsStatus_ScanDescription": "Controlla l’archivio componenti e i file di sistema protetti senza eseguire riparazioni.",
   "WindowsStatus_RepairTitle": "Ripara Windows",
   "WindowsStatus_DiagnosisShort": "Diagnosi",
   "WindowsStatus_RepairShort": "Ripara",
   "WindowsStatus_Results": "Risultati",
-  "WindowsStatus_RepairOptions": "Riparazione e opzioni della sorgente",
   "WindowsStatus_Maintenance": "Requisiti, log e guida",
   "WindowsStatus_StateRepairable": "Windows ha rilevato un problema che può riparare.",
   "WindowsStatus_StateCleanupNeedsRepair": "Ripara prima Windows, poi ripeti la pulizia.",
-  "WindowsStatus_StateRepairIncomplete": "Il problema persiste. Controlla le opzioni di riparazione prima di riprovare.",
+  "WindowsStatus_StateRepairIncomplete": "Esegui di nuovo la diagnosi.",
   "WindowsStatus_StateNonRepairable": "Seleziona Info nella pagina Riparazione per vedere le opzioni di ripristino di Windows.",
   "EventsCleanup_Title": "Pulizia eventi",
   "EventsCleanup_TitleDescription": "Controlla e svuota i registri selezionati del Visualizzatore eventi di Windows, con archivi EVTX ed esiti individuali.",
@@ -1220,9 +1216,7 @@
 
   "Common_SelectAll": "Seleziona tutto",
 
-  "Common_SelectAll_Installed": "Seleziona tutti gli installati",
 
-  "Common_SelectAll_NotInstalled": "Seleziona tutti i non installati",
 
   "Common_Unit_Minutes": "Minuti",
 
@@ -3638,7 +3632,6 @@
 
 
 
-  "WIMUtil_Status_XmlValidating": "Convalida del file XML in corso...",
 
   "WIMUtil_Status_XmlInvalid": "File XML non valido",
 
@@ -4000,7 +3993,6 @@
 
   "Progress_IsoCreationFailed": "Creazione dell'ISO non riuscita",
 
-  "Progress_Error": "Errore: {0}",
 
   "Progress_CheckingRestorePoint": "Verifica del punto di ripristino del sistema in corso...",
 
@@ -4697,7 +4689,6 @@
 
   "Cleaner_Settings": "Impostazioni Cleaner",
 
-  "Cleaner_RegistryDescription": "Controlla riferimenti a file, componenti COM, menu contestuali, programmi di disinstallazione e voci di avvio dell’utente e del sistema. I risultati indicano valore e vista del registro. La scansione approfondita include altri comandi delle applicazioni. Servizi, dispositivi virtuali e regole firewall richiedono una verifica manuale.",
 
   "Cleaner_RegistryAccounts": "Account da analizzare",
 

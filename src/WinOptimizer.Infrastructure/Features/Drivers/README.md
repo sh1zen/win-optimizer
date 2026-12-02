@@ -3,8 +3,11 @@
 **Drivers** compares devices and installed drivers with enabled official
 sources. A scan collects the Windows version, build, and architecture.
 It also collects the PC and board make and model, and the ordered hardware
-and compatible IDs for each device. **Settings → Drivers** saves enabled
-sources and NVIDIA channels. See the
+and compatible IDs for each device. Each source checks the local model,
+Windows platform, or present devices it supports. Windows Update is always
+included in automatic selection. **Settings → Drivers** shows the detected
+sources and saves manual source selections and NVIDIA channels. Reset the
+driver settings to return to automatic selection. See the
 [driver guide](../../../../docs/DRIVERS.md) for the scan and removal procedures.
 
 ## Source coverage
@@ -22,6 +25,7 @@ sources and NVIDIA channels. See the
 | Dell | Client CAB index and matching model manifests, with the complete client CAB as a fallback. |
 | HP | HPIA platform and SoftPaq reference CABs for a listed SMBIOS platform and exact Windows build. |
 | Lenovo | Lenovo machine-type and OS System Update manifests. Package descriptors supply the original installer names and digests. |
+| Acer | The official product driver table for the detected x64 Windows PC. Records must match the model and Windows version named in Acer's package links. Use the official support page for ZIP downloads without a published digest. |
 
 Use **Sources** to review coverage for this scan. Providers can return partial
 results, report an unsupported model, hit a publisher challenge or work from cached

@@ -9,10 +9,12 @@ internal sealed class IntelDriverSource(OfficialDriverHttp http) : OfficialDrive
     private const string Downloads = "https://www.intel.com/content/www/us/en/download/";
     private sealed record Family(string Name, string Page, DriverDevice[] Devices);
 
+    public override bool Supports(DriverInventory inventory) => X64Client(inventory.System) && Families(inventory).Any();
+
     protected override async Task CollectAsync(Query query, DriverInventory inventory, DriverScanOptions options, CancellationToken ct)
     {
         var system = inventory.System;
-        if (!Client(system) || system.Architecture != "X64")
+        if (!X64Client(system))
         { query.Unsupported("The Intel family pages in this adapter target x64 Windows clients."); return; }
         var families = Families(inventory).ToArray();
         if (families.Length == 0) { query.Unsupported("No Intel devices in a supported driver family were detected."); return; }

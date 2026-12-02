@@ -64,7 +64,6 @@ if ($me) {
 }
 ",
                             DisabledScript = null,
-                            RequiresElevation = true,
                             RunContext = RunContext.System,
                         },
                     },
@@ -131,7 +130,6 @@ Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList' |
 Stop-Process -Name 'StartMenuExperienceHost' -Force -ErrorAction SilentlyContinue
 ",
                             DisabledScript = null,
-                            RequiresElevation = true,
                             RunContext = RunContext.System,
                         },
                     },

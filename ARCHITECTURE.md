@@ -269,7 +269,8 @@ installation status, metadata and fresh uninstall-command lookup use that identi
 `WindowsUninstallCommandSource` uses this shared inventory for catalogue entries,
 requiring one exact-name or fingerprint match before rereading the command.
 `WindowsAppxDeployment` owns interactive-account selection and the WinRT/process
-boundary shared by AppX discovery and package removal. Calling-account removal
+boundary shared by AppX discovery and package removal. Its inventory contract
+requires an account read that can return registration details. Calling-account removal
 uses WinRT, and alternate-account removal targets the interactive SID.
 `AppPaths` shares application-path expansion across metadata, icons, portable
 discovery and removal through `IInteractiveUserService` folder bindings.
@@ -477,8 +478,11 @@ receipts and active native write units finish before stopping.
 
 ## Drivers
 
-Core's `DriverScanService` shares the inventory and immutable preferences with each
-enabled source, bounds concurrent discovery and collects per-source outcomes. It
+Core's `DriverScanService` resolves the automatic source selection against local
+inventory. Each adapter owns its platform and hardware checks. A scan uses its
+current inventory for automatic selection and honors a saved manual source mask.
+The service shares the inventory and immutable preferences with each enabled
+source, bounds concurrent discovery and collects per-source outcomes. It
 reports workflow phases to `DriversViewModel` for the page's progress card. The
 card shares task cancellation and live output with the title-bar task popup.
 `DriverCatalogMatching` owns candidate applicability, INF-level comparisons,
@@ -493,7 +497,10 @@ evidence retain their provenance.
 `DriverRemovalService` owns selection revalidation and per-item results.
 
 Infrastructure supplies PnP, DISM and SMBIOS inventory and uses native WUA for offers
-and exact-revision exports. Other adapters collect metadata through `OfficialDriverHttp`,
+and exact-revision exports. The driver inventory contract requires separate reads
+for source detection and removal revalidation. Source detection reads present PnP
+devices and SMBIOS without enumerating the driver store. Removal revalidation
+reads package bindings and measures the selected packages. Other adapters collect metadata through `OfficialDriverHttp`,
 which confines each request and redirect to publisher distribution hosts and caches
 usable raw responses and scoped catalogs. Publisher parsers and descriptor resolution
 remain with their adapters. `OfficialDriverPackageService` owns archive acquisition,
@@ -561,15 +568,22 @@ extension settings share the Extension sidebar selection in the shell journal.
 editor and battery charge controls alongside the other Control tools. Detail
 pages retain their owning sidebar section in the shell journal.
 The Repair sidebar opens `WindowsStatusPage`. `WindowsStatusViewModel` owns
-inline progress, cancellation and the latest servicing receipt. Its report page
-uses the Repair entry in the shell journal and presents a localized outcome and
-next action. The servicing backend reads component-store measurements and cleanup
-advice from the analysis output for the report.
-It reads findings from the part of the CBS log appended during the full
-component-store scan. The report shows a distinct component count when the scan
-identifies every finding.
-The overview's primary command uses the selected diagnosis mode. The receipt
-drives the report's repair recommendation.
+progress, repair consent, and the latest servicing receipt. Starting diagnosis
+opens the Results page. The page shows progress during the read-only health
+check and displays the current report when it finishes. `WindowsServicingLog`
+reads the part of the CBS log written during the current command. `WindowsDiagnosisProgress` combines
+native DISM and SFC percentages and uses measured phase timings to estimate the
+remaining time. The report offers repair when diagnosis
+confirms a repairable problem. A failed local repair can request separate consent
+for one Windows Update retry. Native servicing selects and applies repair files.
+The servicing backend flushes a verification marker in protected application state
+before repair. The service clears it when it verifies the result. Regular shutdown
+waits for the active repair command and stops before the next step. A marker found
+on entry calls for a new diagnosis.
+
+The Refresh button in the Component store card requests the size, reclaimable
+package count, and cleanup recommendation from DISM. Confirmed repair or cleanup
+invalidates the card's result. Windows selects the superseded components to remove.
 
 Singleton utility view models retain drafts across navigation. `UtilityViewModel`
 owns mode/localization subscriptions and operation presentation. Explicit page
@@ -589,7 +603,7 @@ units and propagates to process work; active synchronous native calls finish cle
 | Battery | `BatteryChargeService` selects OEM providers, validates the chosen stop and restart values against discovered ranges, and confirms firmware readback. `DellBatteryFirmware` supplies the restart range for each stop limit. `BatteryChargeViewModel` uses that range to present fixed and relative restart choices. `BatteryTelemetryReader` joins standard WMI sensors. `BatterySupportCatalog` owns official setup routes. See the [provider guide](src/WinOptimizer.Infrastructure/Features/Utilities/README.md). |
 | Connection | `ConnectionTrafficService` polls adapter counters for Core's bounded `ConnectionTrafficWindow`. `WindowsConnectionHistory` keeps up to four profile reads in flight. The view model loads daily usage independently of live samples. |
 | Saved Wi-Fi | `SavedWifiService` checks account scope; `WindowsSavedWifi` enumerates native WLAN profiles and reads keys in memory. The transient `SavedWifiViewModel` owns a page-scoped snapshot, with no persistence or logging of credentials. |
-| Windows servicing | `WindowsServicingService` owns typed phase planning, restart gates and cancellation. `WindowsServicingBackend` owns privileges, source validation and DISM/SFC process boundaries, forwarding cancellation to the shared process runner for owned process-tree termination. See the [servicing guide](src/WinOptimizer.Infrastructure/Features/Management/README.md). |
+| Windows servicing | `WindowsServicingService` owns ordered health checks, repair phases, restart gates, and cancellation between repair commands. `WindowsServicingBackend` owns privileges, the verification marker, and DISM/SFC process boundaries. See the [servicing guide](src/WinOptimizer.Infrastructure/Features/Management/README.md). |
 | Autoruns | `AutorunService` owns snapshot/write authority and the app's per-account sign-in task. `ApplicationStartupExecutable` checks installation protection before `IScheduledTaskService` registers the launch. `AutorunPowerShellBackend` owns native scripts and `AutorunCsvReader` validates advanced inventory. See the [autorun guide](src/WinOptimizer.Infrastructure/Features/Management/AUTORUNS.md). |
 | Process monitor | `ProcessMonitorService` owns serialized samples and selected-process resources; `WindowsProcessSource`, `WindowsProcessPorts`, `WindowsProcessFiles` and `WindowsProcessNetwork` own native boundaries. `ProcessTrafficLedger` aggregates bounded ETW totals. See the [measurement guide](src/WinOptimizer.Infrastructure/Features/Management/PROCESS-MONITOR.md). |
 

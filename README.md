@@ -125,7 +125,6 @@ connections, and edit environment variables or the hosts file. Set battery
 charge limits and restart thresholds on compatible hardware, and check whether
 charging continues above the limit. Use **Repair** in the sidebar to check
 Windows health and run DISM and SFC repairs.
-Turn on **Quick status** beside **Diagnose** for a quick health check.
 Follow progress in Repair, then read the outcome and next steps in the report.
 A full diagnosis can identify affected components in the report.
 Return to the overview to run **Diagnose** again or reopen the latest report.

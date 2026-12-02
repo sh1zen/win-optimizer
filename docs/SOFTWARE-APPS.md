@@ -38,6 +38,9 @@ the app packages shown by the current filters. Select **Uninstall selected**,
 confirm the operation, and open the task icon in the title bar to follow
 progress or view terminal output.
 
+In **External Software**, **Select All** applies to installed programs that
+match the current search.
+
 Desktop programs use their registered uninstaller when the app can identify
 one exact match. win-optimizer minimizes and waits for the uninstaller to exit.
 If there is no exact match, a prompt offers automatic removal from the available

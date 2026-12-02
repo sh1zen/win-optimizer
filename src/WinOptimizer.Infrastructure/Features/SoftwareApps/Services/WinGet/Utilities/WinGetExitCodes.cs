@@ -22,13 +22,10 @@ public static class WinGetExitCodes
     public const int NetworkError = unchecked((int)0x8A150107);
     public const int AlreadyInstalled = unchecked((int)0x8A150061);
     public const int UpdateNotApplicable = unchecked((int)0x8A15002B);
-    public const int PackageNotInstalled = PackageNotFound;
     public const int FailedToOpenAllSources = unchecked((int)0x8A15004B);
     public const int ManifestError = unchecked((int)0x8A15002A);
     public const int OperationCancelled = unchecked((int)0x8A150005);
     public const int InstallerCancelled = unchecked((int)0x8A15010C);
-    public const int CommandRequiresAdministrator = unchecked((int)0x8A150019);
-    public const int NoSourcesDefined = unchecked((int)0x8A150015);
 
     // Uninstall-specific error codes
     // The underlying uninstaller returned a non-zero exit code (e.g. Chromium-based

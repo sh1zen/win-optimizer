@@ -3,9 +3,11 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Win32;
+using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Management;
 using WinOptimizer.Core.Features.Utilities;
+using WinOptimizer.Infrastructure.Features.Common.Services;
 
 namespace WinOptimizer.Infrastructure.Features.Management;
 
@@ -13,36 +15,45 @@ namespace WinOptimizer.Infrastructure.Features.Management;
 internal sealed class WindowsServicingBackend(IProcessExecutor processes, IDismProcessRunner dism, IFileSystemService files) : IWindowsServicingBackend
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { RespectRequiredConstructorParameters = true };
+    private const string ProgressPrefix = "WINOPT_PROGRESS:";
 
-    public Task<WindowsServicingPreparation> PrepareAsync(WindowsServicingRequest request) => Task.Run(() =>
+    private static string RepairCheckpoint => Path.Combine(AppDataPaths.State, "WindowsRepair.pending");
+
+    public Task<bool> IsRestartPendingAsync() => Task.Run(() =>
     {
         using var identity = WindowsIdentity.GetCurrent();
         if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
             throw new UnauthorizedAccessException("Restart win-optimizer as administrator to use Windows servicing.");
-        request = NormalizeSource(request, files);
         using var servicing = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending");
         using var updates = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired");
-        return new WindowsServicingPreparation(request, servicing != null || updates != null);
+        return servicing != null || updates != null;
     });
 
-    /// <summary>Resolves custom source paths once; no command fragments are accepted from the UI.</summary>
-    internal static WindowsServicingRequest NormalizeSource(WindowsServicingRequest request, IFileSystemService files)
+    public Task<bool> HasPendingRepairAsync() => Task.Run(() =>
     {
-        if (request.Action != WindowsServicingAction.Repair) return request with { SourcePath = "", LimitAccess = false };
-        if (string.IsNullOrWhiteSpace(request.SourcePath)) return request with { SourcePath = "" };
-        if (!Path.IsPathFullyQualified(request.SourcePath) || request.SourcePath.Any(char.IsControl) || request.SourcePath.IndexOfAny(['*', '?', '"']) >= 0)
-            throw new ArgumentException("Choose an absolute WIM file path or a Windows repair-source directory.");
-        var path = Path.GetFullPath(request.SourcePath);
-        if (Path.GetExtension(path).Equals(".wim", StringComparison.OrdinalIgnoreCase))
+        var path = RepairCheckpoint;
+        AppDataStorage.ValidatePath(path);
+        try
         {
-            if (request.WimIndex < 1) throw new ArgumentException("The WIM image index must be at least 1.");
-            if (!files.FileExists(path)) throw new FileNotFoundException("The selected WIM repair source is unavailable.", path);
+            if ((File.GetAttributes(path) & FileAttributes.Directory) != 0)
+                throw new IOException("Windows repair checkpoint must be a file.");
+            return true;
         }
-        else if (!files.DirectoryExists(path)) throw new DirectoryNotFoundException("The Windows repair-source directory is unavailable: " + path);
-        return request with { SourcePath = path };
-    }
+        catch (FileNotFoundException) { return false; }
+    });
 
-    public async Task<WindowsServicingStepResult> RunStepAsync(WindowsServicingStep step, WindowsServicingRequest request, CancellationToken cancellationToken)
+    public Task SetRepairPendingAsync(bool pending) => Task.Run(() =>
+    {
+        var path = RepairCheckpoint;
+        AppDataStorage.ValidatePath(path);
+        if (!pending) { File.Delete(path); return; }
+        using var stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read, 1, FileOptions.WriteThrough);
+        stream.WriteByte(1);
+        stream.Flush(flushToDisk: true);
+    });
+
+    public async Task<WindowsServicingStepResult> RunStepAsync(WindowsServicingStep step, WindowsServicingRequest request,
+        CancellationToken cancellationToken, Action<double>? progress = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (step is WindowsServicingStep.AnalyzeStore or WindowsServicingStep.Cleanup)
@@ -58,17 +69,26 @@ internal sealed class WindowsServicingBackend(IProcessExecutor processes, IDismP
             };
         }
         var payload = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(new
-        { Step = step.ToString(), request.SourcePath, request.WimIndex, request.LimitAccess }));
+        { Step = step.ToString(), request.AllowWindowsUpdate, ReportProgress = progress != null }));
         var script = "$request = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + payload + "')) | ConvertFrom-Json\n" + ToolScript;
         var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
-        using var scan = step == WindowsServicingStep.ScanHealth ? WindowsComponentStoreScan.Open(files) : null;
+        using var log = step is WindowsServicingStep.ScanHealth or WindowsServicingStep.VerifyFiles
+            ? WindowsServicingLog.Open(files) : null;
+        Action<string>? onOutputLine = progress == null ? null : line =>
+        {
+            if (line.StartsWith(ProgressPrefix, StringComparison.Ordinal) &&
+                int.TryParse(line.AsSpan(ProgressPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var percent) && percent <= 100)
+                progress(percent);
+        };
         var result = await processes.ExecuteWithStreamingAsync(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
-            "-NoProfile -NonInteractive -EncodedCommand " + encoded, ct: cancellationToken).ConfigureAwait(false);
+            "-NoProfile -NonInteractive -EncodedCommand " + encoded, onOutputLine, ct: cancellationToken).ConfigureAwait(false);
+        var toolOutput = progress == null ? result.StandardOutput : string.Join('\n', result.StandardOutput.Split('\n')
+            .Where(line => !line.StartsWith(ProgressPrefix, StringComparison.Ordinal)));
         if (!result.Succeeded)
-            return new(step, false, result.ExitCode, WindowsImageHealth.Unknown, false, result.StandardOutput + Environment.NewLine + result.StandardError);
+            return new(step, false, result.ExitCode, WindowsImageHealth.Unknown, false, toolOutput + Environment.NewLine + result.StandardError);
         try
         {
-            var response = JsonSerializer.Deserialize<ToolResponse>(result.StandardOutput, JsonOptions)
+            var response = JsonSerializer.Deserialize<ToolResponse>(toolOutput, JsonOptions)
                 ?? throw new JsonException("The servicing response was empty.");
             if (response.Health == null || response.Output == null) throw new JsonException("Required servicing fields were null.");
             var health = response.Health switch
@@ -78,20 +98,25 @@ internal sealed class WindowsServicingBackend(IProcessExecutor processes, IDismP
                 "NonRepairable" => WindowsImageHealth.NonRepairable,
                 _ => WindowsImageHealth.Unknown
             };
-            return new(step, response.Success, response.ExitCode, health, response.RestartNeeded, response.Output)
+            var fileIntegrity = step == WindowsServicingStep.VerifyFiles && log != null
+                ? await log.ReadFileIntegrityAsync(response.Success, cancellationToken).ConfigureAwait(false) : WindowsFileIntegrity.Unknown;
+            return new(step, response.Success || fileIntegrity == WindowsFileIntegrity.Corrupt, response.ExitCode, health, response.RestartNeeded, response.Output)
             {
-                StoreFindings = scan != null && response.Success && health is WindowsImageHealth.Repairable or WindowsImageHealth.NonRepairable
-                    ? await scan.ReadFindingsAsync(cancellationToken).ConfigureAwait(false) : null
+                StoreFindings = step == WindowsServicingStep.ScanHealth && log != null && response.Success &&
+                    health is WindowsImageHealth.Repairable or WindowsImageHealth.NonRepairable
+                    ? await log.ReadFindingsAsync(cancellationToken).ConfigureAwait(false) : null,
+                FileIntegrity = fileIntegrity
             };
         }
         catch (JsonException ex) { throw new UtilityOperationException("Windows servicing returned invalid result data. " + result.StandardError, ex); }
     }
 
-    /// <summary>Reads the two user-facing values from the DISM runner's English analysis.</summary>
+    /// <summary>Reads the user-facing values from the DISM runner's English analysis.</summary>
     private static WindowsComponentStoreAnalysis? ReadStoreAnalysis(string output)
     {
         decimal? size = null;
         bool? cleanup = null;
+        int? reclaimablePackages = null;
         foreach (var line in output.AsSpan().EnumerateLines())
         {
             var separator = line.IndexOf(':');
@@ -118,13 +143,19 @@ internal sealed class WindowsServicingBackend(IProcessExecutor processes, IDismP
             {
                 cleanup = value switch { "Yes" => true, "No" => false, _ => null };
             }
+            else if (label.SequenceEqual("Number of Reclaimable Packages") &&
+                int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var count))
+            {
+                reclaimablePackages = count;
+            }
         }
-        return size.HasValue || cleanup.HasValue ? new(size, cleanup) : null;
+        return size.HasValue || cleanup.HasValue || reclaimablePackages.HasValue
+            ? new(size, cleanup) { ReclaimablePackages = reclaimablePackages } : null;
     }
 
     private sealed record ToolResponse(bool Success, int ExitCode, string Health, bool RestartNeeded, string Output);
 
-    // User parameters travel as JSON data. DISM switches and SFC arguments are selected from fixed operations.
+    // Transport the servicing step and consent as data. Windows owns every repair source and file replacement.
     internal const string ToolScript = """
         $ErrorActionPreference = 'Stop'
         $ProgressPreference = 'SilentlyContinue'
@@ -141,31 +172,63 @@ internal sealed class WindowsServicingBackend(IProcessExecutor processes, IDismP
                 $process = [Diagnostics.Process]::new(); $process.StartInfo = $start
                 try {
                     if (-not $process.Start()) { throw 'SFC did not start.' }
-                    $stdout = $process.StandardOutput.ReadToEndAsync()
-                    $stderr = $process.StandardError.ReadToEndAsync()
-                    $process.WaitForExit()
-                    $output = $stdout.GetAwaiter().GetResult() + $stderr.GetAwaiter().GetResult()
+                    if ($request.ReportProgress) {
+                        $stderr = $process.StandardError.ReadToEndAsync()
+                        $stdout = [Text.StringBuilder]::new()
+                        while ($null -ne ($line = $process.StandardOutput.ReadLine())) {
+                            $null = $stdout.AppendLine($line)
+                            $match = [regex]::Match($line, '(?<![0-9.,])([0-9]{1,3})(?:[.,][0-9]+)?\s*[%٪％]')
+                            if ($match.Success) { [Console]::WriteLine('WINOPT_PROGRESS:' + $match.Groups[1].Value) }
+                        }
+                        $process.WaitForExit()
+                        $output = $stdout.ToString() + $stderr.GetAwaiter().GetResult()
+                    } else {
+                        $stdout = $process.StandardOutput.ReadToEndAsync()
+                        $stderr = $process.StandardError.ReadToEndAsync()
+                        $process.WaitForExit()
+                        $output = $stdout.GetAwaiter().GetResult() + $stderr.GetAwaiter().GetResult()
+                    }
                     [pscustomobject]@{ Success=($process.ExitCode -eq 0); ExitCode=$process.ExitCode; Health='Unknown'; RestartNeeded=$false; Output=$output } | ConvertTo-Json -Compress
                 } finally { $process.Dispose() }
             } else {
-                Import-Module Dism -ErrorAction Stop
                 $parameters = @{ Online=$true; NoRestart=$true; ErrorAction='Stop'; WarningVariable='warnings'; WarningAction='SilentlyContinue' }
                 switch ($request.Step) {
                     'CheckHealth' { $parameters.CheckHealth=$true }
                     'ScanHealth' { $parameters.ScanHealth=$true }
                     'RestoreHealth' {
                         $parameters.RestoreHealth=$true
-                        $parameters.LimitAccess=[bool]$request.LimitAccess
-                        if ($request.SourcePath) {
-                            if ([IO.Path]::GetExtension($request.SourcePath) -ieq '.wim') {
-                                $image = Get-WindowsImage -ImagePath $request.SourcePath -Index $request.WimIndex -ErrorAction Stop
-                                $parameters.Source='Wim:' + $request.SourcePath + ':' + $request.WimIndex
-                            } else { $parameters.Source=[string]$request.SourcePath }
-                        }
+                        if (-not $request.AllowWindowsUpdate) { $parameters.LimitAccess=$true }
                     }
                     default { throw 'Unsupported Windows servicing step.' }
                 }
-                $result = Repair-WindowsImage @parameters
+                if ($request.ReportProgress) {
+                    $worker = [System.Management.Automation.PowerShell]::Create()
+                    try {
+                        $parameters.WarningAction = 'Continue'
+                        $null = $worker.AddScript('param($options) Import-Module Dism -ErrorAction Stop; Repair-WindowsImage @options').AddArgument($parameters)
+                        $running = $worker.BeginInvoke()
+                        do {
+                            $finished = $running.AsyncWaitHandle.WaitOne(100)
+                            foreach ($record in $worker.Streams.Progress.ReadAll()) {
+                                if ($record.PercentComplete -ge 0 -and $record.ParentActivityId -eq -1) {
+                                    [Console]::WriteLine('WINOPT_PROGRESS:' + $record.PercentComplete)
+                                }
+                            }
+                        } until ($finished)
+                        try { $result = $worker.EndInvoke($running) | ForEach-Object { $_ } }
+                        catch {
+                            $reason = $worker.InvocationStateInfo.Reason
+                            if ($reason -is [System.Management.Automation.RuntimeException] -and $reason.ErrorRecord) {
+                                throw $reason.ErrorRecord
+                            }
+                            throw
+                        }
+                        $warnings = $worker.Streams.Warning | ForEach-Object { $_ }
+                    } finally { $worker.Dispose() }
+                } else {
+                    Import-Module Dism -ErrorAction Stop
+                    $result = Repair-WindowsImage @parameters
+                }
                 if ($null -eq $result) { throw 'DISM returned no operation result.' }
                 if ($null -eq $result.PSObject.Properties['RestartNeeded']) { throw 'DISM returned no restart status.' }
                 $health = if ($null -ne $result.ImageHealthState) { [string]$result.ImageHealthState } else { 'Unknown' }

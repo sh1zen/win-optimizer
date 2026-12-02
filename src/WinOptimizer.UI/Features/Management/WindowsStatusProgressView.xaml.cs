@@ -17,4 +17,12 @@ public sealed partial class WindowsStatusProgressView : UserControl
     }
 
     public WindowsStatusProgressView() => InitializeComponent();
+
+    private void ProgressHeader_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var narrow = e.NewSize.Width < 560;
+        Grid.SetColumnSpan(ProgressDetails, narrow ? 2 : 1);
+        Grid.SetRow(CancelOperationButton, narrow ? 1 : 0);
+        ((Grid)sender).RowSpacing = narrow ? 8 : 0;
+    }
 }

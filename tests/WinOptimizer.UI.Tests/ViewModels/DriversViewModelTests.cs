@@ -42,7 +42,9 @@ public sealed class DriversViewModelTests : IDisposable
         _tasks.SetupGet(x => x.CurrentTaskCancellationSource).Returns(() => _owner);
         _dispatcher.Setup(x => x.RunOnUIThread(It.IsAny<Action>())).Callback<Action>(action => action());
         _dispatcher.Setup(x => x.RunOnUIThreadAsync(It.IsAny<Func<Task>>())).Returns((Func<Task> action) => action());
-        _settings = new(_preferences.Object, _localization.Object);
+        _scanner.Setup(scanner => scanner.DetectSourcesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(DriverSources.WindowsUpdate | DriverSources.MicrosoftCatalog);
+        _settings = new(_preferences.Object, _localization.Object, _scanner.Object);
         _vm = new(_scanner.Object, _settings, _localization.Object, _tasks.Object, _dispatcher.Object, _removal.Object, _dialogs.Object, _mode.Object,
             _packages.Object);
         _scanner.Setup(x => x.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>(), It.IsAny<ConfirmDriverLicenseAsync?>()))
@@ -109,7 +111,7 @@ public sealed class DriversViewModelTests : IDisposable
         await _settings.FlushAsync();
         Assert.False(_settings.Options.OnlyWhqlUpdates);
         _preferences.Setup(x => x.GetPreferenceAsync("Drivers", It.IsAny<DriverScanOptions>())).ReturnsAsync(saved);
-        using var restarted = new DriverSettingsViewModel(_preferences.Object, _localization.Object);
+        using var restarted = new DriverSettingsViewModel(_preferences.Object, _localization.Object, _scanner.Object);
         Assert.True(await restarted.LoadAsync());
         Assert.False(restarted.OnlyWhqlUpdates);
     }
@@ -136,12 +138,44 @@ public sealed class DriversViewModelTests : IDisposable
         pending.SetResult(OperationResult.Succeeded());
         Assert.True(await _settings.FlushAsync());
         Assert.Equal(original with { OnlyWhqlUpdates = false, NvidiaChannels = NvidiaChannels.Both,
-            Sources = DriverSources.WindowsUpdate | DriverSources.Nvidia }, written);
+            Sources = DriverSources.WindowsUpdate | DriverSources.Nvidia, UseAutomaticSources = false }, written);
         _preferences.Setup(x => x.GetPreferenceAsync("Drivers", It.IsAny<DriverScanOptions>())).ReturnsAsync(written);
-        using var reopened = new DriverSettingsViewModel(_preferences.Object, _localization.Object);
+        using var reopened = new DriverSettingsViewModel(_preferences.Object, _localization.Object, _scanner.Object);
         Assert.True(await reopened.LoadAsync());
         Assert.Equal(written, reopened.Options);
         Assert.False(reopened.SourceChoices.Single(item => item.Source == DriverSources.Asus).Enabled);
+    }
+
+    [Fact]
+    public async Task OldAllSourcesUsesDetectedDefaultsUntilEditedAndResetRestoresDetection()
+    {
+        var legacy = JsonSerializer.Deserialize<DriverScanOptions>("""{"OnlyWhqlUpdates":false,"Sources":8191}""")!;
+        DriverScanOptions saved = legacy;
+        var detected = DriverSources.WindowsUpdate | DriverSources.Acer | DriverSources.Nvidia;
+        _preferences.Setup(p => p.GetPreferenceAsync("Drivers", It.IsAny<DriverScanOptions>())).ReturnsAsync(() => saved);
+        _preferences.Setup(p => p.SetPreferenceAsync("Drivers", It.IsAny<DriverScanOptions>()))
+            .Callback<string, DriverScanOptions>((_, options) => saved = options).ReturnsAsync(OperationResult.Succeeded());
+        _scanner.Setup(scanner => scanner.DetectSourcesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => detected);
+
+        Assert.True(await _settings.LoadAsync());
+        Assert.False(_settings.OnlyWhqlUpdates);
+        Assert.Equal([DriverSources.WindowsUpdate, DriverSources.Nvidia, DriverSources.Acer],
+            _settings.SourceChoices.Where(choice => choice.Enabled).Select(choice => choice.Source));
+        _settings.SourceChoices.Single(choice => choice.Source == DriverSources.Asus).Enabled = true;
+        Assert.True(await _settings.FlushAsync());
+        Assert.False(saved.DetectSourcesAutomatically());
+        Assert.Equal(detected | DriverSources.Asus, saved.Sources);
+
+        detected = DriverSources.WindowsUpdate | DriverSources.Asus;
+        using var reopened = new DriverSettingsViewModel(_preferences.Object, _localization.Object, _scanner.Object);
+        Assert.True(await reopened.LoadAsync());
+        Assert.True(reopened.SourceChoices.Single(choice => choice.Source == DriverSources.Acer).Enabled);
+        _scanner.Verify(scanner => scanner.DetectSourcesAsync(It.IsAny<CancellationToken>()), Times.Once);
+
+        Assert.True(await reopened.ResetAsync());
+        Assert.True(saved.DetectSourcesAutomatically());
+        Assert.Equal([DriverSources.WindowsUpdate, DriverSources.Asus],
+            reopened.SourceChoices.Where(choice => choice.Enabled).Select(choice => choice.Source));
     }
 
     [Fact]

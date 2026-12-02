@@ -14,6 +14,7 @@ public sealed class DriverScanServiceTests
     public DriverScanServiceTests()
     {
         _updates.SetupGet(source => source.Source).Returns(DriverSources.WindowsUpdate);
+        _updates.Setup(source => source.Supports(It.IsAny<DriverInventory>())).Returns(true);
         _scanner = new(_inventory.Object, [_updates.Object]);
         Inventory([], []);
         Updates();
@@ -37,6 +38,35 @@ public sealed class DriverScanServiceTests
     private void Updates(params DriverUpdate[] updates) =>
         _updates.Setup(x => x.SearchAsync(It.IsAny<DriverDiscoveryContext>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>())).ReturnsAsync(new DriverUpdateSearchResult(updates, []));
     private Task<DriverScanReport> Scan(DriverScanOptions? options = null, CancellationToken ct = default) => _scanner.ScanAsync(options ?? new(), null, ct);
+
+    [Fact]
+    public async Task DetectAndScanUseTheSameLocalSupportChecksAndHonorManualSelection()
+    {
+        var pc = new DriverInventory([], [], true, []) { System = new() { Manufacturer = "Acer", Model = "Nitro AN515-58" } };
+        _inventory.Setup(source => source.ReadForSourceDetectionAsync(It.IsAny<CancellationToken>())).ReturnsAsync(pc);
+        _inventory.Setup(source => source.ReadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(pc);
+        var acer = new Mock<IDriverUpdateSource>();
+        acer.SetupGet(source => source.Source).Returns(DriverSources.Acer);
+        acer.Setup(source => source.Supports(pc)).Returns(true);
+        acer.Setup(source => source.SearchAsync(It.IsAny<DriverDiscoveryContext>(), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DriverUpdateSearchResult([], []));
+        var asus = new Mock<IDriverUpdateSource>();
+        asus.SetupGet(source => source.Source).Returns(DriverSources.Asus);
+        asus.Setup(source => source.SearchAsync(It.IsAny<DriverDiscoveryContext>(), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DriverUpdateSearchResult([], []) { State = DriverSourceState.Unsupported });
+        var scanner = new DriverScanService(_inventory.Object, [_updates.Object, acer.Object, asus.Object]);
+
+        Assert.Equal(DriverSources.WindowsUpdate | DriverSources.Acer, await scanner.DetectSourcesAsync(default));
+        _inventory.Verify(source => source.ReadAsync(It.IsAny<CancellationToken>()), Times.Never);
+        acer.Verify(source => source.SearchAsync(It.IsAny<DriverDiscoveryContext>(), null, It.IsAny<CancellationToken>()), Times.Never);
+        var automatic = await scanner.ScanAsync(new(), null, default);
+        Assert.Equal([DriverSources.WindowsUpdate, DriverSources.Acer], automatic.Sources.Select(outcome => outcome.Source));
+        asus.Verify(source => source.SearchAsync(It.IsAny<DriverDiscoveryContext>(), null, It.IsAny<CancellationToken>()), Times.Never);
+
+        var manual = await scanner.ScanAsync(new() { Sources = DriverSources.Asus }, null, default);
+        Assert.Equal(DriverSources.Asus, Assert.Single(manual.Sources).Source);
+        acer.Verify(source => source.SearchAsync(It.IsAny<DriverDiscoveryContext>(), null, It.IsAny<CancellationToken>()), Times.Once);
+    }
 
     [Fact]
     public async Task ScanReportsMilestonesInWorkflowOrder()

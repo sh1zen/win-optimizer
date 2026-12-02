@@ -37,7 +37,6 @@ public class OperationResult<T>
     public T? Result { get; }
     public string? ErrorMessage { get; }
     public Exception? Exception { get; }
-    public bool RequiresConfirmation { get; }
     public bool IsCancelled { get; }
     public bool IsDeferred { get; }
     public string? InfoMessage { get; }
@@ -47,7 +46,6 @@ public class OperationResult<T>
         T? result = default,
         string? errorMessage = null,
         Exception? exception = null,
-        bool requiresConfirmation = false,
         string? infoMessage = null,
         bool isCancelled = false,
         bool isDeferred = false)
@@ -56,7 +54,6 @@ public class OperationResult<T>
         Result = result;
         ErrorMessage = errorMessage;
         Exception = exception;
-        RequiresConfirmation = requiresConfirmation;
         InfoMessage = infoMessage;
         IsCancelled = isCancelled;
         IsDeferred = isDeferred;
@@ -85,15 +82,6 @@ public class OperationResult<T>
     public static OperationResult<T> Cancelled(string message = "Operation was cancelled")
     {
         return new OperationResult<T>(success: false, errorMessage: message, isCancelled: true);
-    }
-
-    /// <summary>Retains completed outcomes when cancellation interrupts a batch.</summary>
-    public static OperationResult<T> CancelledAfter(T result, string? infoMessage = null) =>
-        new(success: false, result: result, errorMessage: "Operation was cancelled", infoMessage: infoMessage, isCancelled: true);
-
-    public static OperationResult<T> ConfirmationRequired(string message)
-    {
-        return new OperationResult<T>(success: false, errorMessage: message, requiresConfirmation: true);
     }
 
     public static OperationResult<T> DeferredSuccess(T result, string infoMessage)

@@ -168,11 +168,6 @@ public class PowerCfgApplier(
 
     private (int acValue, int dcValue) ExtractACDCValues(object value)
     {
-        if (value is ValueTuple<object, object> tuple)
-        {
-            return (ExtractSingleValue(tuple.Item1), ExtractSingleValue(tuple.Item2));
-        }
-
         if (value is Dictionary<string, object?> dict)
         {
             var acValue = dict.TryGetValue("ACValue", out var ac) ? ExtractSingleValue(ac) : 0;
@@ -187,17 +182,6 @@ public class PowerCfgApplier(
     private int ExtractIndexFromValue(object? value)
     {
         if (value == null) return 0;
-
-        if (value.GetType().Name == "ComboBoxOption")
-        {
-            var valueProp = value.GetType().GetProperty("Value");
-            if (valueProp != null)
-            {
-                var innerValue = valueProp.GetValue(value);
-                if (innerValue is int intVal)
-                    return intVal;
-            }
-        }
 
         if (value is int directInt)
             return directInt;

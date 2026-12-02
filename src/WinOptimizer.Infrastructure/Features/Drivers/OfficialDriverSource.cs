@@ -13,6 +13,7 @@ namespace WinOptimizer.Infrastructure.Features.Drivers;
 internal abstract class OfficialDriverSource(OfficialDriverHttp http, DriverSources source, string? temporaryDirectory = null) : IDriverUpdateSource
 {
     public DriverSources Source => source;
+    public abstract bool Supports(DriverInventory inventory);
     protected abstract Uri SupportPage { get; }
     protected abstract Task CollectAsync(Query query, DriverInventory inventory, DriverScanOptions options, CancellationToken ct);
 
@@ -186,4 +187,5 @@ internal abstract class OfficialDriverSource(OfficialDriverHttp http, DriverSour
         inventory.Devices.Where(device => device.Present && (className is null || device.ClassName.Equals(className, StringComparison.OrdinalIgnoreCase)) &&
             device.HardwareIds.Any(id => Contains(id, hardwareToken)));
     protected static bool Client(DriverSystemContext system) => system.Major == 10 && system.Build >= 10240 && system.ProductType is 0 or 1;
+    protected static bool X64Client(DriverSystemContext system) => Client(system) && system.Architecture == "X64";
 }

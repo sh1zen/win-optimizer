@@ -51,6 +51,7 @@ internal sealed class OfficialDriverHttp(HttpClient client, string? cacheDirecto
             DriverSources.Dell => host is "www.dell.com" or "downloads.dell.com" or "dl.dell.com",
             DriverSources.Hp => host is "support.hp.com" or "hpia.hpcloud.hp.com" or "ftp.hp.com" or "ftp.ext.hp.com",
             DriverSources.Lenovo => host is "pcsupport.lenovo.com" or "download.lenovo.com" or "support.lenovo.com",
+            DriverSources.Acer => host is "www.acer.com" or "global-download.acer.com",
             _ => false
         };
     }

@@ -173,7 +173,7 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
         Console.WriteLine($"PASS: {passed} production Windows status view-model cases.");
     }
 
-    /// <summary>Checks servicing cards, retained results and guidance with real controls.</summary>
+    /// <summary>Checks health, guided repair, and separate component-store maintenance with real controls.</summary>
     private async Task RenderAsync(Grid shell)
     {
         shell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) });
@@ -182,62 +182,97 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
         {
             using var json = Assembly.GetExecutingAssembly().GetManifestResourceStream(language + ".json")!;
             var strings = JsonSerializer.Deserialize<Dictionary<string, string>>(json)!;
-            void CheckDiagnoseButton(Button button, WindowsServicingAction diagnosis)
-            {
-                Assert.Equal(diagnosis.ToString(), button.CommandParameter);
-                var label = Assert.Single(Assert.IsType<StackPanel>(button.Content).Children.OfType<TextBlock>());
-                Assert.Equal(strings["WindowsStatus_DiagnosisShort"], label.Text);
-                Assert.Equal(label.Text, AutomationProperties.GetName(button));
-            }
             var localization = new Mock<ILocalizationService>();
             localization.Setup(source => source.GetString(It.IsAny<string>())).Returns((string key) => strings[key]);
             var service = new Mock<IWindowsServicingService>(MockBehavior.Strict);
+            service.Setup(source => source.HasPendingRepairAsync()).ReturnsAsync(true);
+            var releaseDism = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var releaseDiagnosis = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var stoppedRepair = new TaskCompletionSource<WindowsServicingReport>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseRepair = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var interruptDiagnosis = false;
             var interruptRepair = false;
-            var quickCheckNeedsRestart = false;
-            var diagnosisFoundCorruption = false;
+            var needsRestart = false;
+            var imageHealth = WindowsImageHealth.Healthy;
+            var fileIntegrity = WindowsFileIntegrity.Healthy;
+            var repairRequests = new List<WindowsServicingRequest>();
             service.Setup(source => source.RunAsync(It.IsAny<WindowsServicingRequest>(), It.IsAny<IProgress<WindowsServicingProgress>>(), It.IsAny<CancellationToken>()))
-                .Returns(async (WindowsServicingRequest request, IProgress<WindowsServicingProgress>? progress, CancellationToken _) =>
+                .Returns(async (WindowsServicingRequest request, IProgress<WindowsServicingProgress>? progress, CancellationToken token) =>
                 {
-                    if (request.Action == WindowsServicingAction.Repair && interruptRepair) return await stoppedRepair.Task;
-                    if (request.Action == WindowsServicingAction.Diagnosis)
+                    var steps = Array.Empty<WindowsServicingStepResult>();
+                    var state = WindowsServicingState.Completed;
+                    var health = imageHealth;
+                    var pending = false;
+                    switch (request.Action)
                     {
-                        progress?.Report(new(WindowsServicingStep.AnalyzeStore, 1, 3));
-                        await releaseDiagnosis.Task;
+                        case WindowsServicingAction.Diagnosis:
+                            progress?.Report(new(WindowsServicingStep.ScanHealth, 0, 2)
+                            {
+                                OverallPercent = 35, EstimatedRemaining = TimeSpan.FromSeconds(110), EstimateIsForCurrentStep = true
+                            });
+                            if (interruptDiagnosis) await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                            await releaseDism.Task;
+                            progress?.Report(new(WindowsServicingStep.VerifyFiles, 1, 2)
+                            {
+                                OverallPercent = 68, EstimatedRemaining = TimeSpan.FromSeconds(70)
+                            });
+                            await releaseDiagnosis.Task;
+                            state = needsRestart ? WindowsServicingState.RestartRequired
+                                : imageHealth == WindowsImageHealth.Repairable || fileIntegrity == WindowsFileIntegrity.Corrupt
+                                    ? WindowsServicingState.NeedsAttention : WindowsServicingState.Completed;
+                            steps =
+                            [
+                                new(WindowsServicingStep.ScanHealth, true, 0, imageHealth, false, "DISM")
+                                { StoreFindings = imageHealth == WindowsImageHealth.Repairable ? new(2, 1, "microsoft-windows-example") : null },
+                                new(WindowsServicingStep.VerifyFiles, true, 0, WindowsImageHealth.Unknown, false, "SFC") { FileIntegrity = fileIntegrity }
+                            ];
+                            break;
+                        case WindowsServicingAction.Repair:
+                            repairRequests.Add(request);
+                            if (interruptRepair)
+                            {
+                                await releaseRepair.Task;
+                                Assert.True(token.IsCancellationRequested);
+                                state = WindowsServicingState.Cancelled;
+                            }
+                            else if (!request.AllowWindowsUpdate)
+                            {
+                                state = WindowsServicingState.Failed;
+                                steps = [new(WindowsServicingStep.RestoreHealth, false, unchecked((int)0x800f081f), WindowsImageHealth.Unknown, false, "Source missing")];
+                            }
+                            else
+                            {
+                                health = WindowsImageHealth.Healthy;
+                                steps = [new(WindowsServicingStep.VerifyFiles, true, 0, WindowsImageHealth.Unknown, false, "SFC")
+                                    { FileIntegrity = WindowsFileIntegrity.Healthy }];
+                            }
+                            pending = state != WindowsServicingState.Completed;
+                            break;
+                        case WindowsServicingAction.AnalyzeStore:
+                            health = WindowsImageHealth.Unknown;
+                            steps = [new(WindowsServicingStep.AnalyzeStore, true, 0, health, false, "DISM")
+                                { StoreAnalysis = new(5m * (1L << 30), true) { ReclaimablePackages = 3 } }];
+                            break;
+                        case WindowsServicingAction.Cleanup:
+                            steps = [new(WindowsServicingStep.Cleanup, true, 0, WindowsImageHealth.Unknown, false, "DISM")];
+                            break;
+                        default:
+                            throw new InvalidOperationException($"Unexpected servicing action {request.Action}.");
                     }
-                    return request.Action switch
-                    {
-                        WindowsServicingAction.QuickCheck => new WindowsServicingReport(request, DateTimeOffset.Now,
-                            quickCheckNeedsRestart ? WindowsServicingState.RestartRequired : WindowsServicingState.NeedsAttention, WindowsImageHealth.Repairable,
-                            [new(WindowsServicingStep.CheckHealth, true, 0, WindowsImageHealth.Repairable, false, "ImageHealthState: Repairable")]),
-                        WindowsServicingAction.Diagnosis when diagnosisFoundCorruption => new WindowsServicingReport(request, DateTimeOffset.Now,
-                            WindowsServicingState.NeedsAttention, WindowsImageHealth.Repairable,
-                            [new(WindowsServicingStep.ScanHealth, true, 0, WindowsImageHealth.Repairable, false, "ImageHealthState: Repairable")
-                             { StoreFindings = new(2, 1, "microsoft-windows-example") }]),
-                        WindowsServicingAction.Diagnosis => new WindowsServicingReport(request, DateTimeOffset.Now, WindowsServicingState.ReviewFileResults, WindowsImageHealth.Healthy,
-                            [new(WindowsServicingStep.ScanHealth, true, 0, WindowsImageHealth.Healthy, false, "ImageHealthState: Healthy"),
-                             new(WindowsServicingStep.AnalyzeStore, true, 0, WindowsImageHealth.Unknown, false, "Native analysis")
-                             { StoreAnalysis = new(5m * (1L << 30), true) },
-                             new(WindowsServicingStep.VerifyFiles, true, 0, WindowsImageHealth.Unknown, false, "SFC verification output for review.")]),
-                        WindowsServicingAction.Repair => new WindowsServicingReport(request, DateTimeOffset.Now, WindowsServicingState.ReviewFileResults, WindowsImageHealth.Healthy,
-                            [new(WindowsServicingStep.RestoreHealth, true, 0, WindowsImageHealth.Healthy, false, "ImageHealthState: Healthy"),
-                             new(WindowsServicingStep.RepairFiles, true, 0, WindowsImageHealth.Unknown, false, "SFC repair output for review.")]),
-                        _ => throw new InvalidOperationException($"Unexpected servicing action {request.Action}.")
-                    };
+                    return new(request, DateTimeOffset.Now, state, health, steps) { RepairVerificationPending = pending };
                 });
-            using var cancellation = new CancellationTokenSource();
-            using var interruptedCancellation = new CancellationTokenSource();
-            var activeTask = cancellation;
+
+            var sources = new List<CancellationTokenSource>();
+            CancellationTokenSource? activeTask = null;
             var tasks = new Mock<ITaskProgressService>();
             tasks.Setup(source => source.StartTask(It.IsAny<string>(), true, false, true))
-                .Returns(() => activeTask = interruptRepair ? interruptedCancellation : cancellation);
+                .Returns(() => { activeTask = new(); sources.Add(activeTask); return activeTask; });
             tasks.SetupGet(source => source.CurrentTaskCancellationSource).Returns(() => activeTask);
+            tasks.Setup(source => source.CompleteTask()).Callback(() => activeTask = null);
             var dialogs = new Mock<IDialogService>();
             dialogs.Setup(source => source.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>())).ReturnsAsync(new ConfirmationResponse { Confirmed = true });
-            var notifications = new ScanCancellationNotifications();
-            using var vm = new WindowsStatusViewModel(service.Object, dialogs.Object, Mock.Of<IFilePickerService>(),
-                localization.Object, Mock.Of<IApplicationModeService>(), new ExtensionTestDispatcher(), tasks.Object, notifications);
+            var notices = new ScanCancellationNotifications();
+            using var vm = new WindowsStatusViewModel(service.Object, dialogs.Object, localization.Object, Mock.Of<IApplicationModeService>(),
+                new ExtensionTestDispatcher(), tasks.Object, notices);
             fixture.ViewModel = vm;
             var frame = new Frame
             {
@@ -246,257 +281,250 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
                     new NavigationThemeTransition { DefaultNavigationTransitionInfo = new SuppressNavigationTransitionInfo() }
                 }
             };
-            Assert.True(frame.Navigate(typeof(WindowsStatusPage)));
-            var page = Assert.IsType<WindowsStatusPage>(frame.Content);
-            var loaded = new TaskCompletionSource();
-            page.Loaded += (_, _) => loaded.TrySetResult();
             var body = new Grid { Margin = (Thickness)Resources["PageHorizontalMargin"] };
             Grid.SetColumn(body, 1);
             body.Children.Add(frame);
-            var cancellationToast = new InfoBar { VerticalAlignment = VerticalAlignment.Bottom };
-            body.Children.Add(cancellationToast);
-            var canNavigateForward = true;
-            using var scanPresentation = new ScanCancellationPresentation(notifications, frame, cancellationToast,
-                () => canNavigateForward = frame.CanGoForward);
-            shell.Children.Clear(); shell.Children.Add(body); await loaded.Task; service.VerifyNoOtherCalls();
-            var heading = Assert.Single(Descendants(page).OfType<PageHeader>());
-            Assert.Equal(language == "en" ? "Repair" : "Riparazione", heading.Title);
-            var primary = (Button)page.FindName("PrimaryActionButton");
-            var quickCheck = (ToggleSwitch)page.FindName("QuickCheckSwitch");
-            var overviewProgress = (WindowsStatusProgressView)page.FindName("OperationProgress");
-            var hero = (Border)page.FindName("ScanHero");
-            Assert.Equal(Visibility.Collapsed, ((NavigationCard)page.FindName("ReviewReport")).Visibility);
-            Assert.Equal(Visibility.Collapsed, overviewProgress.Visibility);
-            Assert.False(quickCheck.IsOn);
-            CheckDiagnoseButton(primary, WindowsServicingAction.Diagnosis);
-            Assert.False(vm.ResetBase);
-            var toggle = ToggleProvider(quickCheck);
-            toggle.Toggle();
-            CheckDiagnoseButton(primary, WindowsServicingAction.QuickCheck);
+            var toast = new InfoBar { VerticalAlignment = VerticalAlignment.Bottom };
+            body.Children.Add(toast);
+            using var presentation = new ScanCancellationPresentation(notices, frame, toast, () => { });
+            Assert.True(frame.Navigate(typeof(WindowsStatusPage)));
+            shell.Children.Clear();
+            shell.Children.Add(body);
+            await Task.Delay(100);
+            shell.UpdateLayout();
+
+            var page = Assert.IsType<WindowsStatusPage>(frame.Content);
+            Assert.Equal(strings["WindowsStatus_Title"], Assert.Single(Descendants(page).OfType<PageHeader>()).Title);
+            var recovery = Assert.IsType<InfoBar>(page.FindName("RepairVerificationInfo"));
+            Assert.True(recovery.IsOpen);
+            Assert.Equal(strings["WindowsStatus_RepairVerificationPending"], recovery.Message);
+            service.Verify(source => source.HasPendingRepairAsync(), Times.Once);
             service.VerifyNoOtherCalls();
-            toggle.Toggle();
-            var runningDiagnosis = InvokeServicingAsync(primary, vm, WindowsServicingAction.Diagnosis);
+            var primary = PrimaryButton(page, strings);
+            var overviewProgress = Assert.IsType<WindowsStatusProgressView>(page.FindName("OperationProgress"));
+            Assert.Equal(Visibility.Collapsed, overviewProgress.Visibility);
+            Assert.Equal(Visibility.Collapsed, Assert.IsType<NavigationCard>(page.FindName("ReviewReport")).Visibility);
+            var running = InvokeServicingAsync(primary, vm, WindowsServicingAction.Diagnosis);
+            WindowsStatusResultsPage report;
             try
             {
                 for (var attempt = 0; attempt < 100 && vm.OperationProgress == null; attempt++) await Task.Delay(10);
-                Assert.Equal(strings["WindowsStatus_StepAnalyzeStore"], vm.ProgressTitle);
-                Assert.Equal(Visibility.Visible, overviewProgress.Visibility);
-                Assert.Equal(Visibility.Collapsed, hero.Visibility);
-                Assert.True(((Button)overviewProgress.FindName("CancelOperationButton")).IsEnabled);
-                var progressBar = (ProgressBar)overviewProgress.FindName("OperationProgressBar");
-                Assert.False(progressBar.IsIndeterminate);
-                Assert.InRange(progressBar.Value, 33, 34);
+                Assert.Equal(strings["WindowsStatus_StepScanHealth"], vm.ProgressTitle);
+                report = Assert.IsType<WindowsStatusResultsPage>(frame.Content);
+                await WaitForLoadedAsync(report);
+                var diagnosisProgress = Assert.Single(Descendants(report).OfType<WindowsStatusProgressView>());
+                Assert.Equal(Visibility.Visible, diagnosisProgress.Visibility);
+                Assert.Equal(Visibility.Collapsed, Assert.IsType<Border>(report.FindName("ReportCard")).Visibility);
+                var cancel = Assert.IsType<Button>(diagnosisProgress.FindName("CancelOperationButton"));
+                var bar = Assert.IsType<ProgressBar>(diagnosisProgress.FindName("OperationProgressBar"));
+                var caption = Assert.IsType<TextBlock>(diagnosisProgress.FindName("OperationProgressCaption"));
+                Assert.True(cancel.IsEnabled);
+                Assert.False(bar.IsIndeterminate);
+                Assert.Equal(35, bar.Value);
+                Assert.Contains(0.35.ToString("P0"), caption.Text);
+                Assert.Contains(string.Format(strings["WindowsStatus_PhaseTimeRemaining"], "1:50"), caption.Text);
+                foreach (var width in new[] { 480, 1100 })
+                {
+                    _window!.AppWindow.ResizeClient(new SizeInt32(width, 1000));
+                    await Task.Delay(100);
+                    shell.UpdateLayout();
+                    AssertControlInside(cancel, diagnosisProgress);
+                    Assert.Equal(width == 480 ? 1 : 0, Grid.GetRow(cancel));
+                    var rightEdge = cancel.TransformToVisual(bar).TransformPoint(default).X + cancel.ActualWidth;
+                    Assert.InRange(Math.Abs(rightEdge - bar.ActualWidth), 0, 1);
+                }
+                releaseDism.TrySetResult();
+                for (var attempt = 0; attempt < 100 && vm.OperationProgress?.Step != WindowsServicingStep.VerifyFiles; attempt++) await Task.Delay(10);
+                Assert.Equal(strings["WindowsStatus_StepVerifyFiles"], vm.ProgressTitle);
+                Assert.Equal(68, bar.Value);
+                Assert.Contains(0.68.ToString("P0"), caption.Text);
+                Assert.Contains(string.Format(strings["WindowsStatus_TimeRemaining"], "1:10"), caption.Text);
             }
-            finally { releaseDiagnosis.TrySetResult(); }
-            await runningDiagnosis;
-            var reportPage = Assert.IsType<WindowsStatusResultsPage>(frame.Content);
-            await CheckDiagnosisReportAsync(reportPage, shell, strings);
+            finally { releaseDism.TrySetResult(); releaseDiagnosis.TrySetResult(); }
+            await running;
+            Assert.Same(report, frame.Content);
+            Assert.Equal(strings["WindowsStatus_HealthVerified"], Assert.IsType<TextBlock>(report.FindName("ReportMessage")).Text);
+            Assert.Equal(Visibility.Visible, Assert.IsType<Border>(report.FindName("ReportCard")).Visibility);
+            Assert.Equal(Visibility.Collapsed, Assert.Single(Descendants(report).OfType<WindowsStatusProgressView>()).Visibility);
+            Assert.Equal(Visibility.Collapsed, Assert.IsType<TextBlock>(report.FindName("StoreSize")).Visibility);
+            Assert.Equal(Visibility.Collapsed, Assert.IsType<Button>(report.FindName("ReportRepairButton")).Visibility);
+            Assert.False(vm.RepairVerificationPending);
+
             frame.GoBack();
             page = Assert.IsType<WindowsStatusPage>(frame.Content);
             await Task.Delay(50);
-            quickCheck = (ToggleSwitch)page.FindName("QuickCheckSwitch");
-            ToggleProvider(quickCheck).Toggle();
-            await InvokeServicingAsync((Button)page.FindName("PrimaryActionButton"), vm, WindowsServicingAction.QuickCheck);
-            reportPage = Assert.IsType<WindowsStatusResultsPage>(frame.Content);
-            await Task.Delay(50);
-            var resultRepair = Assert.IsType<Button>(reportPage.FindName("ReportRepairButton"));
-            Assert.Equal(InfoBarSeverity.Warning, vm.ReportSeverity);
-            Assert.Equal(strings["WindowsStatus_HealthRepairable"], Assert.IsType<TextBlock>(reportPage.FindName("ReportHeading")).Text);
-            Assert.Equal(strings["WindowsStatus_StateRepairable"], Assert.IsType<TextBlock>(reportPage.FindName("ReportMessage")).Text);
-            Assert.Equal(strings["WindowsStatus_RepairShort"], AutomationProperties.GetName(resultRepair));
-            Assert.Equal(Visibility.Visible, resultRepair.Visibility);
-            Assert.True(resultRepair.IsEnabled);
-            Assert.Equal(strings["WindowsStatus_QuickCheckDetails"], Assert.IsType<TextBlock>(reportPage.FindName("ProblemCount")).Text);
-            Assert.Equal(strings["WindowsStatus_ProblemCategory"], Assert.IsType<TextBlock>(reportPage.FindName("ProblemCategory")).Text);
-            var resultCard = Assert.IsType<Border>(reportPage.FindName("ReportCard"));
-            foreach (var width in new[] { 480, 1100 })
-            {
-                _window!.AppWindow.ResizeClient(new SizeInt32(width, 1000));
-                await Task.Delay(100);
-                shell.UpdateLayout();
-                AssertControlInside(resultRepair, resultCard);
-                Assert.Equal(width == 480 ? 1 : 0, Grid.GetRow(resultRepair));
-                var rightEdge = resultRepair.TransformToVisual(resultCard).TransformPoint(default).X + resultRepair.ActualWidth;
-                Assert.InRange(resultCard.ActualWidth - rightEdge, 23, 26);
-            }
-            frame.GoBack();
-            page = Assert.IsType<WindowsStatusPage>(frame.Content);
-            await Task.Delay(50);
-            primary = (Button)page.FindName("PrimaryActionButton");
-            quickCheck = (ToggleSwitch)page.FindName("QuickCheckSwitch");
-            CheckDiagnoseButton(primary, WindowsServicingAction.QuickCheck);
-            ToggleProvider(quickCheck).Toggle();
-            CheckDiagnoseButton(primary, WindowsServicingAction.Diagnosis);
-            ToggleProvider(quickCheck).Toggle();
-
-            var repairableReport = vm.Report;
-            var confirmationRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            dialogs.Setup(source => source.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>())).Returns(() =>
-            {
-                confirmationRequested.TrySetResult();
-                return Task.FromResult(new ConfirmationResponse());
-            });
-            var repairOption = Assert.IsType<Button>(page.FindName("RepairWindowsButton"));
-            Assert.IsAssignableFrom<IInvokeProvider>(new ButtonAutomationPeer(repairOption).GetPattern(PatternInterface.Invoke)).Invoke();
-            await confirmationRequested.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            await Assert.IsAssignableFrom<Task>(vm.RunCommand.ExecutionTask).WaitAsync(TimeSpan.FromSeconds(5));
-            Assert.Same(page, frame.Content);
-            Assert.Same(repairableReport, vm.Report);
-            CheckDiagnoseButton(primary, WindowsServicingAction.QuickCheck);
-            Assert.Equal(Visibility.Visible, ((NavigationCard)page.FindName("ReviewReport")).Visibility);
-            dialogs.Setup(source => source.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>())).ReturnsAsync(new ConfirmationResponse { Confirmed = true });
-
-            await InvokeServicingAsync(primary, vm, WindowsServicingAction.QuickCheck);
-            reportPage = Assert.IsType<WindowsStatusResultsPage>(frame.Content);
-            await Task.Delay(50);
-            shell.UpdateLayout();
-            var previousReport = vm.Report;
-            interruptRepair = true;
-            var reportRepair = Assert.IsType<Button>(reportPage.FindName("ReportRepairButton"));
-            AssertControlInside(reportRepair, reportPage);
-            Assert.IsAssignableFrom<IInvokeProvider>(new ButtonAutomationPeer(reportRepair).GetPattern(PatternInterface.Invoke)).Invoke();
-            for (var attempt = 0; attempt < 100 && !vm.IsOperationRunning; attempt++) await Task.Delay(10);
-            Assert.True(vm.IsOperationRunning);
-            var progressView = Assert.Single(Descendants(reportPage).OfType<WindowsStatusProgressView>());
-            var cancelOperation = Assert.IsType<Button>(progressView.FindName("CancelOperationButton"));
-            await Task.Delay(50);
-            shell.UpdateLayout();
-            Assert.Equal(Visibility.Visible, progressView.Visibility);
-            AssertControlInside(cancelOperation, progressView);
-            Assert.Same(vm.CancelOperationCommand, cancelOperation.Command);
-            Assert.True(cancelOperation.IsEnabled && cancelOperation.Command.CanExecute(null));
-            cancelOperation.Command.Execute(null);
-            Assert.True(interruptedCancellation.IsCancellationRequested);
-            Assert.False(cancellationToast.IsOpen);
-            stoppedRepair.SetResult(new(new(WindowsServicingAction.Repair), DateTimeOffset.Now,
-                WindowsServicingState.Cancelled, WindowsImageHealth.Unknown, []));
-            for (var attempt = 0; attempt < 100 && !cancellationToast.IsOpen; attempt++) await Task.Delay(10);
-            Assert.True(cancellationToast.IsOpen);
-            Assert.Equal(strings["WindowsStatus_StateCancelled"], cancellationToast.Message);
-            Assert.Same(previousReport, vm.Report);
-            Assert.False(frame.CanGoForward);
-            Assert.False(canNavigateForward);
-            cancellationToast.IsOpen = false;
-            interruptRepair = false;
-            page = Assert.IsType<WindowsStatusPage>(frame.Content);
-            await Task.Delay(50);
-            primary = (Button)page.FindName("PrimaryActionButton");
-            quickCheck = (ToggleSwitch)page.FindName("QuickCheckSwitch");
-            hero = (Border)page.FindName("ScanHero");
-            var cards = (Grid)page.FindName("ServicingCards");
-            var repairCard = (Border)page.FindName("RepairCard");
-            var cleanupCard = (Border)page.FindName("CleanupCard");
-            var repair = (Button)page.FindName("RepairWindowsButton");
-            var cleanup = (Button)page.FindName("CleanupWindowsButton");
-            var guidance = (Button)page.FindName("GuidanceButton");
-            var review = (NavigationCard)page.FindName("ReviewReport");
-            Assert.Equal(Visibility.Visible, review.Visibility);
-            Assert.Equal("Repair", repair.CommandParameter);
-            Assert.Equal("Cleanup", cleanup.CommandParameter);
-            Assert.True(repair.IsEnabled && cleanup.IsEnabled);
+            primary = PrimaryButton(page, strings);
+            var hero = Assert.IsType<Border>(page.FindName("ScanHero"));
+            var card = Assert.IsType<Border>(page.FindName("CleanupCard"));
+            var refresh = Assert.IsType<Button>(page.FindName("RefreshComponentStoreButton"));
+            var cleanup = Assert.IsType<Button>(page.FindName("CleanupWindowsButton"));
+            var summary = Assert.IsType<TextBlock>(page.FindName("ComponentStoreScanSummary"));
+            var guidance = Assert.IsType<Button>(page.FindName("GuidanceButton"));
+            Assert.Equal(strings["WindowsStatus_ComponentStore"], Assert.IsType<TextBlock>(page.FindName("ComponentStoreTitle")).Text);
+            Assert.Equal(FluentIcons.Common.Icon.ArrowClockwise, Assert.IsType<FluentIcons.WinUI.FluentIcon>(refresh.Content).Icon);
+            Assert.Equal(strings["Button_Refresh"], AutomationProperties.GetName(refresh));
+            Assert.Equal(strings["Button_Refresh"], ToolTipService.GetToolTip(refresh));
+            Assert.Equal(strings["Button_Delete"], Assert.IsType<TextBlock>(cleanup.Content).Text);
+            Assert.Equal(Visibility.Collapsed, summary.Visibility);
             foreach (var theme in new[] { ElementTheme.Light, ElementTheme.Dark })
             foreach (var width in new[] { 480, 1100, 1500, 1920 })
             foreach (var sidebarWidth in new[] { 48, 80 })
             {
-                shell.RequestedTheme = theme; shell.Background = new SolidColorBrush(theme == ElementTheme.Light ? Colors.White : Colors.Black);
+                shell.RequestedTheme = theme;
+                shell.Background = new SolidColorBrush(theme == ElementTheme.Light ? Colors.White : Colors.Black);
                 shell.ColumnDefinitions[0].Width = new GridLength(sidebarWidth);
-                _window!.AppWindow.ResizeClient(new SizeInt32(width, 1000)); await Task.Delay(100); shell.UpdateLayout();
+                _window!.AppWindow.ResizeClient(new SizeInt32(width, 1000));
+                await Task.Delay(100);
+                shell.UpdateLayout();
                 AssertFillsViewport(hero, body, 16);
-                AssertFillsViewport(cards, body, 16);
-                var origin = primary.TransformToVisual(shell).TransformPoint(default);
-                Assert.True(primary.ActualWidth > 0 && origin.X >= 0 && origin.X + primary.ActualWidth <= shell.ActualWidth + 1);
-                Assert.True(origin.Y + primary.ActualHeight < shell.ActualHeight);
-                AssertCardLayout(cards, repairCard, cleanupCard, page.ActualWidth >= 980);
-                AssertControlInside(repair, repairCard);
-                AssertControlInside(cleanup, cleanupCard);
-                AssertControlInside(guidance, page);
-                AssertControlInside(quickCheck, hero);
-                Assert.True(quickCheck.TransformToVisual(hero).TransformPoint(default).X + quickCheck.ActualWidth
-                    <= primary.TransformToVisual(hero).TransformPoint(default).X);
+                AssertFillsViewport(card, body, 16);
+                AssertControlInside(primary, hero);
+                AssertControlInside(refresh, card);
+                Assert.Equal(36, refresh.ActualWidth);
+                Assert.Equal(36, refresh.ActualHeight);
+                var refreshPosition = refresh.TransformToVisual(card).TransformPoint(default);
+                var expectedLeft = card.ActualWidth - card.BorderThickness.Right - card.Padding.Right - refresh.ActualWidth;
+                Assert.InRange(Math.Abs(refreshPosition.X - expectedLeft), 0, 1);
+                Assert.InRange(Math.Abs(refreshPosition.Y - card.BorderThickness.Top - card.Padding.Top), 0, 1);
+                AssertControlInside(cleanup, card);
                 if (width == 480 && sidebarWidth == 80)
                     await CheckGuidanceAsync(guidance, strings, theme);
             }
-            // The overview opens a report, and the report's repair action updates it in place.
-            await InvokeServicingAsync(repair, vm, WindowsServicingAction.Repair);
+
+            await InvokeServicingAsync(refresh, vm, WindowsServicingAction.AnalyzeStore);
+            Assert.Same(page, frame.Content);
+            Assert.Equal(Visibility.Visible, summary.Visibility);
+            var packageCount = string.Format(strings["WindowsStatus_ReclaimablePackages"], 3);
+            Assert.Contains(packageCount, summary.Text);
+            shell.UpdateLayout();
+            Assert.True(cleanup.TransformToVisual(card).TransformPoint(default).Y >
+                summary.TransformToVisual(card).TransformPoint(default).Y + summary.ActualHeight);
+            Assert.True(frame.Navigate(typeof(WindowsStatusResultsPage)));
+            report = Assert.IsType<WindowsStatusResultsPage>(frame.Content);
+            await Task.Delay(50);
+            Assert.Equal(packageCount, Assert.IsType<TextBlock>(report.FindName("StoreReclaimablePackages")).Text);
+            frame.GoBack();
+            page = Assert.IsType<WindowsStatusPage>(frame.Content);
+            await Task.Delay(50);
+            await InvokeServicingAsync(Assert.IsType<Button>(page.FindName("CleanupWindowsButton")), vm, WindowsServicingAction.Cleanup);
             Assert.IsType<WindowsStatusResultsPage>(frame.Content);
-            frame.GoBack();
-            page = Assert.IsType<WindowsStatusPage>(frame.Content);
-            await Task.Delay(50);
-            primary = (Button)page.FindName("PrimaryActionButton");
-            CheckDiagnoseButton(primary, WindowsServicingAction.QuickCheck);
-            await InvokeServicingAsync(primary, vm, WindowsServicingAction.QuickCheck);
-            reportPage = Assert.IsType<WindowsStatusResultsPage>(frame.Content);
-            await Task.Delay(50);
-            resultRepair = Assert.IsType<Button>(reportPage.FindName("ReportRepairButton"));
-            AssertControlInside(resultRepair, Assert.IsType<Border>(reportPage.FindName("ReportCard")));
-            await InvokeServicingAsync(resultRepair, vm, WindowsServicingAction.Repair);
-            Assert.Same(reportPage, frame.Content);
-            Assert.Equal(WindowsImageHealth.Healthy, vm.Report!.ImageHealth);
-            Assert.Equal(strings["WindowsStatus_OperationCompleted"], Assert.IsType<TextBlock>(reportPage.FindName("ReportHeading")).Text);
-            Assert.Equal(strings["WindowsStatus_StateReviewFileResults"], Assert.IsType<TextBlock>(reportPage.FindName("ReportMessage")).Text);
-            Assert.Equal(Visibility.Collapsed, resultRepair.Visibility);
-            dialogs.Verify(source => source.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>()), Times.Exactly(4));
+            Assert.False(vm.HasStoreScan);
+            dialogs.Verify(source => source.ShowConfirmationAsync(It.Is<ConfirmationRequest>(value =>
+                value.Message == strings["WindowsStatus_ConfirmCleanup"])), Times.Once);
 
             frame.GoBack();
             page = Assert.IsType<WindowsStatusPage>(frame.Content);
             await Task.Delay(50);
-            quickCheckNeedsRestart = true;
-            await InvokeServicingAsync((Button)page.FindName("PrimaryActionButton"), vm, WindowsServicingAction.QuickCheck);
-            reportPage = Assert.IsType<WindowsStatusResultsPage>(frame.Content);
-            if (!reportPage.IsLoaded)
-            {
-                var reportLoaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                reportPage.Loaded += (_, _) => reportLoaded.TrySetResult();
-                await reportLoaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            }
-            var health = Assert.IsType<TextBlock>(reportPage.FindName("HealthOutcome"));
-            Assert.Equal(strings["WindowsStatus_RestartRequiredTitle"], Assert.IsType<TextBlock>(reportPage.FindName("ReportHeading")).Text);
-            Assert.Equal(strings["WindowsStatus_StateRestartRequired"], Assert.IsType<TextBlock>(reportPage.FindName("ReportMessage")).Text);
-            Assert.Equal(Visibility.Collapsed, Assert.IsType<Button>(reportPage.FindName("ReportRepairButton")).Visibility);
-            Assert.Equal(strings["WindowsStatus_HealthRepairable"], health.Text);
-            Assert.Equal(Visibility.Visible, health.Visibility);
+            imageHealth = WindowsImageHealth.Repairable;
+            fileIntegrity = WindowsFileIntegrity.Corrupt;
+            await InvokeServicingAsync(PrimaryButton(page, strings), vm, WindowsServicingAction.Diagnosis);
+            report = Assert.IsType<WindowsStatusResultsPage>(frame.Content);
+            await Task.Delay(50);
+            Assert.Equal(string.Format(strings["WindowsStatus_AffectedComponentCount"], 1), Assert.IsType<TextBlock>(report.FindName("ProblemCount")).Text);
+            Assert.Equal("microsoft-windows-example", Assert.IsType<TextBlock>(report.FindName("ProblemCategory")).Text);
+            var repair = Assert.IsType<Button>(report.FindName("ReportRepairButton"));
+            Assert.Equal(Visibility.Visible, repair.Visibility);
+            Assert.True(repair.IsEnabled);
+
+            interruptRepair = true;
+            var diagnosis = vm.Report;
+            Assert.IsAssignableFrom<IInvokeProvider>(new ButtonAutomationPeer(repair).GetPattern(PatternInterface.Invoke)).Invoke();
+            for (var attempt = 0; attempt < 100 && !vm.IsOperationRunning; attempt++) await Task.Delay(10);
+            Assert.True(vm.IsOperationRunning);
+            var repairProgress = Assert.Single(Descendants(report).OfType<WindowsStatusProgressView>());
+            var cancelRepair = Assert.IsType<Button>(repairProgress.FindName("CancelOperationButton"));
+            await Task.Delay(50);
+            shell.UpdateLayout();
+            Assert.Equal(Visibility.Visible, repairProgress.Visibility);
+            Assert.Same(vm.CancelOperationCommand, cancelRepair.Command);
+            cancelRepair.Command.Execute(null);
+            Assert.Equal(strings["WindowsStatus_StopAfterRepairStep"], vm.ProgressCaption);
+            Assert.False(toast.IsOpen);
+            releaseRepair.SetResult();
+            await Assert.IsAssignableFrom<Task>(vm.RunCommand.ExecutionTask).WaitAsync(TimeSpan.FromSeconds(5));
+            for (var attempt = 0; attempt < 100 && !toast.IsOpen; attempt++) await Task.Delay(10);
+            Assert.True(toast.IsOpen);
+            Assert.Equal(strings["WindowsStatus_StateCancelled"], toast.Message);
+            Assert.Same(diagnosis, vm.Report);
+            Assert.False(frame.CanGoForward);
+            page = Assert.IsType<WindowsStatusPage>(frame.Content);
+            await Task.Delay(50);
+            toast.IsOpen = false;
+            Assert.False(vm.RunCommand.CanExecute("Repair"));
+            Assert.True(Assert.IsType<InfoBar>(page.FindName("RepairVerificationInfo")).IsOpen);
+
+            interruptRepair = false;
+            await Task.Delay(50);
+            await InvokeServicingAsync(PrimaryButton(page, strings), vm, WindowsServicingAction.Diagnosis);
+            report = Assert.IsType<WindowsStatusResultsPage>(frame.Content);
+            await Task.Delay(50);
+            repair = Assert.IsType<Button>(report.FindName("ReportRepairButton"));
+            await InvokeServicingAsync(repair, vm, WindowsServicingAction.Repair);
+            Assert.Same(report, frame.Content);
+            Assert.Equal(new[] { false, false, true }, repairRequests.Select(request => request.AllowWindowsUpdate));
+            Assert.Equal(Visibility.Collapsed, repair.Visibility);
+            Assert.Equal(strings["WindowsStatus_HealthVerified"], Assert.IsType<TextBlock>(report.FindName("ReportMessage")).Text);
+            dialogs.Verify(source => source.ShowConfirmationAsync(It.Is<ConfirmationRequest>(value =>
+                value.Message == strings["WindowsStatus_WindowsUpdateAllowed"] && value.ConfirmButtonText == strings["Button_Download"])), Times.Once);
 
             frame.GoBack();
             page = Assert.IsType<WindowsStatusPage>(frame.Content);
             await Task.Delay(50);
-            diagnosisFoundCorruption = true;
-            ToggleProvider((ToggleSwitch)page.FindName("QuickCheckSwitch")).Toggle();
-            await InvokeServicingAsync((Button)page.FindName("PrimaryActionButton"), vm, WindowsServicingAction.Diagnosis);
-            reportPage = Assert.IsType<WindowsStatusResultsPage>(frame.Content);
+            needsRestart = true;
+            await InvokeServicingAsync(PrimaryButton(page, strings), vm, WindowsServicingAction.Diagnosis);
+            report = Assert.IsType<WindowsStatusResultsPage>(frame.Content);
             await Task.Delay(50);
-            Assert.Equal(string.Format(strings["WindowsStatus_AffectedComponentCount"], 1), Assert.IsType<TextBlock>(reportPage.FindName("ProblemCount")).Text);
-            Assert.Equal("microsoft-windows-example", Assert.IsType<TextBlock>(reportPage.FindName("ProblemCategory")).Text);
+            Assert.Equal(strings["WindowsStatus_RestartRequiredTitle"], Assert.IsType<TextBlock>(report.FindName("ReportHeading")).Text);
+            Assert.Equal(Visibility.Collapsed, Assert.IsType<Button>(report.FindName("ReportRepairButton")).Visibility);
+
+            var restartReport = vm.Report;
+            frame.GoBack();
+            page = Assert.IsType<WindowsStatusPage>(frame.Content);
+            await Task.Delay(50);
+            interruptDiagnosis = true;
+            var diagnose = PrimaryButton(page, strings);
+            Assert.IsAssignableFrom<IInvokeProvider>(new ButtonAutomationPeer(diagnose).GetPattern(PatternInterface.Invoke)).Invoke();
+            for (var attempt = 0; attempt < 100 && !vm.IsDiagnosing; attempt++) await Task.Delay(10);
+            report = Assert.IsType<WindowsStatusResultsPage>(frame.Content);
+            await WaitForLoadedAsync(report);
+            Assert.Same(restartReport, vm.Report);
+            Assert.Equal(strings["WindowsStatus_DiagnosisShort"], vm.ReportActionLabel);
+            Assert.Equal(Visibility.Collapsed, Assert.IsType<Border>(report.FindName("ReportCard")).Visibility);
+            var activeDiagnosis = Assert.Single(Descendants(report).OfType<WindowsStatusProgressView>());
+            var cancelDiagnosis = Assert.IsType<Button>(activeDiagnosis.FindName("CancelOperationButton"));
+            cancelDiagnosis.Command.Execute(null);
+            await Assert.IsAssignableFrom<Task>(vm.RunCommand.ExecutionTask).WaitAsync(TimeSpan.FromSeconds(5));
+            for (var attempt = 0; attempt < 100 && !toast.IsOpen; attempt++) await Task.Delay(10);
+            Assert.True(toast.IsOpen);
+            Assert.Equal(strings["WindowsStatus_StateCancelled"], toast.Message);
+            Assert.IsType<WindowsStatusPage>(frame.Content);
+            Assert.Same(restartReport, vm.Report);
+            Assert.False(frame.CanGoForward);
             shell.Children.Clear();
             fixture.ViewModel = null;
+            foreach (var source in sources) source.Dispose();
         }
-        Console.WriteLine("PASS: English/Italian, four widths, light/dark, Info popup, inline progress, report details, and cancellation toast with return to Repair.");
+        Console.WriteLine("PASS: diagnosis, Windows Update consent, safe repair cancellation, component-store maintenance, and responsive English/Italian layouts.");
     }
 
-    private static IToggleProvider ToggleProvider(ToggleSwitch toggle) =>
-        Assert.IsAssignableFrom<IToggleProvider>(new ToggleSwitchAutomationPeer(toggle).GetPattern(PatternInterface.Toggle));
-
-    /// <summary>Checks that the diagnosis summary and its measurements fit the card at both widths.</summary>
-    private async Task CheckDiagnosisReportAsync(WindowsStatusResultsPage page, Grid shell, Dictionary<string, string> strings)
+    private static async Task WaitForLoadedAsync(FrameworkElement element)
     {
-        var card = Assert.IsType<Border>(page.FindName("ReportCard"));
-        var heading = Assert.IsType<TextBlock>(page.FindName("ReportHeading"));
-        var message = Assert.IsType<TextBlock>(page.FindName("ReportMessage"));
-        var size = Assert.IsType<TextBlock>(page.FindName("StoreSize"));
-        var advice = Assert.IsType<TextBlock>(page.FindName("StoreCleanupAdvice"));
-        foreach (var width in new[] { 480, 1100 })
-        {
-            _window!.AppWindow.ResizeClient(new SizeInt32(width, 1000));
-            await Task.Delay(100);
-            shell.UpdateLayout();
-            AssertControlInside(heading, card);
-            AssertControlInside(message, card);
-            AssertControlInside(size, card);
-            AssertControlInside(advice, card);
-        }
-        Assert.Equal(strings["WindowsStatus_OperationCompleted"], heading.Text);
-        Assert.Equal(strings["WindowsStatus_StateReviewFileResults"], message.Text);
-        Assert.Equal(string.Format(strings["WindowsStatus_StoreSize"], $"{5:N2} GiB"), size.Text);
-        Assert.Equal(strings["WindowsStatus_CleanupRecommended"], advice.Text);
+        if (element.IsLoaded) return;
+        var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnLoaded(object sender, RoutedEventArgs args) => loaded.TrySetResult();
+        element.Loaded += OnLoaded;
+        try { await loaded.Task.WaitAsync(TimeSpan.FromSeconds(5)); }
+        finally { element.Loaded -= OnLoaded; }
+    }
+
+    private static Button PrimaryButton(WindowsStatusPage page, Dictionary<string, string> strings)
+    {
+        var button = Assert.IsType<Button>(page.FindName("PrimaryActionButton"));
+        Assert.Equal("Diagnosis", button.CommandParameter);
+        var label = Assert.Single(Assert.IsType<StackPanel>(button.Content).Children.OfType<TextBlock>());
+        Assert.Equal(strings["WindowsStatus_DiagnosisShort"], label.Text);
+        Assert.Equal(label.Text, AutomationProperties.GetName(button));
+        return button;
     }
 
     /// <summary>Waits for the invoked button to produce a fresh servicing report.</summary>
@@ -549,23 +577,6 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
         }
     }
 
-    /// <summary>Verifies that both cards share a row or fill the viewport in reading order.</summary>
-    private static void AssertCardLayout(Grid cards, Border repair, Border cleanup, bool sideBySide)
-    {
-        var repairOrigin = repair.TransformToVisual(cards).TransformPoint(default);
-        var cleanupOrigin = cleanup.TransformToVisual(cards).TransformPoint(default);
-        if (sideBySide)
-        {
-            Assert.InRange(Math.Abs(repairOrigin.Y - cleanupOrigin.Y), 0, 1);
-            Assert.True(cleanupOrigin.X > repairOrigin.X + repair.ActualWidth);
-            Assert.InRange(Math.Abs(cleanupOrigin.X + cleanup.ActualWidth - cards.ActualWidth), 0, 1);
-            return;
-        }
-
-        AssertFillsViewport(repair, cards);
-        AssertFillsViewport(cleanup, cards);
-        Assert.True(cleanupOrigin.Y > repairOrigin.Y + repair.ActualHeight);
-    }
 
     /// <summary>Checks that the action fits inside the surface that presents it.</summary>
     private static void AssertControlInside(FrameworkElement control, FrameworkElement surface)

@@ -1,87 +1,73 @@
 # Repair
 
 Repair exposes servicing for the running Windows installation. Opening the
-page performs no checks or repairs. Every operation requires administrator rights
-and normal application mode; Test mode and configuration review block execution.
+page reads the pending repair state. Use an action to start Windows servicing.
+Administrator rights and normal application mode are required.
 
-## Choosing an operation
+## Diagnose and repair
 
-The Repair page shows repair source options and component cleanup below
-diagnosis. Select the **Info** icon next to the page
-title for requirements, log locations, and Microsoft's repair guidance.
-When the report offers **Repair**, select it to start the repair workflow.
-The **Quick status** switch selects the next diagnosis. When it is off,
-**Diagnose** runs the full diagnosis.
+Select **Diagnose** to check the component store and protected system files without
+repairing them. Select **Repair** in the report when it identifies a repairable
+problem. Select **Info** on the overview for requirements, logs, and Microsoft's
+repair guidance. Use **Results** to reopen the latest report.
 
-Use the progress card in Repair to follow the active phase or request cancellation.
-The report opens when the operation returns results. It shows the outcome and next
-action. The analysis summary shows the actual component-store size and Windows'
-cleanup recommendation when those values are available.
-The full scan uses the CBS detection summary to count distinct affected
-components when all findings include identities. A quick status check reports
-the component-store category and offers guidance for getting a count.
-Use the **Results** card in Repair to reopen the latest report.
+Diagnose opens **Results** and combines the percentages reported by DISM and SFC
+into one progress bar. The report appears on the same page at completion.
+The remaining-time estimate uses measured progress. During the first run, DISM
+can show an estimate for its phase alone. Later runs in the same app session use
+the measured phase durations to estimate the full remaining time. If progress
+stalls, the app withdraws the estimate until it has enough information again.
 
-| Action | Ordered operations | Meaning |
+| Action | Ordered operations | Outcome |
 | --- | --- | --- |
-| Diagnose with Quick status on | DISM CheckHealth | Reads corruption already flagged by servicing. |
-| Diagnose with Quick status off | DISM ScanHealth → AnalyzeComponentStore → SFC `/verifyonly` | Scans the store, reports its actual usage and verifies protected files without repairing them. |
-| Analyze component store | DISM AnalyzeComponentStore | Reports Windows' component-store measurements and cleanup recommendation. Explorer's directory size includes hard links. |
-| Repair image and system files | DISM RestoreHealth → SFC `/scannow` | Repairs the store first, then protected files. SFC starts only after a successful, healthy DISM result without a restart request. |
-| Clean component store | DISM CheckHealth → AnalyzeComponentStore → StartComponentCleanup | Performs explicit component cleanup after a healthy quick check. |
+| Diagnose | DISM `/ScanHealth` → SFC `/verifyonly` | Checks the component store and protected files. |
+| Repair | DISM `/RestoreHealth` → SFC `/scannow` → SFC `/verifyonly` | Repairs the store first, then protected files. Verifies the repaired files. |
+| Component store → Refresh | DISM `/AnalyzeComponentStore` | Reports the store size, reclaimable package count, and cleanup recommendation when available. |
+| Component store → Delete | DISM `/CheckHealth` → `/AnalyzeComponentStore` → `/StartComponentCleanup` | Removes the superseded components Windows selects after the store passes the health check. |
 
-Image health comes from the structured `ImageHealthState` returned by the built-in
-DISM PowerShell module. Unknown values stay unknown. The report describes completion
-of the system-file operation and the CBS log records the file-level findings.
+DISM reports image health through its PowerShell result. The app reads the CBS log
+entries appended during the current SFC verification. It requires completed evidence
+before it reports a healthy result. The DISM detection summary identifies distinct
+affected components when each finding includes a component identity.
 
-Repair and cleanup require confirmation. ResetBase is an advanced cleanup option,
-off by default, with its own consequence notice and unchecked acknowledgement.
-It removes superseded component versions and prevents uninstalling existing update
-packages. Future update packages retain their own uninstall behavior. Keep a suitable
-system backup and verify Windows stability before choosing this option.
+First confirm repair using configured servicing sources with Windows Update access
+disabled. If repair fails or problems remain, the app offers one retry with Windows
+Update enabled when DISM can still attempt repair. Windows obtains the repair files
+under the current servicing policy and performs the replacements. The app uses
+Windows servicing throughout. A nonrepairable result requires a separate recovery
+decision.
 
-## Repair sources
+## Component store
 
-An empty source uses configured servicing sources and Windows Update as permitted
-by machine policy. LimitAccess prevents contacting Windows Update, including as a
-fallback; configured local/network sources may still be used.
+Select the **Refresh** icon in the top-right corner of the **Component store**
+card to update the details shown in the card. Select **Delete** and confirm.
+DISM selects the components to remove. The **ResetBase** option removes all
+superseded versions. It requires a separate acknowledgement because it prevents
+uninstalling currently installed update packages.
 
-Custom sources are an existing Windows source directory or a `.wim` file with a
-positive image index. WIM metadata is queried before RestoreHealth so an invalid
-index fails before repair. The index must identify the appropriate edition.
-Match the Windows release, architecture and required language components, and
-keep source files updated to the cumulative update level the installation needs.
-An older source can lack required files; source availability is ultimately checked
-by Windows servicing. An ISO file must first be mounted outside this tool so its
-Windows folder or WIM can be selected.
+## Completion, interruption, and restart
 
-User paths are validated at the backend boundary and passed to PowerShell as JSON
-data. Executable paths and servicing switches are fixed by the implementation.
-The source and LimitAccess apply to repair, while ResetBase applies only to cleanup.
+The app records a pending repair verification in protected application state before
+the first repair command. When a repair stops or the app or PC is interrupted, the
+marker remains until a new diagnosis obtains a verdict or a repair is verified.
+Open Repair to see the pending verification. Run **Diagnose** again before starting a
+new repair. The app does not resume writes on startup.
 
-## Completion, cancellation and errors
+Cancellation during an active repair command waits for Windows to finish the command
+and skips the remaining steps. Normal application shutdown waits for that work to
+finish. A cancellation during a read-only command can stop the owned process tree.
+Component cleanup retains its existing cancellation behavior. Completed native
+changes remain applied. Forced termination or power loss can interrupt Windows
+servicing.
 
-The service serializes its workflows. Existing CBS/Windows Update restart flags
-block mutating workflows, and a native restart request stops subsequent phases.
-The tool never initiates a restart. Restart Windows when requested, then run a new
-check or repair. A phase failure stops the workflow with its output and error code
-or HRESULT, retaining earlier receipts.
+The app checks restart requirements before diagnosis, repair, and cleanup. A native
+restart request stops subsequent commands. Restart Windows when requested, then
+diagnose again. Phase results keep native error codes and output.
 
-Cancel stops the active owned DISM/PowerShell/SFC process tree and skips remaining
-phases. The task and system-operation reservation remain active until the worker
-exits and its output drains. The report retains completed phase receipts;
-completed changes remain applied. No arbitrary short timeout is applied during
-normal execution of these potentially long-running maintenance commands.
-
-Windows owns the detailed logs:
+Windows writes detailed logs to these files.
 
 - `%WINDIR%\Logs\DISM\dism.log`
 - `%WINDIR%\Logs\CBS\CBS.log`
-
-Missing repair content, including `0x800f081f`, calls for checking source compatibility
-and Windows Update access. Other failures retain their native details rather than
-being reported as a successful repair. A non-repairable DISM result requires a
-separate recovery decision; this tool does not automatically reinstall Windows.
 
 ## Microsoft references
 
@@ -93,6 +79,7 @@ separate recovery decision; this tool does not automatically reinstall Windows.
 - [Component cleanup and ResetBase consequences](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/clean-up-the-winsxs-folder)
 - [Microsoft's DISM-before-SFC repair sequence](https://support.microsoft.com/en-us/windows/experience/backup-recovery/using-system-file-checker-in-windows)
 - [SFC verification and repair switches](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/sfc)
+- [Interpret the SFC entries in CBS.log](https://learn.microsoft.com/en-us/troubleshoot/windows-client/installing-updates-features-roles/analyze-sfc-program-log-file-entries)
 
 ## Validation
 

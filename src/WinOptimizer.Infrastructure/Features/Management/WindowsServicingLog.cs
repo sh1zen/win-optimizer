@@ -5,14 +5,14 @@ using WinOptimizer.Core.Features.Management;
 
 namespace WinOptimizer.Infrastructure.Features.Management;
 
-/// <summary>Reads only the CBS log segment written during a component-store scan.</summary>
-internal sealed class WindowsComponentStoreScan(Stream log, long start) : IDisposable
+/// <summary>Reads the CBS log segment written during the current servicing command.</summary>
+internal sealed class WindowsServicingLog(Stream log, long start) : IDisposable
 {
     private const int MaximumLogBytes = 8 * 1024 * 1024;
     private const string BeginSummary = "Checking System Update Readiness.";
     private const string TotalLabel = "Total Detected Corruption:";
 
-    internal static WindowsComponentStoreScan? Open(IFileSystemService files)
+    internal static WindowsServicingLog? Open(IFileSystemService files)
     {
         var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Logs", "CBS", "CBS.log");
         if (!files.FileExists(path)) return null;
@@ -29,7 +29,40 @@ internal sealed class WindowsComponentStoreScan(Stream log, long start) : IDispo
         }
     }
 
-    internal async Task<WindowsComponentStoreFindings?> ReadFindingsAsync(CancellationToken cancellationToken)
+    internal async Task<WindowsComponentStoreFindings?> ReadFindingsAsync(CancellationToken cancellationToken) =>
+        await ReadAppendedTextAsync(cancellationToken).ConfigureAwait(false) is { } text ? ParseSummary(text) : null;
+
+    internal async Task<WindowsFileIntegrity> ReadFileIntegrityAsync(bool exitedSuccessfully, CancellationToken cancellationToken)
+    {
+        if (await ReadAppendedTextAsync(cancellationToken).ConfigureAwait(false) is not { } text)
+            return WindowsFileIntegrity.Unknown;
+
+        var completed = false;
+        var startSeen = false;
+        var corrupt = false;
+        foreach (var line in text.AsSpan().EnumerateLines())
+        {
+            var tag = line.IndexOf("[SR] ", StringComparison.Ordinal);
+            if (tag < 0) continue;
+            var detail = line[(tag + 5)..].Trim();
+            if (detail.SequenceEqual("Beginning Verify and Repair transaction"))
+            {
+                startSeen = true;
+                completed = false;
+            }
+            else if (detail.StartsWith("Verifying ", StringComparison.Ordinal)) completed = false;
+            else if (startSeen && detail.SequenceEqual("Verify complete")) completed = true;
+            else if (startSeen && (detail.StartsWith("Cannot repair member file ", StringComparison.Ordinal) ||
+                detail.StartsWith("Repairing corrupted file ", StringComparison.Ordinal) ||
+                detail.StartsWith("Repaired file ", StringComparison.Ordinal))) corrupt = true;
+        }
+
+        if (!completed) return WindowsFileIntegrity.Unknown;
+        if (corrupt) return WindowsFileIntegrity.Corrupt;
+        return exitedSuccessfully ? WindowsFileIntegrity.Healthy : WindowsFileIntegrity.Unknown;
+    }
+
+    private async Task<string?> ReadAppendedTextAsync(CancellationToken cancellationToken)
     {
         try
         {
@@ -38,7 +71,7 @@ internal sealed class WindowsComponentStoreScan(Stream log, long start) : IDispo
             log.Position = start;
             var data = new byte[(int)length];
             await log.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
-            return ParseSummary(Encoding.UTF8.GetString(data));
+            return Encoding.UTF8.GetString(data);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

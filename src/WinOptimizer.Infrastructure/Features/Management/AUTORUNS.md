@@ -88,7 +88,7 @@ can maintain its own local licensing/state information.
 Core owns the entries and dated inventory. `AutorunService` serializes scan/write
 snapshots, authorizes known editable entries and reserves application mode for
 writes. `AutorunPowerShellBackend` uses the shared
-[authenticated script runner and tool cache](../../../../ARCHITECTURE.md#extension-and-control).
+[authenticated script runner and tool cache](../../../../ARCHITECTURE.md#extension-control-and-repair).
 Native units finish before cancellation is observed; no UI cancellation or forced termination is offered.
 Shutdown drains in-flight startup writes through the existing utility hook.
 

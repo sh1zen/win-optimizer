@@ -72,8 +72,9 @@ public class CleanerRegistrySafetyTests
         var user = new Mock<IInteractiveUserService>();
         user.SetupGet(x => x.IsOtsElevation).Returns(true);
         user.Setup(x => x.GetInteractiveUserFolderPath(Environment.SpecialFolder.UserProfile)).Returns(@"D:\Users\Interactive");
-        var scanner = new CleanerRegistryScanner(new TestCleanerRegistrySessions(user.Object, Mock.Of<ICleanerRegistryReader>(), Mock.Of<ICleanerRegistryEditor>()), Mock.Of<ICleanerBackupVault>());
-        scanner.ExpandReferenceEnvironment(@"%USERPROFILE%\app.exe", RegistryView.Registry64).Should().Be(@"D:\Users\Interactive\app.exe");
-        scanner.ExpandReferenceEnvironment(@"%PRIVATE_USER_VARIABLE%\app.exe", RegistryView.Registry64).Should().Be(@"%PRIVATE_USER_VARIABLE%\app.exe");
+        var sessions = new TestCleanerRegistrySessions(user.Object, Mock.Of<ICleanerRegistryReader>(), Mock.Of<ICleanerRegistryEditor>());
+        using var account = sessions.Open(null);
+        CleanerAccountEnvironment.Expand(@"%USERPROFILE%\app.exe", RegistryView.Registry64, account).Should().Be(@"D:\Users\Interactive\app.exe");
+        CleanerAccountEnvironment.Expand(@"%PRIVATE_USER_VARIABLE%\app.exe", RegistryView.Registry64, account).Should().Be(@"%PRIVATE_USER_VARIABLE%\app.exe");
     }
 }

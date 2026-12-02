@@ -7,15 +7,23 @@ internal sealed class RealtekDriverSource(OfficialDriverHttp http) : OfficialDri
 {
     protected override Uri SupportPage { get; } = new("https://www.realtek.com/Download/List?cate_id=584");
     private static readonly Uri AudioPage = new("https://www.realtek.com/Download/List?cate_id=593");
+    private static readonly System.Text.RegularExpressions.Regex EthernetId = Rx(@"^PCI\\VEN_10EC&DEV_(?:8125|8126|8127|8168|8169)\b");
+
+    private static bool Ethernet(DriverDevice device) =>
+        device.ClassName == "Net" && device.HardwareIds.Any(EthernetId.IsMatch);
+
+    private static bool Audio(DriverDevice device) =>
+        device.ClassName.Equals("Media", StringComparison.OrdinalIgnoreCase) && device.HardwareIds.Any(id =>
+            id.StartsWith("HDAUDIO\\FUNC_01&VEN_10EC&", StringComparison.OrdinalIgnoreCase));
+
+    public override bool Supports(DriverInventory inventory) => Client(inventory.System) &&
+        Devices(inventory, "VEN_10EC&").Any(device => Ethernet(device) || (!Windows11(inventory.System) && Audio(device)));
 
     protected override async Task CollectAsync(Query query, DriverInventory inventory, DriverScanOptions options, CancellationToken ct)
     {
         var devices = Devices(inventory, "VEN_10EC&").ToArray();
-        var ethernet = devices.Where(device => device.ClassName == "Net" && device.HardwareIds.Any(id =>
-            Rx(@"^PCI\\VEN_10EC&DEV_(?:8125|8126|8127|8168|8169)\b").IsMatch(id))).ToArray();
-        var audio = Windows11(inventory.System) ? [] : devices.Where(device =>
-            device.ClassName.Equals("Media", StringComparison.OrdinalIgnoreCase) && device.HardwareIds.Any(id =>
-                id.StartsWith("HDAUDIO\\FUNC_01&VEN_10EC&", StringComparison.OrdinalIgnoreCase))).ToArray();
+        var ethernet = devices.Where(Ethernet).ToArray();
+        var audio = Windows11(inventory.System) ? [] : devices.Where(Audio).ToArray();
         if (ethernet.Length == 0 && audio.Length == 0 || !Client(inventory.System))
         { query.Unsupported("No supported Realtek PCIe Ethernet or Windows 10 legacy HDA device was detected. Other components use OEM or Microsoft sources."); return; }
         if (ethernet.Length > 0)

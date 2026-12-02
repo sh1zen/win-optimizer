@@ -10,6 +10,9 @@ public sealed class WindowsDriverInventorySource(DriverPowerShell shell) : IDriv
 {
     public Task<DriverInventory> ReadAsync(CancellationToken ct) => ReadInventoryAsync("", ct);
 
+    public Task<DriverInventory> ReadForSourceDetectionAsync(CancellationToken ct) =>
+        ReadInventoryAsync("$sourceDetectionOnly=$true;", ct);
+
     /// <summary>Supplies the exact package identities whose sizes participate in removal revalidation.</summary>
     public Task<DriverInventory> ReadForRemovalAsync(IReadOnlySet<string> packageNames, CancellationToken ct)
     {

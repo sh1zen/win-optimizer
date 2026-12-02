@@ -4,14 +4,14 @@
     xmlns:fluent="using:FluentIcons.WinUI">
     <Border Style="{StaticResource ScanProgressCardStyle}">
         <StackPanel Spacing="9">
-            <Grid ColumnSpacing="16" RowSpacing="8">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Grid ColumnSpacing="16" RowSpacing="8" SizeChanged="ProgressHeader_SizeChanged">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <Border Style="{StaticResource ScanProgressIconStyle}">
                     <fluent:FluentIcon Icon="ShieldCheckmark" IconVariant="Regular" FontSize="25"
                                        Foreground="{ThemeResource PageIconForegroundBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
-                <StackPanel Grid.Column="1" Spacing="3">
+                <StackPanel x:Name="ProgressDetails" Grid.Column="1" Grid.ColumnSpan="2" Spacing="3">
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <Ellipse Width="9" Height="9" Fill="{ThemeResource ScanProgressAccentBrush}" VerticalAlignment="Center"/>
@@ -20,10 +20,10 @@
                     </Grid>
                     <TextBlock Text="{x:Bind ViewModel.ProgressTitle, Mode=OneWay}" FontSize="20" FontWeight="SemiBold"
                                TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" AutomationProperties.LiveSetting="Polite"/>
-                    <TextBlock Text="{x:Bind ViewModel.ProgressCaption, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
+                    <TextBlock x:Name="OperationProgressCaption" Text="{x:Bind ViewModel.ProgressCaption, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.LiveSetting="Polite"/>
                 </StackPanel>
-                <Button x:Name="CancelOperationButton" Grid.Column="1" Grid.Row="1" Padding="10,5" HorizontalAlignment="Left"
+                <Button x:Name="CancelOperationButton" Grid.Column="2" Grid.Row="1" Padding="10,5" HorizontalAlignment="Right" VerticalAlignment="Top"
                         Command="{x:Bind ViewModel.CancelOperationCommand, Mode=OneWay}" Background="Transparent"
                         BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
                         AutomationProperties.Name="{x:Bind ViewModel.CancelLabel, Mode=OneWay}">

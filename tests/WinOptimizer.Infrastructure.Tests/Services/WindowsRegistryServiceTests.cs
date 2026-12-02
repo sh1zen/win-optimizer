@@ -92,23 +92,29 @@ public class WindowsRegistryServiceTests : IDisposable
     [InlineData(@"SOFTWARE\Policies\Microsoft")]
     [InlineData(@"SYSTEM\CurrentControlSet\Control")]
     [InlineData(@"SYSTEM\CurrentControlSet\Services\RpcSs")]
-    public void IsProtectedDeletionPath_CriticalChildBranch_ReturnsTrue(string subKeyPath)
+    public void DeleteKey_CriticalChildBranch_PreservesExistingKey(string subKeyPath)
     {
-        WindowsRegistryService.IsProtectedDeletionPath(subKeyPath).Should().BeTrue();
+        var path = @"HKLM\" + subKeyPath;
+        _sut.SetValue(path, "Marker", 1, RegistryValueKind.DWord).Should().BeTrue();
+        _sut.DeleteKey(path).Should().BeFalse();
+        _sut.GetValue(path, "Marker").Should().Be(1);
     }
 
     [Theory]
     [InlineData(@"SOFTWARE\Microsoft\Windows NTLike\CurrentVersion")]
     [InlineData(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Example")]
     [InlineData(@"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate")]
-    public void IsProtectedDeletionPath_IndividualSettingOrSibling_ReturnsFalse(string subKeyPath)
+    public void DeleteKey_IndividualSettingOrSibling_DeletesExistingKey(string subKeyPath)
     {
-        WindowsRegistryService.IsProtectedDeletionPath(subKeyPath).Should().BeFalse();
+        var path = @"HKLM\" + subKeyPath;
+        _sut.SetValue(path, "Marker", 1, RegistryValueKind.DWord).Should().BeTrue();
+        _sut.DeleteKey(path).Should().BeTrue();
+        _sut.GetValue(path, "Marker").Should().BeNull();
     }
 
     /// <summary>Supported key removals and policy cleanup must remain below the protected branches.</summary>
     [Fact]
-    public void IsProtectedDeletionPath_AllCatalogKeyDeletions_RemainAllowed()
+    public void DeleteKey_AllCatalogKeyDeletions_RemainAllowed()
     {
         var groups = new[]
         {
@@ -124,8 +130,9 @@ public class WindowsRegistryServiceTests : IDisposable
 
         foreach (var path in paths)
         {
-            var subKeyPath = path[(path.IndexOf('\\') + 1)..];
-            WindowsRegistryService.IsProtectedDeletionPath(subKeyPath).Should().BeFalse($"'{path}' is a supported removal target");
+            _sut.SetValue(path, "Marker", 1, RegistryValueKind.DWord).Should().BeTrue();
+            _sut.DeleteKey(path).Should().BeTrue($"'{path}' is a supported removal target");
+            _sut.GetValue(path, "Marker").Should().BeNull();
         }
     }
 

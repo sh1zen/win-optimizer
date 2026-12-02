@@ -12,6 +12,7 @@ GEMINI.md
 .superpowers/
 .prompts/
 .agent/
+/.agents/
 .agent-plans/
 GH_ISSUES.md
 

@@ -341,28 +341,6 @@ public class ExternalAppsViewModelTests
     }
 
     [Fact]
-    public async Task ToggleSelectAllNotInstalled_SelectsOnlyNotInstalledItems()
-    {
-        _externalAppsService.Setup(s => s.ReadInventoryAsync())
-            .ReturnsAsync(Inventory(
-                CreateTestItem("app1", isInstalled: true),
-                CreateTestItem("app2", isInstalled: false)));
-        _externalAppsService.Setup(s => s.CheckBatchInstalledAsync(It.IsAny<IEnumerable<ItemDefinition>>()))
-            .ReturnsAsync(new Dictionary<string, bool> { ["app1"] = true, ["app2"] = false });
-
-        var sut = CreateSut();
-        await sut.LoadAppsAndCheckInstallationStatusAsync();
-
-        sut.ToggleSelectAllNotInstalledCommand.Execute(null);
-
-        var installedItem = sut.Items.First(i => i.IsInstalled);
-        var notInstalledItem = sut.Items.First(i => !i.IsInstalled);
-
-        installedItem.IsSelected.Should().BeFalse();
-        notInstalledItem.IsSelected.Should().BeTrue();
-    }
-
-    [Fact]
     public async Task VisibleApps_RefreshWhenInstallationStatusChanges()
     {
         _externalAppsService.Setup(s => s.ReadInventoryAsync())

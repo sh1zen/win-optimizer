@@ -307,7 +307,7 @@ public class TooltipDataServiceTests
     [Fact]
     public async Task TooltipMetadata_IsASnapshotWithItsOriginalDefinition()
     {
-        var scripts = new List<PowerShellScriptSetting> { new() { Purpose = "Script", Script = "Write-Output 'test'" } };
+        var scripts = new List<PowerShellScriptSetting> { new() { Script = "Write-Output 'test'" } };
         var setting = CreateSetting("script") with { PowerShellScripts = scripts };
         var result = await _service.RefreshTooltipDataAsync(setting.Id, setting);
 
@@ -320,7 +320,7 @@ public class TooltipDataServiceTests
     [Fact]
     public async Task TooltipMetadata_IsCapturedBeforePowerObservations()
     {
-        var scripts = new List<PowerShellScriptSetting> { new() { Purpose = "Script" } };
+        var scripts = new List<PowerShellScriptSetting> { new() { Script = "Write-Output 'test'" } };
         var power = new PowerCfgSetting
         {
             SettingGuid = "power", RecommendedValueAC = null, RecommendedValueDC = null,

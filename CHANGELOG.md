@@ -2,15 +2,25 @@
 
 ## [Unreleased]
 
+### Added
+
+- Check Acer's official driver catalog for supported Acer PCs.
+
 ### Changed
 
+- Show combined DISM and SFC progress with an estimated time remaining during diagnosis.
+- Place the circular component-store Scan action on the right, in line with Diagnose.
+- Use one Windows health check, offer repair from the findings, and ask before retrying with repair files from Windows Update.
+- Group component-store scanning and cleanup in one Repair card and show the reclaimable package count.
 - Use a solid, theme-aware background for the main window.
 - Focus Network settings on values that differ from their suggestions, with a Show all toggle.
 - Give each driver scan source its own switch in a vertical list.
+- Enable driver scan sources by default based on the detected PC and connected hardware.
 
 ### Fixed
 
 - Scroll Cleaner options and account selection together in Settings.
+- Align Cancel to the right in the Repair progress card.
 
 ## [v26.11.27] - 2026-11-27
 

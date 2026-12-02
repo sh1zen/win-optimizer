@@ -70,6 +70,7 @@ public static class InfrastructureServicesExtensions
         services.AddSingleton<IDriverUpdateSource, DellDriverSource>();
         services.AddSingleton<IDriverUpdateSource, HpDriverSource>();
         services.AddSingleton<IDriverUpdateSource, LenovoDriverSource>();
+        services.AddSingleton<IDriverUpdateSource, AcerDriverSource>();
         services.AddSingleton<IDriverPackageService, OfficialDriverPackageService>();
         services.AddSingleton<WinOptimizer.Core.Features.Drivers.Interfaces.IDriverScanService, WinOptimizer.Core.Features.Drivers.Services.DriverScanService>();
         services.AddSingleton<WinOptimizer.Infrastructure.Features.Drivers.WindowsDriverRemovalBackend>();

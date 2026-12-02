@@ -7,6 +7,16 @@ namespace WinOptimizer.Core.Features.Drivers.Services;
 public sealed class DriverScanService(IDriverInventorySource inventorySource, IEnumerable<IDriverUpdateSource> sources,
     IDriverPackageService? packages = null) : IDriverScanService
 {
+    public async Task<DriverSources> DetectSourcesAsync(CancellationToken ct)
+    {
+        var inventory = await inventorySource.ReadForSourceDetectionAsync(ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        return SupportedSources(inventory).Aggregate((DriverSources)0, (mask, source) => mask | source.Source);
+    }
+
+    private IEnumerable<IDriverUpdateSource> SupportedSources(DriverInventory inventory) =>
+        sources.Where(source => source.Supports(inventory));
+
     public async Task<DriverScanReport> ScanAsync(DriverScanOptions options, IProgress<DriverScanProgress>? progress, CancellationToken ct,
         ConfirmDriverLicenseAsync? confirmLicense = null)
     {
@@ -19,7 +29,9 @@ public sealed class DriverScanService(IDriverInventorySource inventorySource, IE
             : [];
         var disconnected = inventory.Devices.Where(device => !device.Present).ToArray();
         var context = new DriverDiscoveryContext(inventory, options);
-        var enabled = sources.Where(source => options.Sources.HasFlag(source.Source)).ToArray();
+        var enabled = (options.DetectSourcesAutomatically()
+            ? SupportedSources(inventory)
+            : sources.Where(source => options.Sources.HasFlag(source.Source))).ToArray();
         var searches = new DriverUpdateSearchResult[enabled.Length];
         progress?.Report(new("Drivers_SearchingUpdates") { Phase = DriverScanPhase.CheckSources });
         await Parallel.ForEachAsync(Enumerable.Range(0, enabled.Length),

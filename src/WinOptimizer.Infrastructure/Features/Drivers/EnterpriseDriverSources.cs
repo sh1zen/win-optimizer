@@ -13,10 +13,13 @@ internal sealed class DellDriverSource(OfficialDriverHttp http, string? temporar
     private static readonly Uri Catalog = new(Distribution, "catalog/CatalogPC.cab");
     private static readonly Uri Index = new(Distribution, "catalog/CatalogIndexPC.cab");
 
+    public override bool Supports(DriverInventory inventory) =>
+        Client(inventory.System) && Contains(inventory.System.Manufacturer, "Dell") && inventory.System.Model.Length > 0;
+
     protected override async Task CollectAsync(Query query, DriverInventory inventory, DriverScanOptions options, CancellationToken ct)
     {
         var system = inventory.System;
-        if (!Client(system) || !Contains(system.Manufacturer, "Dell") || system.Model.Length == 0)
+        if (!Supports(inventory))
         { query.Unsupported("No supported Dell Windows client identity was detected."); return; }
         var indexCatalogFound = false;
         try
@@ -105,14 +108,20 @@ internal sealed class HpDriverSource(OfficialDriverHttp http, string? temporaryD
     protected override Uri SupportPage { get; } = new("https://support.hp.com/us-en/drivers");
     private static readonly Uri Reference = new("https://hpia.hpcloud.hp.com/ref/");
 
+    private static bool SupportedSystem(DriverSystemContext system) => X64Client(system) &&
+        (Contains(system.Manufacturer, "Hewlett-Packard") || Rx(@"^HP\b").IsMatch(system.Manufacturer));
+
+    private static bool HasPlatformId(DriverSystemContext system) => Rx(@"^[0-9a-f]{4}$").IsMatch(system.BoardProduct);
+
+    public override bool Supports(DriverInventory inventory) => SupportedSystem(inventory.System) && HasPlatformId(inventory.System);
+
     protected override async Task CollectAsync(Query query, DriverInventory inventory, DriverScanOptions options, CancellationToken ct)
     {
         var system = inventory.System;
-        if (!Client(system) || system.Architecture != "X64" ||
-            !(Contains(system.Manufacturer, "Hewlett-Packard") || Rx(@"^HP\b").IsMatch(system.Manufacturer)))
+        if (!SupportedSystem(system))
         { query.Unsupported("No supported HP x64 Windows client identity was detected."); return; }
         var id = system.BoardProduct.ToLowerInvariant();
-        if (!Rx(@"^[0-9a-f]{4}$").IsMatch(id)) { query.Unsupported("HP's SMBIOS platform ID is missing."); return; }
+        if (!HasPlatformId(system)) { query.Unsupported("HP's SMBIOS platform ID is missing."); return; }
         query.Manual = new(SupportPage, "/us-en/search?q=" + Arg(system.Model));
         var platforms = await query.XmlAsync(new(Reference, "platformList.cab"), ct).ConfigureAwait(false);
         if (platforms.Root?.Name.LocalName != "ImagePal") throw new DriverScanException("HP's reference platform catalog format changed.");
@@ -154,14 +163,24 @@ internal sealed class LenovoDriverSource(OfficialDriverHttp http) : OfficialDriv
     private static readonly Uri Directory = new("https://download.lenovo.com/cdrt/td/catalogv2.xml");
     private static readonly Uri Distribution = new("https://download.lenovo.com/");
 
+    private static bool SupportedSystem(DriverSystemContext system) => X64Client(system) && Contains(system.Manufacturer, "Lenovo");
+
+    private static string MachineType(DriverSystemContext system)
+    {
+        var type = Group(system.Sku, @"(?:^|_)MT_([0-9][A-Z0-9]{3})(?=_|$)");
+        if (type.Length == 0) type = Group(system.Sku, @"^([0-9][A-Z0-9]{3})$");
+        if (type.Length == 0) type = Group(system.Model, @"^([0-9][A-Z0-9]{3})(?:[A-Z0-9]{0,10})$");
+        return type.ToLowerInvariant();
+    }
+
+    public override bool Supports(DriverInventory inventory) => SupportedSystem(inventory.System) && MachineType(inventory.System).Length > 0;
+
     protected override async Task CollectAsync(Query query, DriverInventory inventory, DriverScanOptions options, CancellationToken ct)
     {
         var system = inventory.System;
-        if (!Client(system) || system.Architecture != "X64" || !Contains(system.Manufacturer, "Lenovo"))
+        if (!SupportedSystem(system))
         { query.Unsupported("No supported Lenovo x64 Windows client identity was detected."); return; }
-        var type = Group(system.Sku, @"(?:^|_)MT_([0-9][A-Z0-9]{3})(?=_|$)").ToLowerInvariant();
-        if (type.Length == 0) type = Group(system.Sku, @"^([0-9][A-Z0-9]{3})$").ToLowerInvariant();
-        if (type.Length == 0) type = Group(system.Model, @"^([0-9][A-Z0-9]{3})(?:[A-Z0-9]{0,10})$").ToLowerInvariant();
+        var type = MachineType(system);
         if (type.Length == 0) { query.Unsupported("Lenovo's four-character machine type is missing."); return; }
         query.Manual = new(SupportPage, "products/" + type + "/downloads/driver-list");
         var directory = await query.XmlAsync(Directory, ct).ConfigureAwait(false);

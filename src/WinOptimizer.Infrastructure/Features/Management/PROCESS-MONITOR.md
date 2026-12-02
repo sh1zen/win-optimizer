@@ -64,7 +64,7 @@ new events after identity loss; the last validated snapshot remains available.
 Open-file queries require administrator rights and explicit acceptance of the
 [Sysinternals license](https://learn.microsoft.com/en-us/sysinternals/license-terms)
 and download. The shared
-[script runner and verified tool cache](../../../../ARCHITECTURE.md#extension-and-control)
+[script runner and verified tool cache](../../../../ARCHITECTURE.md#extension-control-and-repair)
 acquires Microsoft's `https://download.sysinternals.com/files/Handle.zip` on demand
 and extracts only `handle64.exe` into `%ProgramData%/win-optimizer/Tools/handle`;
 no executable is bundled. The command requests CSV for one PID

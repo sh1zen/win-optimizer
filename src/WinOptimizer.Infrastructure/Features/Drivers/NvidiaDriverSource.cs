@@ -14,11 +14,15 @@ internal sealed class NvidiaDriverSource(OfficialDriverHttp http) : OfficialDriv
 
     private sealed record Option(string Name, string Id);
 
+    private static IEnumerable<DriverDevice> Graphics(DriverInventory inventory) => Devices(inventory, "PCI\\VEN_10DE&", "Display");
+    private static bool SupportedPlatform(DriverSystemContext system) => Client(system) && system.Architecture is "X64" or "X86";
+    public override bool Supports(DriverInventory inventory) => SupportedPlatform(inventory.System) && Graphics(inventory).Any();
+
     protected override async Task CollectAsync(Query query, DriverInventory inventory, DriverScanOptions options, CancellationToken ct)
     {
         var system = inventory.System;
-        var devices = Devices(inventory, "PCI\\VEN_10DE&", "Display").DistinctBy(device => ProductKey(device.Name)).ToArray();
-        if (devices.Length == 0 || !Client(system) || system.Architecture is not ("X64" or "X86"))
+        var devices = Graphics(inventory).DistinctBy(device => ProductKey(device.Name)).ToArray();
+        if (devices.Length == 0 || !SupportedPlatform(system))
         { query.Unsupported("No supported NVIDIA display device and Windows client platform were detected."); return; }
 
         var types = await OptionsAsync(query, 1, "", ct).ConfigureAwait(false);

@@ -83,7 +83,6 @@ if (-not (Test-Path $icoPath)) {
                             // Deleting the file invalidates the Windows icon cache, causing black
                             // squares on shortcut icons when the setting is re-enabled.
                             DisabledScript = null,
-                            RequiresElevation = true,
                         },
                     },
                     RegistrySettings = new List<RegistrySetting>
@@ -393,7 +392,6 @@ if (-not (Test-Path $icoPath)) {
 [-HKEY_CLASSES_ROOT\Directory\shell\TakeOwnership]
 [-HKEY_CLASSES_ROOT\Drive\shell\runas]
 ",
-                            RequiresElevation = true
                         }
                     }
                 },
@@ -444,7 +442,6 @@ if (-not (Test-Path $icoPath)) {
 [-HKEY_CLASSES_ROOT\AllFilesystemObjects\shell\Windows.ShowFileExtensions]
 [-HKEY_CLASSES_ROOT\Directory\Background\shell\Windows.ShowFileExtensions]
 ",
-                            RequiresElevation = true
                         }
                     },
                     Dependencies = new List<SettingDependency>
@@ -539,7 +536,6 @@ if (-not (Test-Path $icoPath)) {
 
 [-HKEY_CLASSES_ROOT\Directory\Background\shell\SFC]
 ",
-                            RequiresElevation = true
                         }
                     },
                     Dependencies = new List<SettingDependency>
@@ -685,7 +681,6 @@ if (-not (Test-Path $icoPath)) {
 
 [-HKEY_CLASSES_ROOT\Directory\Background\shell\CHKDSK]
 ",
-                            RequiresElevation = true
                         }
                     },
                     Dependencies = new List<SettingDependency>
@@ -818,7 +813,6 @@ if (-not (Test-Path $icoPath)) {
 
 [-HKEY_CLASSES_ROOT\SystemFileAssociations\.ps1\Shell\Edit-Run-with]
 ",
-                            RequiresElevation = true
                         }
                     },
                     Dependencies = new List<SettingDependency>
@@ -884,7 +878,6 @@ if (-not (Test-Path $icoPath)) {
 
 [-HKEY_CLASSES_ROOT\Folder\shell\CompressToFullMenu_ForOldContextMenu]
 ",
-                            RequiresElevation = true
                         }
                     },
                     Dependencies = new List<SettingDependency>
@@ -1692,7 +1685,6 @@ if (-not (Test-Path $icoPath)) {
 [-HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.tiff\OpenWithProgids]
 [-HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.wdp\OpenWithProgids]
 ",
-                            RequiresElevation = false
                         }
                     }
                 },
@@ -1741,7 +1733,6 @@ if (Test-Path $appPathsKey) {
     Remove-Item -Path $appPathsKey -Force
 }",
                             DisabledScript = null,
-                            RequiresElevation = false,
                             RunContext = RunContext.User,
                         },
                     },

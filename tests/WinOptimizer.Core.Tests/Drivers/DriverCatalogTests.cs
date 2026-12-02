@@ -172,6 +172,7 @@ public sealed class DriverCatalogTests
         inventory.Setup(source => source.ReadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Inventory);
         var source = new Mock<IDriverUpdateSource>();
         source.SetupGet(item => item.Source).Returns(DriverSources.Nvidia);
+        source.Setup(item => item.Supports(Inventory)).Returns(true);
         var payload = new DriverPayload(new("https://example.test/display.cab"), []);
         DriverUpdate Listing(string id, int day, string[] hardware)
         {
@@ -214,6 +215,7 @@ public sealed class DriverCatalogTests
         inventory.Setup(item => item.ReadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Inventory);
         var source = new Mock<IDriverUpdateSource>();
         source.SetupGet(item => item.Source).Returns(DriverSources.Nvidia);
+        source.Setup(item => item.Supports(Inventory)).Returns(true);
         var update = Candidate("large");
         var license = new Uri("https://www.nvidia.com/license");
         update = update with { SizeBytes = 1100L << 20, Catalog = update.Catalog! with
@@ -267,6 +269,7 @@ public sealed class DriverCatalogTests
         inventory.Setup(item => item.ReadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Inventory);
         var source = new Mock<IDriverUpdateSource>();
         source.SetupGet(item => item.Source).Returns(DriverSources.Nvidia);
+        source.Setup(item => item.Supports(Inventory)).Returns(true);
         var failed = Candidate("unsupported");
         failed = failed with { Catalog = failed.Catalog! with { Payloads = [new(new("https://download.nvidia.com/one.exe"), [])] } };
         var blocked = failed with { Id = "blocked", Catalog = failed.Catalog! with

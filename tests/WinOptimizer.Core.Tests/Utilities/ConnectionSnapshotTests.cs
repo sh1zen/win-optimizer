@@ -23,7 +23,6 @@ public sealed class ConnectionSnapshotTests
         var counters = new ConnectionCounters(long.MaxValue, long.MaxValue, long.MaxValue, long.MaxValue);
         var adapter = new ConnectionAdapter("a", "a", "", "Ethernet", "Up", [], counters, "");
         var snapshot = new ConnectionSnapshot(DateTimeOffset.Now, [adapter, adapter with { Id = "b" }], [], "");
-        Assert.Equal((decimal)long.MaxValue * 2, counters.TotalBytes);
         Assert.Equal((decimal)long.MaxValue * 2, snapshot.PacketsSent);
         Assert.Equal((decimal)long.MaxValue * 2, snapshot.BytesReceived);
     }
