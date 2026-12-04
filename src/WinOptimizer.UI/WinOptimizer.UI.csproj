@@ -7,9 +7,9 @@
     <RootNamespace>WinOptimizer.UI</RootNamespace>
     <AssemblyName>win-optimizer</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <!-- x64 only - ARM64 Windows can run x64 apps via emulation -->
-    <Platforms>x64</Platforms>
-    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <Platforms>x64;x86</Platforms>
+    <RuntimeIdentifier Condition="'$(Platform)' == 'x86'">win-x86</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
     <UseWinUI>true</UseWinUI>
     <!-- Unpackaged deployment (no MSIX) -->
     <WindowsPackageType>None</WindowsPackageType>

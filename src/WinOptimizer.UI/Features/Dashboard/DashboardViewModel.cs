@@ -40,19 +40,28 @@ public sealed partial class DashboardViewModel : ObservableObject
     private readonly TimeProvider _clock;
     private readonly string _systemDrive = (Path.GetPathRoot(Environment.SystemDirectory) ?? "").TrimEnd('\\');
     private IReadOnlyList<SystemInformationSection> _inventory = [];
+    private bool _inventoryReadAttempted;
     private SystemMonitorSnapshot? _sample;
     private long? _inventoryReadAt;
 
     [ObservableProperty] public partial string WindowsDescription { get; private set; }
     [ObservableProperty] public partial IReadOnlyList<DashboardFact> Facts { get; private set; }
     [ObservableProperty] public partial IReadOnlyList<DashboardAction> Actions { get; private set; }
-    [ObservableProperty] public partial bool IsLoading { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRefresh))]
+    public partial bool IsLoading { get; private set; }
     [ObservableProperty] public partial bool CanCopy { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasInventoryWarning))]
+    public partial string InventoryWarning { get; private set; } = "";
 
     public string Heading => Text("Nav_Dashboard");
     public string ComputerName => Environment.MachineName;
     public string QuickActionsTitle => Text("Dashboard_QuickActions");
     public string CopyLabel => Text("Dashboard_Copy");
+    public string RefreshLabel => Text("Button_Refresh");
+    public bool CanRefresh => !IsLoading;
+    public bool HasInventoryWarning => InventoryWarning.Length != 0;
     public IReadOnlyList<DashboardMetric> Metrics { get; } = [new(Icon.DeveloperBoard), new(Icon.Ram), new(Icon.HardDrive)];
 
     public DashboardViewModel(ISystemInformationService systemInformation, ISystemMonitorService monitor,
@@ -76,6 +85,7 @@ public sealed partial class DashboardViewModel : ObservableObject
         OnPropertyChanged(nameof(Heading));
         OnPropertyChanged(nameof(QuickActionsTitle));
         OnPropertyChanged(nameof(CopyLabel));
+        OnPropertyChanged(nameof(RefreshLabel));
         Metrics[0].Title = Text("Dashboard_Processor");
         Metrics[1].Title = Text("SysMonitor_Memory");
         Metrics[2].Title = _localization.GetString("Dashboard_SystemDrive", _systemDrive);
@@ -104,25 +114,37 @@ public sealed partial class DashboardViewModel : ObservableObject
 
     internal bool CanOpen(Type destination) => destination != typeof(RestorePage) || _mode.CurrentMode == WinOptimizerMode.Normal;
 
-    /// <summary>Loads only the sections used by the dashboard, so startup avoids a full device scan.</summary>
-    internal async Task LoadInventoryAsync(CancellationToken token)
+    /// <summary>Refreshes volume capacity on each visit and reuses recent hardware details.</summary>
+    internal async Task LoadInventoryAsync(CancellationToken token, bool forceRefresh = false)
     {
-        if (token.IsCancellationRequested || _inventoryReadAt is long timestamp &&
-            _clock.GetElapsedTime(timestamp) < InventoryReuseWindow) return;
+        if (token.IsCancellationRequested || IsLoading) return;
+        var refreshAll = forceRefresh || _inventoryReadAt is not long timestamp ||
+            _clock.GetElapsedTime(timestamp) >= InventoryReuseWindow;
+        var categories = refreshAll ? SummaryCategories : [SystemInformationCategory.Volumes];
 
         IsLoading = true;
         try
         {
-            var inventory = await _systemInformation.ReadSectionsAsync(SummaryCategories, token);
+            var inventory = await _systemInformation.ReadSectionsAsync(categories, token);
             token.ThrowIfCancellationRequested();
-            _inventory = inventory;
+            _inventoryReadAttempted = true;
+            _inventory = refreshAll ? inventory : _inventory
+                .Where(section => section.Category != SystemInformationCategory.Volumes).Concat(inventory).ToArray();
             PresentInventory();
-            _inventoryReadAt = inventory.Count == SummaryCategories.Length && inventory.All(section => section.Error is null)
-                ? _clock.GetTimestamp() : null;
-            CanCopy = true;
+            if (refreshAll)
+                _inventoryReadAt = inventory.Count == SummaryCategories.Length && inventory.All(section => section.Error is null)
+                    ? _clock.GetTimestamp() : null;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception error) { _log.LogWarning($"Could not load the dashboard inventory: {error.Message}"); }
+        catch (Exception error)
+        {
+            if (token.IsCancellationRequested) return;
+            _log.LogWarning($"Could not load the dashboard inventory: {error.Message}");
+            _inventoryReadAttempted = true;
+            _inventory = refreshAll ? [] : _inventory.Where(section => section.Category != SystemInformationCategory.Volumes).ToArray();
+            if (refreshAll) _inventoryReadAt = null;
+            PresentInventory();
+        }
         finally { IsLoading = false; }
     }
 
@@ -130,18 +152,29 @@ public sealed partial class DashboardViewModel : ObservableObject
     internal async Task WatchUsageAsync(CancellationToken token)
     {
         PresentSample(null);
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2), _clock);
+        var sampleFailed = false;
         try
         {
             do
             {
-                var sample = await _monitor.ReadAsync(token);
                 token.ThrowIfCancellationRequested();
-                PresentSample(sample);
+                try
+                {
+                    var sample = await _monitor.ReadAsync(token);
+                    token.ThrowIfCancellationRequested();
+                    PresentSample(sample);
+                    sampleFailed = false;
+                }
+                catch (Exception error) when (!token.IsCancellationRequested)
+                {
+                    if (!sampleFailed) _log.LogWarning($"Could not sample dashboard CPU and memory: {error.Message}");
+                    sampleFailed = true;
+                    PresentSample(null);
+                }
             } while (await timer.WaitForNextTickAsync(token));
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception error) { _log.LogWarning($"Could not sample dashboard CPU and memory: {error.Message}"); }
         finally { await _monitor.StopAsync(); }
     }
 
@@ -155,6 +188,11 @@ public sealed partial class DashboardViewModel : ObservableObject
     /// <summary>Projects the existing typed inventory into device facts and volume capacity.</summary>
     private void PresentInventory()
     {
+        var availableSections = _inventory.Count(section => section.Error is null);
+        CanCopy = availableSections > 0;
+        InventoryWarning = availableSections == SummaryCategories.Length ? "" :
+            availableSections > 0 ? Text("SystemInfo_Partial") :
+            _inventoryReadAttempted ? Text("Dashboard_InventoryUnavailable") : "";
         var machine = Section(SystemInformationCategory.Machine)?.Items.FirstOrDefault();
         var windows = Section(SystemInformationCategory.Windows)?.Items.FirstOrDefault();
         var processors = Section(SystemInformationCategory.Processors);
@@ -285,17 +323,20 @@ public sealed partial class DashboardMetric(Icon icon) : ObservableObject
     [ObservableProperty] public partial string Title { get; internal set; } = "";
     [ObservableProperty] public partial string Detail { get; internal set; } = "";
     public double Percent => _usage ?? 0;
+    public bool HasReading => _usage.HasValue;
     public string Readout => _usage is double percent ? (percent / 100).ToString("P0", CultureInfo.CurrentUICulture) : "—";
 
     /// <summary>Updates the gauge at the resolution shown by its label.</summary>
     internal void UpdateUsage(double? percent)
     {
-        double? rounded = percent is double value ? Math.Round(value) : null;
+        double? rounded = percent is >= 0 and <= 100 ? Math.Round(percent.Value) : null;
         if (_usage == rounded) return;
         var previous = Percent;
+        var hadReading = HasReading;
         _usage = rounded;
         if (previous != Percent) OnPropertyChanged(nameof(Percent));
         RefreshReadout();
+        if (hadReading != HasReading) OnPropertyChanged(nameof(HasReading));
     }
 
     internal void RefreshReadout() => OnPropertyChanged(nameof(Readout));

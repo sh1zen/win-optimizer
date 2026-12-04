@@ -12,6 +12,7 @@ using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Drivers.Interfaces;
 using WinOptimizer.Core.Features.Drivers.Models;
 using WinOptimizer.UI.Features.Common.Interfaces;
+using WinOptimizer.UI.Features.Common.Resources;
 using WinOptimizer.UI.Features.Drivers;
 using WinOptimizer.UI.Features.Drivers.ViewModels;
 using WinOptimizer.UI.Helpers;
@@ -565,8 +566,15 @@ public sealed class DriversViewModelTests : IDisposable
             var results = Assert.IsType<Border>(page.FindName("ResultsPanel"));
 
             Assert.Equal(Visibility.Collapsed, viewport.Visibility);
+            var start = Assert.IsType<Button>(page.FindName("ScanButton"));
+            Assert.Equal(_vm.ScanLabel, start.Content);
+            Assert.InRange(start.ActualHeight, 36, 60);
+            var hero = Assert.IsType<Border>(page.FindName("ScanHero"));
+            var overviewStatus = Assert.IsType<Border>(page.FindName("ScanOverviewStatus"));
+            Assert.True(overviewStatus.TransformToVisual(hero).TransformPoint(default).X >= hero.ActualWidth);
+            Assert.Equal(Visibility.Collapsed, Assert.IsType<Border>(page.FindName("ScanStatistics")).Visibility);
             scan = Assert.IsAssignableFrom<CommunityToolkit.Mvvm.Input.IAsyncRelayCommand>(
-                Assert.IsType<Button>(page.FindName("ScanButton")).Command).ExecuteAsync(null);
+                start.Command).ExecuteAsync(null);
             Assert.Equal(Visibility.Visible, viewport.Visibility);
             Assert.Equal(strings["Drivers_DetectingDevices"], title.Text);
             Assert.Single(activity.Items);
@@ -591,7 +599,9 @@ public sealed class DriversViewModelTests : IDisposable
                 Assert.Equal(Microsoft.UI.Text.FontWeights.SemiBold.Weight, milestone.FontWeight.Weight);
                 Assert.Contains(VisibleLabels(card), label => label.Text == strings["Drivers_DriverVersionsLoaded"]);
                 var active = Assert.Single(VisibleLabels(card), label => label.Text == strings["Drivers_SearchingUpdates"]);
-                Assert.Equal(Windows.UI.Color.FromArgb(255, 255, 179, 107), Assert.IsType<SolidColorBrush>(active.Foreground).Color);
+                var colors = Microsoft.UI.Xaml.Application.Current.Resources.MergedDictionaries.OfType<AppColorResources>().Single();
+                var darkTheme = Assert.IsType<ResourceDictionary>(colors.ThemeDictionaries["Default"]);
+                Assert.Same(darkTheme["AccentTextFillColorPrimaryBrush"], active.Foreground);
                 var left = card.TransformToVisual(page).TransformPoint(default).X;
                 Assert.InRange(Math.Abs(left - (page.ActualWidth - card.ActualWidth) / 2), 0, 1);
             }

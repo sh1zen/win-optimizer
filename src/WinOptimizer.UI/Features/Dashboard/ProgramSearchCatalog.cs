@@ -74,7 +74,7 @@ internal static class ProgramSearchCatalog
         Add<EventsCleanupPage>("EventsCleanup_Title", "Nav_Cleaner", "EventsCleanup_TitleDescription");
         Add<DisksPage>("Nav_Disks", description: "Disks_Description");
         foreach (var tool in DiskToolCatalog.Tools)
-            Add<DiskToolPage>(tool.TitleKey(), "Nav_Disks", tool.DescriptionKey(), parameter: tool);
+            entries.Add(new(tool.TitleKey(), "Nav_Disks", tool.DescriptionKey(), tool.PageType(), tool, false, []));
         Add<DriversPage>("Nav_Drivers", keywords: ["Drivers_DetectDevicesStep", "Drivers_CheckSourcesStep", "Drivers_Updates"]);
         Add<SecurityPage>("Security_Title", description: "Security_TitleDescription");
         AddTools<SecurityPage>("Security_Title", "Security_Area_Antivirus", "Security_Area_Firewall", "Security_Area_Spyware",

@@ -10,7 +10,7 @@ namespace WinOptimizer.UI.Features.Common.Helpers;
 /// Provides Win32 file dialog functionality that works when running as administrator.
 /// WinRT file pickers fail with admin elevation, so we use COM IFileDialog instead.
 /// </summary>
-public static class Win32FileDialogHelper
+public static partial class Win32FileDialogHelper
 {
     #region COM Interfaces and GUIDs
 

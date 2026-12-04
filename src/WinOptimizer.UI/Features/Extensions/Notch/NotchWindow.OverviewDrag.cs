@@ -99,7 +99,7 @@ public sealed partial class NotchWindow
         _overviewHover = slot;
         if (slot < 0) return;
         var target = _overviewDropTargets[slot];
-        target.BorderBrush = (Brush)Root.Resources["NotchStatusValue"];
+        target.BorderBrush = StatusIcon.Foreground;
         target.BorderThickness = new Thickness(2);
     }
 

@@ -400,7 +400,8 @@ public sealed partial class PreviewApplication : Microsoft.UI.Xaml.Application
             SettingItemViewModel Create(string id) => new(new SettingItemViewModelConfig
             {
                 SettingDefinition = new() { Id = id, Name = id, Description = "", InputType = InputType.Toggle },
-                SettingId = id, Name = strings["Setting_taskbar-widgets_Name"], Description = strings["Setting_taskbar-widgets_Description"], InputType = InputType.Toggle
+                SettingId = id, Name = strings["Setting_taskbar-widgets_Name"], Description = strings["Setting_taskbar-widgets_Description"],
+                InputType = InputType.Toggle, IsSelected = id == "parent", OnText = strings["Common_On"], OffText = strings["Common_Off"]
             }, application.Object, Mock.Of<ILogService>(), new ExtensionTestDispatcher(), Mock.Of<IDialogService>(), localization.Object, regeditLauncher: regedit.Object);
             using var regular = Create("regular"); using var parent = Create("parent"); using var child = Create("child"); using var empty = Create("empty");
             var rows = new[] { "HKEY_CURRENT_USER", "HKEY_LOCAL_MACHINE" }.Select((hive, index) => new TechnicalDetailRow
@@ -431,10 +432,19 @@ public sealed partial class PreviewApplication : Microsoft.UI.Xaml.Application
             var trigger = (Button)info.FindName("InfoButton");
             var content = DetailsContent(info);
             foreach (var theme in new[] { ElementTheme.Light, ElementTheme.Dark })
-            foreach (var width in new[] { 1240, 760, 520 })
+            foreach (var width in new[] { 1240, 760, 520, 400 })
             {
                 shell.RequestedTheme = theme; _window!.AppWindow.ResizeClient(new SizeInt32(width, 1000));
                 await Task.Delay(100); shell.UpdateLayout(); await LoadedAsync(trigger);
+                var switches = Descendants<ToggleSwitch>(cards).ToArray();
+                Require(switches.Length == 4, "Expected four setting switches.");
+                var tracks = switches.Select(control => Descendants<Microsoft.UI.Xaml.Shapes.Rectangle>(control)
+                    .Single(shape => shape.Name == "OuterBorder")).ToArray();
+                var rightEdges = tracks.Select(track =>
+                    track.TransformToVisual(cards).TransformPoint(default).X + track.ActualWidth).ToArray();
+                Require(rightEdges.All(edge => Math.Abs(edge - rightEdges[0]) <= 1) &&
+                        cards.ActualWidth - rightEdges[0] is >= 55 and <= 60,
+                    $"Setting switches did not share the reserved right edge at {width} px: {string.Join(", ", rightEdges)} within {cards.ActualWidth}.");
                 var height = cards.ActualHeight;
                 var dialog = await OpenDetailsAsync(info, () => Invoke(trigger));
                 content.UpdateLayout();
@@ -499,7 +509,7 @@ public sealed partial class PreviewApplication : Microsoft.UI.Xaml.Application
             }
             application.VerifyNoOtherCalls();
         }
-        Console.WriteLine("PASS: technical popups in all three templates; English/Italian, both themes, three widths, all six detail types, registry action, dismissal, resize and unload.");
+        Console.WriteLine("PASS: aligned switch tracks and technical popups in regular, expandable and child cards at four widths in both themes and languages.");
     }
 
     /// <summary>Measures the actual grouped settings cards before and after filtering a middle row.</summary>

@@ -1,7 +1,5 @@
 namespace WinOptimizer.Core.Features.Disks;
 
-public enum DiskRecoveryMode { Regular, Extensive }
-
 public sealed record DiskProcess(int Id, string Name);
 public sealed record DiskShadowVersion(Guid Id, DateTime Created, bool IsDirectory);
 public sealed record UsbDisk(string InstanceId, string Name, string Drives)
@@ -24,6 +22,9 @@ public interface IDiskToolsService
     Task<DiskHash> HashAsync(string path, string? expected, CancellationToken ct);
     Task<IReadOnlyList<UsbDisk>> GetUsbDisksAsync(CancellationToken ct);
     Task<UsbEjectResult> EjectUsbAsync(UsbDisk disk, CancellationToken ct);
-    Task<IReadOnlyList<string>> RecoverDeletedFilesAsync(string source, string destination, DiskRecoveryMode mode, string? filter, CancellationToken ct);
+    Task<IReadOnlyList<DiskRecoveryVolume>> GetRecoveryVolumesAsync(CancellationToken ct);
+    Task<DiskRecoveryScan> ScanDeletedFilesAsync(string source, IProgress<int> progress, CancellationToken ct);
+    Task<DiskRecoveryResult> RecoverDeletedFilesAsync(DiskRecoveryScan scan, IReadOnlyCollection<int> selection,
+        string destination, IProgress<int> progress, CancellationToken ct);
     Task<string> OptimizeAsync(string root, bool analyzeOnly, CancellationToken ct);
 }

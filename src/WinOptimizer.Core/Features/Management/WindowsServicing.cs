@@ -19,6 +19,7 @@ public sealed record WindowsServicingStepResult(WindowsServicingStep Step, bool 
 public sealed record WindowsComponentStoreAnalysis(decimal? SizeBytes, bool? CleanupRecommended)
 {
     public int? ReclaimablePackages { get; init; }
+    public IReadOnlyList<string> ReclaimablePackageIdentities { get; init; } = [];
 }
 /// <summary>Corruption detected by a full scan, with a distinct component count when all findings identify one.</summary>
 public sealed record WindowsComponentStoreFindings(int DetectedProblems, int? AffectedComponents, string? SingleComponentName);

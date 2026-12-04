@@ -34,6 +34,7 @@ desktop user's next sign-in. Regular and portable installations include
 
 Use **Background opacity** to set the opacity of the blurred background for
 the Windows account. The scale goes from 0 to 10. The default is 8.
+Preview controls use the app color selected in **Settings**.
 
 ## Supported formats
 

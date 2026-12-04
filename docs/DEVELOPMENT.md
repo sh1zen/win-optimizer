@@ -19,11 +19,14 @@ Release for x64 by default.
 
 ```powershell
 ./build.ps1
+./build.ps1 -Configuration Release -Platform x86
 ./build.ps1 -Configuration Debug
 ./build.ps1 -NoRestore
 ```
 
 The build writes `build/win-optimizer.exe` and `build/logs/build.log`.
+The x86 build writes `build/x86/win-optimizer.exe` and
+`build/x86/logs/build.log`. Use a separate output folder for each architecture.
 Use `-Clean` for a clean rebuild. Use `-MSBuildPath` to select MSBuild.
 Use `-NoRestore` for incremental code builds after a successful restore.
 Restore again after a dependency or SDK change.
@@ -87,8 +90,9 @@ an existing Release build, run the following command.
 ## Use build artifacts from GitHub Actions
 
 **Build Windows installer** runs for pushes and pull requests to `main`.
-The workflow tests the packaged installer in the disposable GitHub-hosted
-Windows VM before uploading it.
+The workflow builds Release for x86 and x64 with the same version. It checks
+the PE machine type of the x86 executable, then builds and tests the x64
+installer in the disposable GitHub-hosted Windows VM before uploading it.
 To start it manually, open **Actions → Build Windows installer → Run workflow**.
 The optional version uses `YY.MM.DD`. The default is the build date.
 
@@ -96,7 +100,7 @@ The optional version uses `YY.MM.DD`. The default is the build date.
 | --- | --- |
 | Validated unsigned installer, `win-optimizer-windows-x64-vYY.MM.DD` | 30 days |
 | Matching symbols, `win-optimizer-symbols-windows-x64-vYY.MM.DD` | 30 days |
-| Test results and build logs, `win-optimizer-validation-vYY.MM.DD` | 14 days, including failures |
+| Test results and x86 and x64 build logs, `win-optimizer-validation-vYY.MM.DD` | 14 days, including failures |
 
 If version resolution fails, the validation artifact uses `vunresolved` in
 the version field.
@@ -122,8 +126,8 @@ git tag $releaseTag
 git push origin $releaseTag
 ```
 
-The **Release** workflow builds and validates the installer for the tag.
-It publishes the body of the matching changelog section as UTF-8 Markdown
+The **Release** workflow runs both Release builds and publishes the x64
+installer for the tag. It uses the matching changelog section as UTF-8 Markdown
 release notes. A missing, empty, or duplicate tag section stops publication.
 
 ## Update documentation and assets

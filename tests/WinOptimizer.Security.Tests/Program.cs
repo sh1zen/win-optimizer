@@ -104,23 +104,34 @@ public sealed partial class SecurityTestApplication(string outputDirectory) : Wi
             var page = new SecurityPage(vm); shell.Children.Clear(); shell.Children.Add(page);
             var intro = (ScrollViewer)page.FindName("ScanIntro");
             var actions = (Panel)page.FindName("ScanActions");
-            var scanAction = (ContentControl)page.FindName("ScanAction");
+            var introActions = (Panel)page.FindName("IntroActions");
             var scan = (Button)page.FindName("ScanButton");
             var deepScan = (Button)page.FindName("DeepScanButton");
+            var hero = Assert.IsType<Border>(page.FindName("ScanHero"));
+            var overviewStatus = Assert.IsType<Border>(page.FindName("ScanOverviewStatus"));
+            var options = Assert.IsType<StackPanel>(page.FindName("ScanOptions"));
+            var statistics = Assert.IsType<Border>(page.FindName("ScanStatistics"));
             foreach (var width in new[] { 480, 1100 })
             {
                 window.AppWindow.ResizeClient(new SizeInt32(width, 900));
                 await Task.Delay(120); shell.UpdateLayout();
-                var wide = width >= 900;
                 Assert.False(vm.HasReport);
                 Assert.Equal(Visibility.Visible, intro.Visibility);
                 Assert.Equal(Visibility.Collapsed, actions.Visibility);
-                Assert.Equal(wide ? 1 : 0, Grid.GetColumn(scanAction));
-                Assert.Equal(wide ? 0 : 1, Grid.GetRow(scanAction));
-                Assert.Equal(136, scan.ActualWidth);
-                Assert.Equal(scan.ActualWidth, scan.ActualHeight);
-                Assert.Equal(new CornerRadius(68), scan.CornerRadius);
+                Assert.Same(scan, introActions.Children[0]);
+                Assert.Same(deepScan, introActions.Children[1]);
+                Assert.True(scan.IsEnabled);
+                Assert.True(deepScan.IsEnabled);
+                Assert.True(scan.ActualWidth > 0);
                 Assert.True(deepScan.ActualWidth > 0);
+                Assert.InRange(scan.ActualHeight, 36, 60);
+                Assert.InRange(deepScan.ActualHeight, 36, 60);
+                var offset = overviewStatus.TransformToVisual(hero).TransformPoint(default);
+                if (width > 720)
+                    Assert.True(offset.X >= hero.ActualWidth);
+                else
+                    Assert.True(offset.Y >= hero.ActualHeight);
+                Assert.True(statistics.TransformToVisual(options).TransformPoint(default).Y >= options.ActualHeight);
             }
             Assert.Equal(vm.ScanLabel, scan.Content);
             Assert.Equal(vm.DeepScanLabel, deepScan.Content);

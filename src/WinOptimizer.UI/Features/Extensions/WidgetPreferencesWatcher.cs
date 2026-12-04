@@ -4,7 +4,7 @@ using WinOptimizer.Core.Features.Common.Interfaces;
 
 namespace WinOptimizer.UI.Features.Extensions;
 
-/// <summary>Coalesces committed preference changes and refreshes both widget settings owners on the UI thread.</summary>
+/// <summary>Coalesces committed preference changes and refreshes the consumer on its UI thread.</summary>
 internal sealed class WidgetPreferencesWatcher : IDisposable
 {
     private readonly FileSystemWatcher _watcher;

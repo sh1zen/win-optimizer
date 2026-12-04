@@ -5,9 +5,6 @@
     xmlns:popups="using:WinOptimizer.UI.Features.Common.Helpers">
     <UserControl.Resources>
         <ResourceDictionary>
-        <ResourceDictionary.MergedDictionaries>
-            <ResourceDictionary Source="ms-appx:///Features/Drivers/DriverPageBrushes.xaml"/>
-        </ResourceDictionary.MergedDictionaries>
         <Style x:Key="ResultCell" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
@@ -84,7 +81,7 @@
                             </VisualStateManager.VisualStateGroups>
                             <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
                                               Margin="16,0" VerticalAlignment="Center"/>
-                            <Border x:Name="TabIndicator" Background="{ThemeResource DriverScanAccentBrush}" Height="4" CornerRadius="2"
+                            <Border x:Name="TabIndicator" Background="{ThemeResource AccentTextFillColorPrimaryBrush}" Height="4" CornerRadius="2"
                                     Margin="12,0" VerticalAlignment="Bottom" Opacity="0"/>
                         </Grid>
                     </ControlTemplate>
@@ -102,8 +99,8 @@
                 <Button Style="{StaticResource SubtleButtonStyle}" Padding="3,2" MinHeight="24" Command="{Binding OpenSupportCommand}"
                         Visibility="{Binding HasSupport, Converter={StaticResource BooleanToVisibilityConverter}}">
                     <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                        <fluent:FluentIcon Icon="Open" IconVariant="Regular" FontSize="14" Foreground="{ThemeResource DriverScanAccentBrush}"/>
-                        <TextBlock Text="{Binding SupportLabel}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource DriverScanAccentBrush}"/>
+                        <fluent:FluentIcon Icon="Open" IconVariant="Regular" FontSize="14" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                        <TextBlock Text="{Binding SupportLabel}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                     </StackPanel>
                 </Button>
             </toolkit:WrapPanel>
@@ -170,10 +167,10 @@
                                     <ToolTipService.ToolTip><TextBlock Text="{Binding CandidateVersion}"/></ToolTipService.ToolTip>
                                 </TextBlock>
                                 <StackPanel Grid.Column="3" Spacing="3">
-                                    <Border HorizontalAlignment="Left" CornerRadius="7" Padding="9,4" Background="{ThemeResource DriverScanIconBackgroundBrush}"
+                                    <Border HorizontalAlignment="Left" CornerRadius="7" Padding="9,4" Background="{ThemeResource AccentSelectionBackgroundBrush}"
                                             Visibility="{Binding IsNewer, Converter={StaticResource BooleanToVisibilityConverter}}">
                                         <TextBlock Text="{Binding VersionStatus}" Style="{StaticResource ResultCell}" FontSize="12" FontWeight="SemiBold"
-                                                   Foreground="{ThemeResource DriverScanAccentBrush}"/>
+                                                   Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                                     </Border>
                                     <Border HorizontalAlignment="Left" CornerRadius="7" Padding="9,4" Background="{ThemeResource ControlFillColorDefaultBrush}"
                                             Visibility="{Binding IsNewer, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
@@ -196,11 +193,11 @@
     </UserControl.Resources>
     <Grid x:Name="ResultsLayout" RowSpacing="{StaticResource PageCardSpacing}" SizeChanged="ResultsLayout_SizeChanged">
         <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <Border CornerRadius="12" BorderThickness="1" BorderBrush="{ThemeResource DriverScanStrokeBrush}"
+        <Border CornerRadius="12" BorderThickness="1" BorderBrush="{ThemeResource AppSurfaceStrokeBrush}"
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" AutomationProperties.Name="{x:Bind ViewModel.Summary, Mode=OneWay}">
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <Border BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DriverScanStrokeBrush}">
+                <Border BorderThickness="0,0,0,1" BorderBrush="{ThemeResource AppSurfaceStrokeBrush}">
                     <Grid>
                         <ListView x:Name="CategoryTabs" ItemsSource="{x:Bind ViewModel.ResultGroups}" SelectedItem="{x:Bind ViewModel.SelectedGroup, Mode=TwoWay}"
                                   ItemTemplate="{StaticResource CategoryTabContent}" ItemContainerStyle="{StaticResource CategoryTabItem}"
@@ -308,7 +305,7 @@
                 </Border>
             </Grid>
         </Border>
-        <Border Grid.Row="1" CornerRadius="12" Padding="18,11" BorderThickness="1" BorderBrush="{ThemeResource DriverScanStrokeBrush}"
+        <Border Grid.Row="1" CornerRadius="12" Padding="18,11" BorderThickness="1" BorderBrush="{ThemeResource AppSurfaceStrokeBrush}"
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                 Visibility="{x:Bind ViewModel.ShowSelectionFooter, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
             <Grid x:Name="SelectionLayout" ColumnSpacing="12" RowSpacing="8">

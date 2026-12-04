@@ -41,7 +41,7 @@
                                         <toolkit:WrapPanel HorizontalSpacing="6" VerticalSpacing="4">
                                             <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ReviewBadgeTemplate}" IsTabStop="False"/>
                                             <Border Style="{StaticResource BadgeCustomStyle}" Visibility="{Binding ShowCustom, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                                <TextBlock Text="{Binding CustomText}" Style="{StaticResource BadgeTextStyle}" Foreground="{ThemeResource BadgeCustomForeground}"/>
+                                                <TextBlock Text="{Binding CustomText}" Style="{StaticResource BadgeTextStyle}" Foreground="{ThemeResource AccentSelectionForegroundBrush}"/>
                                             </Border>
                                         </toolkit:WrapPanel>
                                     </local:NavigationCard.Badges>

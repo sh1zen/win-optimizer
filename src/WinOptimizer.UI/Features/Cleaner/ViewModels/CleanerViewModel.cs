@@ -162,13 +162,13 @@ public partial class CleanerViewModel : ObservableObject, IDisposable
     public string ReviewDescription => Text("Cleaner_ReviewDescription");
     public string CloseLabel => Text("Button_Close");
     public string ReviewLabel => Text("Cleaner_ReviewResults");
+    public string ScanAreasLabel => Text("Cleaner_ScanAreas");
     public string AreasLabel => Text(IsScanning ? "Cleaner_ScanAreas" : "Cleaner_Areas");
     public string FoundLabel => Text("Cleaner_Found");
     public string SelectedLabel => Text("Cleaner_Selected");
     public string SpaceLabel => Text(HasCleanupReport ? "Cleaner_ReportFreed" : "Cleaner_SelectedSpace");
     public string IntroTitle => Text("Cleaner_IntroTitle");
     public string IntroDescription => Text("Cleaner_IntroDescription");
-    public string ScanStep => Text("Cleaner_StepScan");
     public string Title => Text("Nav_Cleaner");
     public string Description => Text("Cleaner_Description");
     public string EventsCleanupDisplayName => Text("EventsCleanup_Title");

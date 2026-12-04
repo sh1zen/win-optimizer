@@ -55,6 +55,7 @@ public partial class SecurityViewModel : UtilityViewModel
     public string ThreatCoverageNote => Text("Security_ThreatCoverageNote");
     public string DeepScanOptionsLabel => Text("Security_DeepScanOptions");
     public string DeepScanOptionsDescription => Text("Security_DeepScanOptionsDescription");
+    public int DeepCheckCount => SecurityCheck.All.Count(check => check.DeepOnly);
     public IReadOnlyList<string> DeepCheckNames => SecurityCheck.All.Where(check => check.DeepOnly)
         .Select(check => Text("Security_Check_" + check.Id)).ToArray();
     public string FixLabel => Text("Security_Fix");
@@ -68,6 +69,9 @@ public partial class SecurityViewModel : UtilityViewModel
     public bool CanFix => CanWrite && _allRows.Any(row => row.IsSelected && row.CanSelect);
     public int ReviewCount => _allRows.Count(row => row.Observation.State == SecurityCheckState.Attention);
     public int UnavailableCount => _allRows.Count(row => row.IsUnavailable);
+    public string OverviewStatusLabel => Text(ReviewCount > 0 ? "Security_Status_Attention" :
+        HasUnavailable || !_allRows.Any(row => row.Observation.State == SecurityCheckState.Good)
+            ? "Security_Status_Unknown" : "Security_Status_Good");
     public string ReviewCountLabel => string.Format(Text(ReviewCount == 1 ? "Security_FindingsToReviewOne" : "Security_FindingsToReviewMany"), ReviewCount);
     public string UnavailableCountLabel => string.Format(Text(UnavailableCount == 1 ? "Security_UnavailableOne" : "Security_UnavailableMany"), UnavailableCount);
     public bool HasUnavailable => UnavailableCount > 0;
@@ -268,6 +272,7 @@ public partial class SecurityViewModel : UtilityViewModel
         OnPropertyChanged(nameof(ShowIntroduction));
         OnPropertyChanged(nameof(Summary));
         OnPropertyChanged(nameof(ReviewCountLabel));
+        OnPropertyChanged(nameof(OverviewStatusLabel));
         OnPropertyChanged(nameof(UnavailableCountLabel));
         OnPropertyChanged(nameof(HasUnavailable));
         OnPropertyChanged(nameof(LastScanLabel));

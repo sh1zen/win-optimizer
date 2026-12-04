@@ -18,6 +18,7 @@ using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.Core.Features.Extensions;
 using WinOptimizer.Core.Features.Utilities;
 using WinOptimizer.Infrastructure.Features.Extensions;
+using WinOptimizer.UI.Features.Common.Resources;
 using WinOptimizer.UI.Features.Extensions;
 using WinOptimizer.UI.Features.Extensions.Notch;
 using WinOptimizer.UI.Features.Extensions.Preview;
@@ -72,7 +73,9 @@ public sealed partial class PreviewApplication
             if (day.Date.Year != 2026 || day.Date.Month != 8 || day.ActualHeight <= 0) return false;
             var y = day.TransformToVisual(monthViewport).TransformPoint(default).Y;
             return y >= -1 && y + day.ActualHeight <= monthViewport.ViewportHeight + 1;
-        }) == 31);
+        }) == 31, () => $"August 2026 did not fit in the calendar viewport ({monthViewport.ViewportHeight:F1} DIPs). " +
+            string.Join(", ", Descendants<CalendarViewDayItem>(monthViewport).Where(day => day.ActualHeight > 0)
+                .Select(day => $"{day.Date:yyyy-MM-dd}@{day.TransformToVisual(monthViewport).TransformPoint(default).Y:F1}+{day.ActualHeight:F1}")));
         Console.WriteLine("PASS: the full Notch calendar aligns with Today and displays all six weeks.");
     }
 
@@ -1254,7 +1257,7 @@ public sealed partial class PreviewApplication
                 Near(origin.X - shoulder, 8) && Near(root.ActualWidth - origin.X - banner.ActualWidth - shoulder, 8) &&
                 Near(origin.Y, 8) && Near(root.ActualHeight - origin.Y - banner.ActualHeight, 8),
                 $"{label.Text} did not fit the compact frame with equal spacing.");
-            Require(banner.CornerRadius == new CornerRadius(12) && banner.Background is LinearGradientBrush &&
+            Require(banner.CornerRadius == new CornerRadius(12) && banner.Background is SolidColorBrush &&
                 icon.FontSize == 20 && label.FontSize == 13 && value.FontSize == 13 &&
                 Near(CenterY(icon), 17) && Near(CenterY(label), 17) && (value.Text.Length == 0 || Near(CenterY(value), 17)),
                 $"{label.Text} did not use the shared banner style and centered content.");
@@ -1284,14 +1287,18 @@ public sealed partial class PreviewApplication
         Volatile.Write(ref state, state with { Power = new(true, 79, true) });
         await WaitForNotchAsync(() => label.Text == "Charging" && value.Text == "79%");
         CheckCompactBanner();
+        var colors = Resources.MergedDictionaries.OfType<AppColorResources>().Single();
+        colors.Apply(AppColor.Purple);
+        var expectedAccent = AppColorResources.ColorsFor(AppColor.Purple).Dark;
         Require(icon.Glyph == "\uEBB3" && level.Visibility == Visibility.Collapsed &&
             icon.Foreground is SolidColorBrush accent && value.Foreground is SolidColorBrush percent &&
-            accent.Color.G > accent.Color.R && accent.Color.G > accent.Color.B && accent.Color.Equals(percent.Color),
-            "The charging banner did not use a green icon and percentage.");
+            accent.Color.Equals(expectedAccent) && accent.Color.Equals(percent.Color),
+            "The charging banner did not apply the live accent to the icon and percentage.");
         Volatile.Write(ref state, state with { Power = new(true, 100, false) });
         await WaitForNotchAsync(() => label.Text == "Battery full" && value.Text == "100%");
-        Require(icon.Glyph == "\uEBA7" && icon.Foreground is SolidColorBrush batteryAccent && batteryAccent.Color.B > batteryAccent.Color.G,
-            "Replacing the charging banner did not restore the normal battery icon and color.");
+        Require(icon.Glyph == "\uEBA7" && icon.Foreground is SolidColorBrush batteryAccent && batteryAccent.Color.Equals(expectedAccent),
+            "Replacing the charging banner did not restore the normal battery icon with the selected accent.");
+        colors.Apply(AppColor.Blue);
         Volatile.Write(ref state, state with { Power = new(false, 100, false) });
         await WaitForNotchAsync(() => label.Text == "On battery" && value.Text == "100%");
         CheckCompactBanner();

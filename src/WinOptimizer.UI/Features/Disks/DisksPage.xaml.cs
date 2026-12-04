@@ -60,6 +60,6 @@ public sealed partial class DisksPage : Page
     private void OpenTool(DiskTool tool)
     {
         if (Frame is { } frame && ReferenceEquals(frame.Content, this))
-            frame.Navigate(typeof(DiskToolPage), tool);
+            frame.Navigate(tool.PageType(), tool);
     }
 }

@@ -1,8 +1,10 @@
+using System.Runtime.InteropServices;
 using FluentIcons.Common;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using Windows.ApplicationModel.DataTransfer;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
@@ -22,6 +24,8 @@ public sealed partial class DiskToolPage : Page
     private readonly IDialogService _dialogs = App.Services.GetRequiredService<IDialogService>();
 
     private DiskTool _tool;
+    private string[] _hashTargets = [];
+    private WindowsFileDrop? _fileDrop;
     public DiskToolsViewModel ViewModel { get; private set; } = null!;
     public string ToolTitle => T(_tool.TitleKey());
     public string ToolDescription => T(_tool.DescriptionKey());
@@ -56,6 +60,8 @@ public sealed partial class DiskToolPage : Page
         _mode.ModeChanged += Mode_Changed;
         Bindings.Update();
         ApplyMode();
+        if (_tool == DiskTool.Hash && App.Services.GetService<IMainWindowProvider>()?.MainWindow is { } window)
+            _fileDrop = new WindowsFileDrop(window, HashDropArea, SetHashTargets);
         await ViewModel.WaitForOperationAsync();
         if (IsLoaded) await RefreshInventoryAsync(preserveResult: true);
     }
@@ -64,6 +70,8 @@ public sealed partial class DiskToolPage : Page
     {
         _localization.LanguageChanged -= Language_Changed;
         _mode.ModeChanged -= Mode_Changed;
+        _fileDrop?.Dispose();
+        _fileDrop = null;
     }
 
     private void Language_Changed(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(() => Bindings.Update());
@@ -78,14 +86,14 @@ public sealed partial class DiskToolPage : Page
     private void ShowToolForm()
     {
         var tool = _tool;
-        PathPanel.Visibility = Visible(tool is DiskTool.Delete or DiskTool.Permissions or DiskTool.Shadow or DiskTool.Hash);
+        PathPanel.Visibility = Visible(tool is DiskTool.Delete or DiskTool.Permissions or DiskTool.Shadow);
+        InputCard.MaxWidth = tool == DiskTool.Hash ? 720 : double.PositiveInfinity;
         FolderPicker.Visibility = Visible(tool != DiskTool.Delete);
         DeletePanel.Visibility = Visible(tool == DiskTool.Delete);
         PermissionsPanel.Visibility = Visible(tool == DiskTool.Permissions);
         ShadowPanel.Visibility = Visible(tool == DiskTool.Shadow);
         HashPanel.Visibility = Visible(tool == DiskTool.Hash);
         UsbPanel.Visibility = Visible(tool == DiskTool.Usb);
-        RecoveryPanel.Visibility = Visible(tool == DiskTool.Recovery);
         OptimizePanel.Visibility = Visible(tool == DiskTool.Optimize);
     }
 
@@ -178,22 +186,86 @@ public sealed partial class DiskToolPage : Page
         }, write: true);
     }
 
+    private void BrowseHashTargets_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            SetHashTargets(_picker.PickFilesOrFolders(T("Disks_Hash"), T("Disks_SelectFolders")));
+        }
+        catch (COMException error) { ViewModel.Report(error.Message, InfoBarSeverity.Error); }
+    }
+
+    private void HashDragOver(object sender, DragEventArgs e)
+    {
+        e.AcceptedOperation = ViewModel.CanInteract && e.DataView.Contains(StandardDataFormats.StorageItems)
+            ? DataPackageOperation.Copy : DataPackageOperation.None;
+        e.Handled = true;
+    }
+
+    private async void HashDrop(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        if (!ViewModel.CanInteract || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        var deferral = e.GetDeferral();
+        try
+        {
+            var items = await e.DataView.GetStorageItemsAsync();
+            if (IsLoaded) SetHashTargets(items.Select(item => item.Path));
+        }
+        catch (COMException error) { ViewModel.Report(error.Message, InfoBarSeverity.Error); }
+        finally { deferral.Complete(); }
+    }
+
+    private void SetHashTargets(IEnumerable<string> paths)
+    {
+        if (!ViewModel.CanInteract) return;
+        var targets = paths.Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (targets.Length == 0) return;
+        _hashTargets = targets;
+        HashTargets.ItemsSource = targets;
+        HashTargets.Visibility = Visibility.Visible;
+        CalculateHash.IsEnabled = true;
+        ViewModel.Report("");
+    }
+
     private async void CalculateHash_Click(object sender, RoutedEventArgs e)
     {
-        if (!RequirePath(out var path)) return;
+        var targets = _hashTargets;
+        if (targets.Length == 0) return;
         var expected = ExpectedHash.Text;
         await ViewModel.RunAsync(async ct =>
         {
-            var digest = await _tools.HashAsync(path, expected, ct);
-            var message = T("Disks_HashResult", digest.Value);
-            if (digest.Matches is { } matches)
-                message += Environment.NewLine + T(matches ? "Disks_HashMatch" : "Disks_HashMismatch");
-            ViewModel.Report(message, digest.Matches switch
+            var messages = new List<string>(targets.Length);
+            var failures = 0;
+            var mismatches = 0;
+            var matches = 0;
+            foreach (var target in targets)
             {
-                true => InfoBarSeverity.Success,
-                false => InfoBarSeverity.Warning,
-                _ => InfoBarSeverity.Informational
-            });
+                ct.ThrowIfCancellationRequested();
+                string message;
+                try
+                {
+                    var digest = await _tools.HashAsync(target, expected, ct);
+                    message = T("Disks_HashResult", digest.Value);
+                    if (digest.Matches is { } matched)
+                    {
+                        message += Environment.NewLine + T(matched ? "Disks_HashMatch" : "Disks_HashMismatch");
+                        if (matched) matches++;
+                        else mismatches++;
+                    }
+                }
+                catch (Exception error) when (targets.Length > 1 &&
+                    error is IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception)
+                {
+                    failures++;
+                    message = error.Message;
+                }
+                messages.Add(targets.Length == 1 ? message : target + Environment.NewLine + message);
+            }
+            var severity = failures == targets.Length ? InfoBarSeverity.Error :
+                failures != 0 || mismatches != 0 ? InfoBarSeverity.Warning :
+                matches == targets.Length ? InfoBarSeverity.Success : InfoBarSeverity.Informational;
+            ViewModel.Report(string.Join(Environment.NewLine + Environment.NewLine, messages), severity);
         });
     }
 
@@ -222,25 +294,6 @@ public sealed partial class DiskToolPage : Page
             else
                 message += Environment.NewLine + T("Disks_NoUsbProcess");
             ViewModel.Report(message, InfoBarSeverity.Warning);
-        }, write: true, cancellable: false);
-    }
-
-    private async void Recover_Click(object sender, RoutedEventArgs e)
-    {
-        if (RecoverySource.SelectedItem is not string source || RecoveryDestination.SelectedItem is not string destination ||
-            string.Equals(source, destination, StringComparison.OrdinalIgnoreCase))
-        {
-            ViewModel.Report(T("Disks_SelectRecoveryVolumes"), InfoBarSeverity.Warning);
-            return;
-        }
-        var mode = RecoveryDepth.SelectedIndex == 1 ? DiskRecoveryMode.Extensive : DiskRecoveryMode.Regular;
-        var filter = RecoveryFilter.Text;
-        await ViewModel.RunAsync(async ct =>
-        {
-            ViewModel.Report(T("Disks_RecoveryInConsole"));
-            var results = await _tools.RecoverDeletedFilesAsync(source, destination, mode, filter, ct);
-            ViewModel.Report(results.Count == 0 ? T("Disks_NoRecoveryFolders") :
-                T("Disks_RecoveryFinished", string.Join(Environment.NewLine, results)));
         }, write: true, cancellable: false);
     }
 
@@ -273,23 +326,17 @@ public sealed partial class DiskToolPage : Page
             Fill(UsbSelector, disks);
             if (disks.Count == 0 && (!preserveResult || !ViewModel.HasResult)) ViewModel.Report(T("Disks_NoUsb"));
         }, clearResult: !preserveResult),
-        DiskTool.Recovery => ViewModel.RunAsync(async ct =>
-        {
-            var volumes = await _tools.GetVolumesAsync(fixedOnly: false, ct);
-            Fill(RecoverySource, volumes);
-            Fill(RecoveryDestination, volumes, defaultIndex: -1);
-        }, clearResult: !preserveResult),
         DiskTool.Optimize => ViewModel.RunAsync(async ct => Fill(OptimizeVolume, await _tools.GetVolumesAsync(fixedOnly: true, ct)),
             clearResult: !preserveResult),
         _ => Task.CompletedTask
     };
 
-    private static void Fill<T>(ComboBox combo, IReadOnlyList<T> items, int defaultIndex = 0)
+    private static void Fill<T>(ComboBox combo, IReadOnlyList<T> items)
     {
         var selected = combo.SelectedItem;
         combo.ItemsSource = items;
         if (selected is T item && items.Contains(item)) combo.SelectedItem = item;
-        else combo.SelectedIndex = items.Count == 0 ? -1 : defaultIndex;
+        else combo.SelectedIndex = items.Count == 0 ? -1 : 0;
     }
 
     private bool RequirePath(out string path)

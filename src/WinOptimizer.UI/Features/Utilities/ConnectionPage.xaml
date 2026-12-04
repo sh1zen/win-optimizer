@@ -23,7 +23,7 @@
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     </ItemsControl>
                     <controls:WrapPanel HorizontalSpacing="20" VerticalSpacing="6">
-                        <StackPanel Orientation="Horizontal" Spacing="6"><Border x:Name="ReceivedLegend" Width="12" Height="12" CornerRadius="3" Background="{ThemeResource SystemFillColorSuccessBrush}"/><TextBlock Text="{x:Bind ViewModel.ReceivedLabel, Mode=OneWay}"/></StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6"><Border x:Name="ReceivedLegend" Width="12" Height="12" CornerRadius="3" Background="{ThemeResource AccentFillColorTertiaryBrush}"/><TextBlock Text="{x:Bind ViewModel.ReceivedLabel, Mode=OneWay}"/></StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="6"><Border x:Name="SentLegend" Width="12" Height="12" CornerRadius="3" Background="{ThemeResource AccentFillColorDefaultBrush}"/><TextBlock Text="{x:Bind ViewModel.SentLabel, Mode=OneWay}"/></StackPanel>
                     </controls:WrapPanel>
                     <TextBlock Text="{x:Bind ViewModel.LiveScale, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12"/>
@@ -43,7 +43,7 @@
                     <TextBlock Text="{x:Bind ViewModel.HistoryTotal, Mode=OneWay}" FontSize="24" FontWeight="SemiBold" IsTextSelectionEnabled="True"/>
                     <TextBlock Text="{x:Bind ViewModel.HistorySummary, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                     <controls:WrapPanel HorizontalSpacing="20" VerticalSpacing="6">
-                        <StackPanel Orientation="Horizontal" Spacing="6"><Border Width="12" Height="12" CornerRadius="3" Background="{ThemeResource SystemFillColorSuccessBrush}"/><TextBlock Text="{x:Bind ViewModel.ReceivedLabel, Mode=OneWay}"/></StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6"><Border Width="12" Height="12" CornerRadius="3" Background="{ThemeResource AccentFillColorTertiaryBrush}"/><TextBlock Text="{x:Bind ViewModel.ReceivedLabel, Mode=OneWay}"/></StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="6"><Border Width="12" Height="12" CornerRadius="3" Background="{ThemeResource AccentFillColorDefaultBrush}"/><TextBlock Text="{x:Bind ViewModel.SentLabel, Mode=OneWay}"/></StackPanel>
                     </controls:WrapPanel>
                     <TextBlock Text="{x:Bind ViewModel.HistoryScale, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12"/>

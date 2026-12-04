@@ -139,7 +139,10 @@ public partial class DriversViewModel : ObservableObject, IDisposable
     public string ReportFilterLabel => Text(_report is { Options.OnlyWhqlUpdates: true } ? "Drivers_WhqlOnly" : "Drivers_AllCertification");
     public string FilterSettingsLabel => Text("Drivers_FilterSettings");
     public string Summary => _report is null ? "" : string.Format(Text("Drivers_Summary"),
-        _report.UnreferencedPackages.Count, _report.DisconnectedDevices.Count, _report.Updates.Count);
+        UnusedPackageCount, DisconnectedDeviceCount, _report.Updates.Count);
+    public int UnusedPackageCount => _report?.UnreferencedPackages.Count ?? 0;
+    public int DisconnectedDeviceCount => _report?.DisconnectedDevices.Count ?? 0;
+    public string OfficialUpdatesMetric => _report is { UpdatesChecked: true } report ? report.Updates.Count.ToString("N0") : "—";
     public string RescanHint => HasRescanHint ? Text("Drivers_Rescan") : "";
     public string NameLabel => Text("Drivers_Name");
     public string DriverLabel => Text("Drivers_ColumnDriver");
@@ -726,6 +729,9 @@ public partial class DriversViewModel : ObservableObject, IDisposable
     private void NotifyReport()
     {
         OnPropertyChanged(nameof(Summary));
+        OnPropertyChanged(nameof(UnusedPackageCount));
+        OnPropertyChanged(nameof(DisconnectedDeviceCount));
+        OnPropertyChanged(nameof(OfficialUpdatesMetric));
         OnPropertyChanged(nameof(RescanHint));
         OnPropertyChanged(nameof(HasReport));
         OnPropertyChanged(nameof(IntroDescription));

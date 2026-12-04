@@ -36,7 +36,8 @@ public static class InfrastructureServicesExtensions
         services.AddSingleton<IConfigReviewDiffService>(sp => sp.GetRequiredService<WinOptimizer.Core.Features.Common.Services.ConfigReviewService>());
         services.AddSingleton<IConfigReviewBadgeService>(sp => sp.GetRequiredService<WinOptimizer.Core.Features.Common.Services.ConfigReviewService>());
         services.AddSingleton<IApplicationModeService>(sp => sp.GetRequiredService<WinOptimizer.Core.Features.Common.Services.ConfigReviewService>());
-        services.AddSingleton<IProcessExecutor, ProcessExecutor>();
+        services.AddSingleton<IConsoleProcessExecutor, ProcessExecutor>();
+        services.AddSingleton<IProcessExecutor>(sp => sp.GetRequiredService<IConsoleProcessExecutor>());
         services.AddSingleton<IInternetSpeedTest>(_ => new CloudflareInternetSpeedTest(new HttpClient(new SocketsHttpHandler
         {
             AllowAutoRedirect = false,

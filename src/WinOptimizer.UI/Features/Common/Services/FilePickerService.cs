@@ -58,6 +58,11 @@ public class FilePickerService : IFilePickerService, IConfigurationFilePicker
         return Win32FileDialogHelper.ShowFolderPicker(window, title ?? "Select Folder");
     }
 
+    public IReadOnlyList<string> PickFilesOrFolders(string title, string selectFoldersLabel) =>
+        _mainWindowProvider.MainWindow is { } window
+            ? Win32FileDialogHelper.ShowFilesOrFoldersPicker(window, title, selectFoldersLabel)
+            : [];
+
     /// <inheritdoc />
     public string? PickSaveFile(string[] filters, string? suggestedFileName = null, string? defaultExtension = null)
     {

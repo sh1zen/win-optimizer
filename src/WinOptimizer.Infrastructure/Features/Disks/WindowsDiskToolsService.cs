@@ -5,7 +5,8 @@ namespace WinOptimizer.Infrastructure.Features.Disks;
 
 /// <summary>Owns Windows disk operations and moves native queries and filesystem scans off the UI thread.</summary>
 internal sealed class WindowsDiskToolsService(
-    IProcessExecutor processes, ShadowVersions shadowVersions, DiskFileDeletion files) : IDiskToolsService
+    IProcessExecutor processes, ShadowVersions shadowVersions, DiskFileDeletion files, IInteractiveUserService user,
+    ILogService log) : IDiskToolsService
 {
     public Task<IReadOnlyList<string>> GetVolumesAsync(bool fixedOnly, CancellationToken ct) =>
         Task.Run<IReadOnlyList<string>>(() => DriveInfo.GetDrives()
@@ -47,9 +48,15 @@ internal sealed class WindowsDiskToolsService(
     public Task<UsbEjectResult> EjectUsbAsync(UsbDisk disk, CancellationToken ct) =>
         Task.Run(() => UsbDiskEjection.EjectAsync(disk, ct), ct);
 
-    public Task<IReadOnlyList<string>> RecoverDeletedFilesAsync(string source, string destination, DiskRecoveryMode mode,
-        string? filter, CancellationToken ct) =>
-        Task.Run(() => DiskFileRecovery.RunAsync(processes, source, destination, mode, filter, ct), ct);
+    public Task<IReadOnlyList<DiskRecoveryVolume>> GetRecoveryVolumesAsync(CancellationToken ct) =>
+        Task.Run(DiskFileRecovery.GetVolumes, ct);
+
+    public Task<DiskRecoveryScan> ScanDeletedFilesAsync(string source, IProgress<int> progress, CancellationToken ct) =>
+        Task.Run(() => DiskFileRecovery.Scan(source, user, log, progress, ct), ct);
+
+    public Task<DiskRecoveryResult> RecoverDeletedFilesAsync(DiskRecoveryScan scan, IReadOnlyCollection<int> selection,
+        string destination, IProgress<int> progress, CancellationToken ct) =>
+        Task.Run(() => DiskFileRecovery.Restore(scan, selection, destination, progress, ct), ct);
 
     public Task<string> OptimizeAsync(string root, bool analyzeOnly, CancellationToken ct) => Task.Run(async () =>
     {

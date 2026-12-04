@@ -33,12 +33,14 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <!-- Status Indicator (Green = exists, Red = not exists) -->
+                    <!-- Installed plans fill the status indicator. -->
                     <Ellipse
                         x:Name="StatusIndicator"
                         Grid.Column="0"
                         Width="8"
                         Height="8"
+                        Stroke="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                        StrokeThickness="1"
                         Margin="0,0,8,0"
                         VerticalAlignment="Center"/>
 
@@ -62,6 +64,7 @@
                     <!-- Delete Button - sized to fit within default ComboBoxItem height -->
                     <Button
                         x:Name="DeleteButton"
+                        Style="{StaticResource SubtleButtonStyle}"
                         Grid.Column="2"
                         Width="20"
                         Height="20"
@@ -69,16 +72,9 @@
                         MinHeight="20"
                         Padding="0"
                         Margin="4,0,0,0"
-                        Background="#00C42B1C"
                         BorderThickness="0"
                         VerticalAlignment="Center"
                         Visibility="Collapsed">
-                        <Button.Resources>
-                            <SolidColorBrush x:Key="ButtonBackgroundPointerOver">#C42B1C</SolidColorBrush>
-                            <SolidColorBrush x:Key="ButtonBackgroundPressed">#B22A1C</SolidColorBrush>
-                            <SolidColorBrush x:Key="ButtonForegroundPointerOver">White</SolidColorBrush>
-                            <SolidColorBrush x:Key="ButtonForegroundPressed">White</SolidColorBrush>
-                        </Button.Resources>
                         <Viewbox Width="14" Height="14" Margin="-5,-2,0,0">
                             <PathIcon Data="{StaticResource DeleteForeverIconPath}" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
                         </Viewbox>

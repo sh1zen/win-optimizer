@@ -8,48 +8,20 @@
     <ResourceDictionary.ThemeDictionaries>
 
         <ResourceDictionary x:Key="Dark">
-            <!-- Recommended: green -->
-            <SolidColorBrush x:Key="BadgeRecommendedBackground" Color="#223FB950"/>
-            <SolidColorBrush x:Key="BadgeRecommendedBorder"     Color="#403FB950"/>
-            <SolidColorBrush x:Key="BadgeRecommendedForeground" Color="#FF3FB950"/>
 
             <!-- Default: subtle light grey -->
             <SolidColorBrush x:Key="BadgeDefaultBackground" Color="#12FFFFFF"/>
             <SolidColorBrush x:Key="BadgeDefaultBorder"     Color="#24FFFFFF"/>
             <SolidColorBrush x:Key="BadgeDefaultForeground" Color="#99FFFFFF"/>
 
-            <!-- Custom: amber -->
-            <SolidColorBrush x:Key="BadgeCustomBackground" Color="#22F0A030"/>
-            <SolidColorBrush x:Key="BadgeCustomBorder"     Color="#40F0A030"/>
-            <SolidColorBrush x:Key="BadgeCustomForeground" Color="#FFF0A030"/>
-
-            <!-- Preference: blue -->
-            <SolidColorBrush x:Key="BadgePreferenceBackground" Color="#2280B3FF"/>
-            <SolidColorBrush x:Key="BadgePreferenceBorder"     Color="#4080B3FF"/>
-            <SolidColorBrush x:Key="BadgePreferenceForeground" Color="#FF80B3FF"/>
-
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Light">
-            <!-- Recommended: darker green for legibility on white -->
-            <SolidColorBrush x:Key="BadgeRecommendedBackground" Color="#221A7F37"/>
-            <SolidColorBrush x:Key="BadgeRecommendedBorder"     Color="#401A7F37"/>
-            <SolidColorBrush x:Key="BadgeRecommendedForeground" Color="#FF1A7F37"/>
 
             <!-- Default: dark on light — fixes pre-existing invisibility bug -->
             <SolidColorBrush x:Key="BadgeDefaultBackground" Color="#10000000"/>
             <SolidColorBrush x:Key="BadgeDefaultBorder"     Color="#33000000"/>
             <SolidColorBrush x:Key="BadgeDefaultForeground" Color="#99000000"/>
-
-            <!-- Custom: darker amber -->
-            <SolidColorBrush x:Key="BadgeCustomBackground" Color="#22B36800"/>
-            <SolidColorBrush x:Key="BadgeCustomBorder"     Color="#40B36800"/>
-            <SolidColorBrush x:Key="BadgeCustomForeground" Color="#FFB36800"/>
-
-            <!-- Preference: darker blue -->
-            <SolidColorBrush x:Key="BadgePreferenceBackground" Color="#221E5FBF"/>
-            <SolidColorBrush x:Key="BadgePreferenceBorder"     Color="#401E5FBF"/>
-            <SolidColorBrush x:Key="BadgePreferenceForeground" Color="#FF1E5FBF"/>
 
         </ResourceDictionary>
 
@@ -83,8 +55,8 @@
 
     <!-- ==================== State-Specific Pill Styles ==================== -->
     <Style x:Key="BadgeRecommendedStyle" TargetType="Border" BasedOn="{StaticResource BadgePillBase}">
-        <Setter Property="Background"  Value="{ThemeResource BadgeRecommendedBackground}"/>
-        <Setter Property="BorderBrush" Value="{ThemeResource BadgeRecommendedBorder}"/>
+        <Setter Property="Background"  Value="{ThemeResource AccentSelectionBackgroundBrush}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource AppSurfaceStrokeBrush}"/>
     </Style>
 
     <Style x:Key="BadgeDefaultStyle" TargetType="Border" BasedOn="{StaticResource BadgePillBase}">
@@ -93,21 +65,21 @@
     </Style>
 
     <Style x:Key="BadgeCustomStyle" TargetType="Border" BasedOn="{StaticResource BadgePillBase}">
-        <Setter Property="Background"  Value="{ThemeResource BadgeCustomBackground}"/>
-        <Setter Property="BorderBrush" Value="{ThemeResource BadgeCustomBorder}"/>
+        <Setter Property="Background"  Value="{ThemeResource AccentSelectionBackgroundBrush}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource AppSurfaceStrokeBrush}"/>
     </Style>
 
     <Style x:Key="BadgePreferenceStyle" TargetType="Border" BasedOn="{StaticResource BadgePillBase}">
-        <Setter Property="Background"  Value="{ThemeResource BadgePreferenceBackground}"/>
-        <Setter Property="BorderBrush" Value="{ThemeResource BadgePreferenceBorder}"/>
+        <Setter Property="Background"  Value="{ThemeResource AccentSelectionBackgroundBrush}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource AppSurfaceStrokeBrush}"/>
     </Style>
 
     <!-- ==================== Software Apps Status Pill Styles ==================== -->
     <!-- Status badges on the Software Apps cards. Same BadgePillBase capsule as the
          settings badges so the two views share one visual vocabulary. -->
     <Style x:Key="BadgeWarningStyle" TargetType="Border" BasedOn="{StaticResource BadgePillBase}">
-        <Setter Property="Background"  Value="{ThemeResource BadgeCustomBackground}"/>
-        <Setter Property="BorderBrush" Value="{ThemeResource BadgeCustomBorder}"/>
+        <Setter Property="Background"  Value="{ThemeResource AccentSelectionBackgroundBrush}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource AppSurfaceStrokeBrush}"/>
     </Style>
 
     <!-- ==================== Text Style ==================== -->
@@ -129,7 +101,7 @@
                     FontSize="16"
                     VerticalAlignment="Center"
                     Margin="0,4,4,0"
-                    Foreground="{ThemeResource BadgeRecommendedForeground}"/>
+                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
             </DataTemplate>
         </converters:BadgeIconTemplateSelector.RecommendedTemplate>
         <converters:BadgeIconTemplateSelector.DefaultTemplate>
@@ -151,7 +123,7 @@
                     FontSize="16"
                     VerticalAlignment="Center"
                     Margin="0,4,4,0"
-                    Foreground="{ThemeResource BadgeCustomForeground}"/>
+                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
             </DataTemplate>
         </converters:BadgeIconTemplateSelector.CustomTemplate>
         <converters:BadgeIconTemplateSelector.PreferenceTemplate>
@@ -161,7 +133,7 @@
                     FontSize="16"
                     VerticalAlignment="Center"
                     Margin="0,4,4,0"
-                    Foreground="{ThemeResource BadgePreferenceForeground}"/>
+                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
             </DataTemplate>
         </converters:BadgeIconTemplateSelector.PreferenceTemplate>
     </converters:BadgeIconTemplateSelector>
@@ -169,14 +141,14 @@
     <!-- ==================== Quick-Set Buttons ==================== -->
     <!--
     Small borderless icon buttons placed in front of every setting's control. Visible
-    when a target value is available. The green star matches the
+    when a target value is available. The accent-colored star matches the
     Recommended InfoBadge; the grey 2x2-grid icon matches the Default InfoBadge —
     keeping the Recommended/Default visual vocabulary consistent across InfoBadge
     pills and these per-card buttons.
 
-    Hover/press: the icon child carries its own Foreground brush (BadgeRecommendedForeground
+    Hover/press: the icon child carries its own Foreground brush (AccentTextFillColorPrimaryBrush
     / BadgeDefaultForeground) so the SubtleButtonForegroundPointerOver override on the
-    ContentPresenter has no effect — the green/grey stays while the usual background
+    ContentPresenter has no effect. The icon brush stays visible while the usual background
     hover tint still renders.
     -->
     <Style x:Key="QuickSetButtonBase" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
@@ -191,7 +163,7 @@
 
     <Style x:Key="QuickSetRecommendedButtonStyle" TargetType="Button"
            BasedOn="{StaticResource QuickSetButtonBase}">
-        <Setter Property="Foreground" Value="{ThemeResource BadgeRecommendedForeground}"/>
+        <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
     </Style>
 
     <Style x:Key="QuickSetDefaultButtonStyle" TargetType="Button"

@@ -9,49 +9,15 @@
     xmlns:controls="using:WinOptimizer.UI.Features.Common.Controls">
     <UserControl.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.ThemeDictionaries>
-                <ResourceDictionary x:Key="Light">
-                    <LinearGradientBrush x:Key="MonitorSurface" StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#EADAE2" Offset="0"/>
-                        <GradientStop Color="#E2E5F0" Offset="0.55"/>
-                        <GradientStop Color="#CDDDE8" Offset="1"/>
-                    </LinearGradientBrush>
-                    <SolidColorBrush x:Key="MonitorCard" Color="#ADFFFFFF"/>
-                    <SolidColorBrush x:Key="MonitorTile" Color="#12404D70"/>
-                    <SolidColorBrush x:Key="MonitorOutline" Color="#25404D70"/>
-                    <SolidColorBrush x:Key="MonitorInk" Color="#182C42"/>
-                    <SolidColorBrush x:Key="MonitorMuted" Color="#4A5E73"/>
-                    <SolidColorBrush x:Key="MonitorAccent" Color="#087E87"/>
-                    <SolidColorBrush x:Key="MonitorChart" Color="#176E9D"/>
-                    <SolidColorBrush x:Key="MonitorUpload" Color="#A35236"/>
-                    <SolidColorBrush x:Key="MonitorTrack" Color="#284A687E"/>
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="Default">
-                    <LinearGradientBrush x:Key="MonitorSurface" StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#583743" Offset="0"/>
-                        <GradientStop Color="#353648" Offset="0.52"/>
-                        <GradientStop Color="#1B394D" Offset="1"/>
-                    </LinearGradientBrush>
-                    <SolidColorBrush x:Key="MonitorCard" Color="#70161D2C"/>
-                    <SolidColorBrush x:Key="MonitorTile" Color="#14EDF5FA"/>
-                    <SolidColorBrush x:Key="MonitorOutline" Color="#28D6E4EF"/>
-                    <SolidColorBrush x:Key="MonitorInk" Color="#F0F6FA"/>
-                    <SolidColorBrush x:Key="MonitorMuted" Color="#BFCCD9"/>
-                    <SolidColorBrush x:Key="MonitorAccent" Color="#6DDED9"/>
-                    <SolidColorBrush x:Key="MonitorChart" Color="#6CBCE6"/>
-                    <SolidColorBrush x:Key="MonitorUpload" Color="#EEAD91"/>
-                    <SolidColorBrush x:Key="MonitorTrack" Color="#725C7D85"/>
-                </ResourceDictionary>
-            </ResourceDictionary.ThemeDictionaries>
             <Thickness x:Key="MonitorHorizontalInset">11,0</Thickness>
             <Style x:Key="MonitorLabel" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="10"/>
-                <Setter Property="Foreground" Value="{ThemeResource MonitorMuted}"/>
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
             </Style>
             <Style x:Key="MonitorSectionTitle" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="11"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
-                <Setter Property="Foreground" Value="{ThemeResource MonitorInk}"/>
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
             </Style>
             <Style x:Key="MonitorSectionUnit" TargetType="TextBlock" BasedOn="{StaticResource MonitorLabel}">
@@ -69,18 +35,18 @@
             </Style>
             <Style x:Key="MonitorReadingValue" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="SemiBold"/>
-                <Setter Property="Foreground" Value="{ThemeResource MonitorInk}"/>
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
             </Style>
             <Style x:Key="MonitorPanel" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource MonitorCard}"/>
-                <Setter Property="BorderBrush" Value="{ThemeResource MonitorOutline}"/>
+                <Setter Property="Background" Value="{ThemeResource AppSurfaceBrush}"/>
+                <Setter Property="BorderBrush" Value="{ThemeResource AppSurfaceStrokeBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="CornerRadius" Value="8"/>
                 <Setter Property="Padding" Value="10,8"/>
             </Style>
             <Style x:Key="MonitorValueTile" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource MonitorTile}"/>
+                <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}"/>
                 <Setter Property="CornerRadius" Value="5"/>
                 <Setter Property="Padding" Value="4,6"/>
             </Style>
@@ -88,19 +54,19 @@
                 <Setter Property="BorderThickness" Value="0"/>
                 <Setter Property="MinWidth" Value="28"/><Setter Property="MinHeight" Value="26"/>
                 <Setter Property="Padding" Value="4"/><Setter Property="CornerRadius" Value="6"/>
-                <Setter Property="Foreground" Value="{ThemeResource MonitorInk}"/>
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
             </Style>
         </ResourceDictionary>
     </UserControl.Resources>
     <Grid x:Name="LayoutRoot">
-        <Border x:Name="WidgetBackdrop" Background="{ThemeResource MonitorSurface}"/>
+        <Border x:Name="WidgetBackdrop" Background="{ThemeResource AppCanvasBrush}"/>
         <Border x:Name="PanelFrame" BorderThickness="0">
             <Grid x:Name="InstrumentLayout" RowSpacing="7" Padding="0,6">
                 <Grid.RowDefinitions><RowDefinition Height="23"/><RowDefinition Height="Auto"/><RowDefinition Height="30"/></Grid.RowDefinitions>
                 <Grid x:Name="DragHeader" Background="Transparent" Margin="{StaticResource MonitorHorizontalInset}">
                     <StackPanel x:Name="WidgetTitle" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <Ellipse x:Name="AccentDot" Width="5" Height="5" VerticalAlignment="Center" Fill="{ThemeResource MonitorChart}"/>
-                        <TextBlock Text="SysMonitor" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource MonitorInk}"/>
+                        <Ellipse x:Name="AccentDot" Width="5" Height="5" VerticalAlignment="Center" Fill="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                        <TextBlock Text="SysMonitor" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
                     </StackPanel>
                 </Grid>
                 <ScrollViewer x:Name="ReadingsViewport" Grid.Row="1" Padding="{StaticResource MonitorHorizontalInset}"
@@ -114,11 +80,11 @@
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <Viewbox Width="13" Height="13" VerticalAlignment="Center"><Canvas Width="16" Height="16">
                                             <Path Data="M4,3H12V13H4Z M1,5H4 M1,8H4 M1,11H4 M12,5H15 M12,8H15 M12,11H15 M6,1V3 M10,1V3 M6,13V15 M10,13V15"
-                                                  Stroke="{ThemeResource MonitorInk}" StrokeThickness="1"/>
+                                                  Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1"/>
                                         </Canvas></Viewbox>
-                                        <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.CpuHeadline, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource MonitorInk}"/>
+                                        <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.CpuHeadline, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
                                         <TextBlock Grid.Column="2" Text="{x:Bind ViewModel.CpuTemperature, Mode=OneWay}" FontSize="12" FontWeight="SemiBold"
-                                                   Foreground="{ThemeResource MonitorChart}" ToolTipService.ToolTip="{x:Bind ViewModel.CpuTemperatureName, Mode=OneWay}"/>
+                                                   Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.CpuTemperatureName, Mode=OneWay}"/>
                                     </Grid>
                                     <Grid ColumnSpacing="6">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -131,22 +97,22 @@
                             <Grid ColumnSpacing="7" RowSpacing="6" Margin="11,0">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                                <TextBlock Text="↓" FontSize="13" Foreground="{ThemeResource MonitorAccent}" VerticalAlignment="Center"/>
+                                <TextBlock Text="↓" FontSize="13" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.DownloadLabel, Mode=OneWay}" Style="{StaticResource CompactLabel}" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Column="2" Text="{x:Bind ViewModel.DownloadValue, Mode=OneWay}" Style="{StaticResource MonitorReadingValue}"/>
-                                <TextBlock Grid.Row="1" Text="↑" FontSize="13" Foreground="{ThemeResource MonitorUpload}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Row="1" Text="↑" FontSize="13" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="1" Grid.Column="1" Text="{x:Bind ViewModel.UploadLabel, Mode=OneWay}" Style="{StaticResource CompactLabel}" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="1" Grid.Column="2" Text="{x:Bind ViewModel.UploadValue, Mode=OneWay}" Style="{StaticResource MonitorReadingValue}"/>
                             </Grid>
                             <StackPanel Spacing="5" Margin="11,0">
                                 <Grid ColumnSpacing="6">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                    <FontIcon Glyph="&#xE950;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="{ThemeResource MonitorInk}"/>
+                                    <FontIcon Glyph="&#xE950;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
                                     <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.MemoryLabel, Mode=OneWay}" Style="{StaticResource CompactLabel}"/>
-                                    <TextBlock Grid.Column="2" Text="{x:Bind ViewModel.MemoryUsageValue, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource MonitorInk}"/>
+                                    <TextBlock Grid.Column="2" Text="{x:Bind ViewModel.MemoryUsageValue, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
                                 </Grid>
                                 <ProgressBar Value="{x:Bind ViewModel.MemoryPercent, Mode=OneWay}" Height="4" Maximum="100" CornerRadius="2"
-                                             Foreground="{ThemeResource MonitorAccent}" Background="{ThemeResource MonitorTrack}"/>
+                                             Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Background="{ThemeResource ControlStrongStrokeColorDefaultBrush}"/>
                             </StackPanel>
                         </StackPanel>
                         <StackPanel x:Name="ExpandedLayout" Spacing="7"
@@ -172,7 +138,7 @@
                                                 <Border Style="{StaticResource MonitorValueTile}">
                                                     <StackPanel Spacing="2" VerticalAlignment="Center">
                                                         <TextBlock Text="{x:Bind Value}" FontSize="17" FontWeight="SemiBold" TextAlignment="Center"
-                                                                   Foreground="{ThemeResource MonitorInk}"/>
+                                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
                                                         <TextBlock Text="{x:Bind Name}" Style="{StaticResource MonitorTileLabel}" ToolTipService.ToolTip="{x:Bind Name}"/>
                                                     </StackPanel>
                                                 </Border>
@@ -204,9 +170,9 @@
                                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:MonitorSensorItem">
                                                 <StackPanel Spacing="5" Padding="0,2">
                                                     <Grid Width="48" Height="48" HorizontalAlignment="Center">
-                                                        <Ellipse Margin="2" Stroke="{ThemeResource MonitorTrack}" StrokeThickness="4"/>
-                                                        <Path Data="M9,38 A21,21 0 1 1 39,9" Stroke="{ThemeResource MonitorAccent}" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                                                        <TextBlock Text="{x:Bind Value}" FontSize="10" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{ThemeResource MonitorInk}"/>
+                                                        <Ellipse Margin="2" Stroke="{ThemeResource ControlStrongStrokeColorDefaultBrush}" StrokeThickness="4"/>
+                                                        <Path Data="M9,38 A21,21 0 1 1 39,9" Stroke="{ThemeResource AccentTextFillColorPrimaryBrush}" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                                        <TextBlock Text="{x:Bind Value}" FontSize="10" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
                                                     </Grid>
                                                     <TextBlock Text="{x:Bind Name}" Style="{StaticResource MonitorTileLabel}" ToolTipService.ToolTip="{x:Bind Name}"/>
                                                 </StackPanel>
@@ -226,11 +192,11 @@
                                         <TextBlock Text="{x:Bind ViewModel.MemoryLabel, Mode=OneWay}" Style="{StaticResource MonitorSectionTitle}"/>
                                         <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.TotalMemory, Mode=OneWay}" Style="{StaticResource MonitorSectionUnit}"/>
                                     </Grid>
-                                    <Border Height="6" Background="{ThemeResource MonitorTrack}" CornerRadius="3"
+                                    <Border Height="6" Background="{ThemeResource ControlStrongStrokeColorDefaultBrush}" CornerRadius="3"
                                             AutomationProperties.Name="{x:Bind ViewModel.MemoryLabel, Mode=OneWay}" AutomationProperties.HelpText="{x:Bind ViewModel.MemoryValue, Mode=OneWay}">
                                         <Grid x:Name="MemoryBar">
                                             <Grid.ColumnDefinitions><ColumnDefinition x:Name="UsedMemoryColumn"/><ColumnDefinition x:Name="FreeMemoryColumn"/></Grid.ColumnDefinitions>
-                                            <Border Background="{ThemeResource MonitorAccent}" CornerRadius="3"/>
+                                            <Border Background="{ThemeResource AccentTextFillColorPrimaryBrush}" CornerRadius="3"/>
                                         </Grid>
                                     </Border>
                                     <Grid ColumnSpacing="6">
@@ -267,7 +233,7 @@
                                                 Visibility="{x:Bind IsVisible, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
                                             <StackPanel Spacing="8">
                                                 <TextBlock Text="{x:Bind Label, Mode=OneWay}" Style="{StaticResource MonitorSectionTitle}"/>
-                                                <extensions:SystemMonitorMetricChart Section="{x:Bind}" Foreground="{ThemeResource MonitorInk}"/>
+                                                <extensions:SystemMonitorMetricChart Section="{x:Bind}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                                                 <TextBlock Text="{x:Bind UnavailableLabel, Mode=OneWay}" Style="{StaticResource MonitorLabel}" TextAlignment="Center" TextWrapping="Wrap"
                                                            Visibility="{x:Bind IsEmpty, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                                             </StackPanel>
@@ -289,31 +255,31 @@
                                 <Grid ColumnSpacing="4">
                                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="1"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center">
-                                        <TextBlock Text="↓" FontSize="12" Foreground="{ThemeResource MonitorAccent}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="↓" FontSize="12" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
                                         <TextBlock Text="{x:Bind ViewModel.DownloadValue, Mode=OneWay}" Style="{StaticResource MonitorSectionTitle}"/>
                                     </StackPanel>
-                                    <Border Grid.Column="1" Height="12" Background="{ThemeResource MonitorOutline}"/>
+                                    <Border Grid.Column="1" Height="12" Background="{ThemeResource AppSurfaceStrokeBrush}"/>
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center">
-                                        <TextBlock Text="↑" FontSize="12" Foreground="{ThemeResource MonitorUpload}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="↑" FontSize="12" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center"/>
                                         <TextBlock Text="{x:Bind ViewModel.UploadValue, Mode=OneWay}" Style="{StaticResource MonitorSectionTitle}"/>
                                     </StackPanel>
                                 </Grid>
                             </Border>
                         </StackPanel>
-                        <TextBlock x:Name="ErrorText" Text="{x:Bind ViewModel.Error, Mode=OneWay}" FontSize="10" TextWrapping="Wrap" Foreground="{ThemeResource MonitorInk}"
+                        <TextBlock x:Name="ErrorText" Text="{x:Bind ViewModel.Error, Mode=OneWay}" FontSize="10" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                    Visibility="{x:Bind ViewModel.HasError, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.LiveSetting="Polite"/>
                     </StackPanel>
                 </ScrollViewer>
                 <Grid x:Name="Footer" Grid.Row="2" Margin="{StaticResource MonitorHorizontalInset}">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <Border Grid.ColumnSpan="3" Height="1" Background="{ThemeResource MonitorOutline}" VerticalAlignment="Top"/>
+                    <Border Grid.ColumnSpan="3" Height="1" Background="{ThemeResource AppSurfaceStrokeBrush}" VerticalAlignment="Top"/>
                     <Button x:Name="SettingsButton" Style="{StaticResource MonitorIconButton}" Click="Settings_Click" HorizontalAlignment="Left" VerticalAlignment="Bottom"
                             ToolTipService.ToolTip="{x:Bind ViewModel.SettingsLabel, Mode=OneWay}" AutomationProperties.Name="{x:Bind ViewModel.SettingsLabel, Mode=OneWay}">
                         <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE713;" FontSize="12"/>
                     </Button>
                     <Button x:Name="SizeButton" Grid.Column="1" VerticalAlignment="Bottom" Style="{StaticResource MonitorIconButton}" Click="Size_Click"
                             ToolTipService.ToolTip="{x:Bind ViewModel.ExpandLabel, Mode=OneWay}" AutomationProperties.Name="{x:Bind ViewModel.ExpandLabel, Mode=OneWay}">
-                        <Path Width="12" Height="12" Data="M0,4V0H4 M8,0H12V4 M12,8V12H8 M4,12H0V8" Stroke="{ThemeResource MonitorInk}" StrokeThickness="1"/>
+                        <Path Width="12" Height="12" Data="M0,4V0H4 M8,0H12V4 M12,8V12H8 M4,12H0V8" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1"/>
                     </Button>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
                         <Button x:Name="DiagnosticsButton" Style="{StaticResource MonitorIconButton}"

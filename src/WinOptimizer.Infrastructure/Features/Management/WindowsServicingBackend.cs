@@ -12,7 +12,7 @@ using WinOptimizer.Infrastructure.Features.Common.Services;
 namespace WinOptimizer.Infrastructure.Features.Management;
 
 /// <summary>Uses structured DISM PowerShell results, the shared DISM CLI runner and Unicode-safe SFC output.</summary>
-internal sealed class WindowsServicingBackend(IProcessExecutor processes, IDismProcessRunner dism, IFileSystemService files) : IWindowsServicingBackend
+internal sealed class WindowsServicingBackend(IConsoleProcessExecutor processes, IDismProcessRunner dism, IFileSystemService files) : IWindowsServicingBackend
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { RespectRequiredConstructorParameters = true };
     private const string ProgressPrefix = "WINOPT_PROGRESS:";
@@ -56,17 +56,34 @@ internal sealed class WindowsServicingBackend(IProcessExecutor processes, IDismP
         CancellationToken cancellationToken, Action<double>? progress = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (step is WindowsServicingStep.AnalyzeStore or WindowsServicingStep.Cleanup)
+        if (step == WindowsServicingStep.AnalyzeStore)
         {
-            var arguments = "/Online /English /NoRestart /Cleanup-Image " +
-                (step == WindowsServicingStep.AnalyzeStore ? "/AnalyzeComponentStore" : "/StartComponentCleanup" + (request.ResetBase ? " /ResetBase" : ""));
+            using var analysisLog = WindowsServicingLog.Open(files);
+            Action<string>? onDismOutput = progress == null ? null : line =>
+            {
+                if (DismProcessRunner.ReadProgressPercent(line) is { } percent) progress(percent);
+            };
+            var analysis = await processes.ExecuteWithConsoleInterruptAsync(Path.Combine(Environment.SystemDirectory, "dism.exe"),
+                "/Online /English /NoRestart /Cleanup-Image /AnalyzeComponentStore", onDismOutput, cancellationToken).ConfigureAwait(false);
+            var succeeded = analysis.ExitCode is 0 or 3010;
+            var output = analysis.StandardOutput + analysis.StandardError;
+            var store = succeeded ? ReadStoreAnalysis(output) : null;
+            if (store?.ReclaimablePackages is > 0 and var count && analysisLog != null)
+            {
+                var packages = await analysisLog.ReadReclaimablePackagesAsync(count, cancellationToken).ConfigureAwait(false);
+                store = store with { ReclaimablePackageIdentities = packages };
+            }
+            return new(step, succeeded, analysis.ExitCode, WindowsImageHealth.Unknown, analysis.ExitCode == 3010, output)
+            {
+                StoreAnalysis = store
+            };
+        }
+        if (step == WindowsServicingStep.Cleanup)
+        {
+            var arguments = "/Online /English /NoRestart /Cleanup-Image /StartComponentCleanup" + (request.ResetBase ? " /ResetBase" : "");
             var (code, output) = await dism.RunProcessWithProgressAsync(Path.Combine(Environment.SystemDirectory, "dism.exe"),
                 arguments, null, cancellationToken).ConfigureAwait(false);
-            var succeeded = code is 0 or 3010;
-            return new(step, succeeded, code, WindowsImageHealth.Unknown, code == 3010, output)
-            {
-                StoreAnalysis = succeeded && step == WindowsServicingStep.AnalyzeStore ? ReadStoreAnalysis(output) : null
-            };
+            return new(step, code is 0 or 3010, code, WindowsImageHealth.Unknown, code == 3010, output);
         }
         var payload = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(new
         { Step = step.ToString(), request.AllowWindowsUpdate, ReportProgress = progress != null }));
@@ -111,7 +128,7 @@ internal sealed class WindowsServicingBackend(IProcessExecutor processes, IDismP
         catch (JsonException ex) { throw new UtilityOperationException("Windows servicing returned invalid result data. " + result.StandardError, ex); }
     }
 
-    /// <summary>Reads the user-facing values from the DISM runner's English analysis.</summary>
+    /// <summary>Reads the user-facing values from DISM's English analysis.</summary>
     private static WindowsComponentStoreAnalysis? ReadStoreAnalysis(string output)
     {
         decimal? size = null;

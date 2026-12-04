@@ -71,6 +71,27 @@ public sealed class WindowsStatusViewModelTests : IDisposable
     }
 
     [Theory]
+    [InlineData(WindowsServicingState.Completed, "WindowsStatus_ReclaimableNamesUnavailable")]
+    [InlineData(WindowsServicingState.Failed, "WindowsStatus_OperationFailed")]
+    [InlineData(WindowsServicingState.RestartRequired, "WindowsStatus_RestartRequiredTitle")]
+    public async Task StoreAnalysisDisplaysItsOutcomeWithoutCreatingAResultsReport(WindowsServicingState state, string expectedText)
+    {
+        _service.Setup(service => service.RunAsync(It.IsAny<WindowsServicingRequest>(), It.IsAny<IProgress<WindowsServicingProgress>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((WindowsServicingRequest request, IProgress<WindowsServicingProgress>? _, CancellationToken _) =>
+                new WindowsServicingReport(request, DateTimeOffset.Now, state, WindowsImageHealth.Unknown,
+                    [new(WindowsServicingStep.AnalyzeStore, state == WindowsServicingState.Completed, null, WindowsImageHealth.Unknown, false, "DISM")
+                        { StoreAnalysis = state == WindowsServicingState.Completed ? new(null, true) { ReclaimablePackages = 2 } : null }]));
+        using var vm = Create();
+
+        await vm.RunCommand.ExecuteAsync("AnalyzeStore");
+
+        Assert.False(vm.ShowReport);
+        Assert.Null(vm.Report);
+        Assert.Equal(state, vm.StoreScanReport?.State);
+        Assert.Contains(expectedText, vm.StoreScanSummary);
+    }
+
+    [Theory]
     [InlineData(WinOptimizerMode.Builder)]
     [InlineData(WinOptimizerMode.ConfigReview)]
     public async Task TestAndReviewModesBlockEvenDiagnosticCommands(WinOptimizerMode mode)

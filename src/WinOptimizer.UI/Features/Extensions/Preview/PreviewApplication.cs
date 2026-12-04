@@ -5,7 +5,9 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
+using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Interfaces;
+using WinOptimizer.Core.Features.Common.Services;
 using WinOptimizer.Core.Features.Extensions;
 using WinOptimizer.Infrastructure.Features.Common.Services;
 using WinOptimizer.Infrastructure.Features.Extensions;
@@ -25,6 +27,9 @@ internal sealed class PreviewApplication : CompanionApplication
     private App? _app;
     private PreviewPopup? _popup;
     private PreviewSpaceInput? _input;
+    private LogService? _preferencesLog;
+    private InteractiveUserService? _preferencesUser;
+    private WidgetPreferencesWatcher? _preferencesWatcher;
     private Guid? _initialSettingsRequest;
     private ExplorerPreviewSelection.FocusedView? _pendingSelection;
     private bool _resolvingSelection;
@@ -42,16 +47,37 @@ internal sealed class PreviewApplication : CompanionApplication
     protected override void OnLaunched(App app, string? language)
     {
         _app = app;
-        app.Resources.MergedDictionaries.Add(new AppColorResources());
+        var colors = new AppColorResources();
+        app.Resources.MergedDictionaries.Add(colors);
         var localization = new LocalizationService(new FileSystemService());
         if (language is not null) localization.SetLanguage(language);
         var popup = _popup = CreatePreview(localization);
+        LoadAccentAsync(colors, popup.Window.DispatcherQueue);
         popup.Window.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
         {
             if (ReferenceEquals(_popup, popup)) popup.Surface.Measure(new Size(CompactSize.Width, CompactSize.Height));
         });
         if (_initialSettingsRequest is { } connection) ApplySettings(connection);
         else SetActive(true);
+    }
+
+    private async void LoadAccentAsync(AppColorResources colors, DispatcherQueue dispatcher)
+    {
+        var log = _preferencesLog = new LogService();
+        try
+        {
+            var user = await Task.Run(() => new InteractiveUserService(log, new ProcessExecutor()));
+            if (_popup is null) { user.Dispose(); return; }
+            _preferencesUser = user;
+            var store = new UserPreferencesService(log, user, new FileSystemService());
+            async Task RefreshAsync() => colors.ApplySavedColor(await store.ReadSnapshotAsync());
+            var preferencePath = AppDataPaths.Preferences(user);
+            if (Directory.Exists(Path.GetDirectoryName(preferencePath)))
+                _preferencesWatcher = new(user, dispatcher, RefreshAsync, log);
+            await RefreshAsync();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        { Trace.TraceWarning(ex.ToString()); }
     }
 
     protected override void Activate(AppActivationArguments arguments)
@@ -197,6 +223,9 @@ internal sealed class PreviewApplication : CompanionApplication
     private void Shutdown()
     {
         SetActive(false);
+        _preferencesWatcher?.Dispose();
+        _preferencesUser?.Dispose();
+        _preferencesLog?.Dispose();
         var popup = _popup;
         _popup = null;
         popup?.Window.Close();

@@ -13,6 +13,7 @@ to update the paths in its sign-in tasks.
 Closing the main window exits win-optimizer. SysMonitor and Notch stay active in
 the desktop widget companion. Select a widget’s settings icon to open its page
 in win-optimizer. Turn off both widget switches to exit the companion.
+SysMonitor and Notch use the app color selected in **Settings**.
 
 ## Monitor hardware with SysMonitor
 
@@ -27,7 +28,8 @@ option. Set the scale from 50% to 200%. The default is 100%. The app saves
 the settings automatically. Scale changes apply immediately.
 
 Expanded GPU, clock, power, voltage, and storage cards show charts with
-60 samples. Point to a chart legend to see the full sensor or device name.
+60 samples. Match the line patterns to the legend. Point to a legend entry to
+see the full sensor or device name.
 
 Low-level sensors use LibreHardwareMonitor. These sensors can require
 administrator permissions and PawnIO. Select the **PawnIO** link in Settings

@@ -85,6 +85,19 @@ public sealed class WindowsServicingTests
         Assert.Equal(100 * 60.0 / 90, secondPhaseStart.OverallPercent!.Value, precision: 6);
     }
 
+    [Fact]
+    public async Task StoreAnalysisPublishesIncreasingNativePercentages()
+    {
+        _backend.ReportNativeProgress = (_, report) =>
+        {
+            foreach (var percent in new[] { 0d, 15.5, 15.5, 10, 55, 120, double.NaN, 100 }) report(percent);
+        };
+        var updates = new ProgressRecorder();
+        await Create().RunAsync(new(WindowsServicingAction.AnalyzeStore), updates, CancellationToken.None);
+        Assert.Equal(new double?[] { null, 15.5, 55, 100 }, updates.Values.Select(update => update.OverallPercent));
+        Assert.All(updates.Values, update => Assert.Equal(WindowsServicingStep.AnalyzeStore, update.Step));
+    }
+
     private sealed class ProgressClock : TimeProvider
     {
         private long _timestamp;
@@ -173,10 +186,10 @@ public sealed class WindowsServicingTests
     }
 
     [Fact]
-    public async Task CleanupChecksHealthAndAnalyzesBeforeDeletingComponents()
+    public async Task CleanupChecksHealthBeforeDeletingComponents()
     {
         var report = await Create().RunAsync(new(WindowsServicingAction.Cleanup), null, CancellationToken.None);
-        Assert.Equal(new[] { WindowsServicingStep.CheckHealth, WindowsServicingStep.AnalyzeStore, WindowsServicingStep.Cleanup }, _visited);
+        Assert.Equal(new[] { WindowsServicingStep.CheckHealth, WindowsServicingStep.Cleanup }, _visited);
         Assert.False(report.Request.ResetBase);
     }
 
@@ -343,7 +356,7 @@ public sealed class WindowsServicingTests
     {
         string[] lines = ["WINOPT_PROGRESS:25", "WINOPT_PROGRESS:101", "WINOPT_PROGRESS:-1", "WINOPT_PROGRESS:80",
             """{"Success":true,"ExitCode":0,"Health":"Healthy","RestartNeeded":false,"Output":"Native result"}"""];
-        var process = new Mock<IProcessExecutor>();
+        var process = new Mock<IConsoleProcessExecutor>();
         process.Setup(executor => executor.ExecuteWithStreamingAsync(It.IsAny<string>(), It.IsAny<string>(),
                 It.IsAny<Action<string>>(), null, CancellationToken.None))
             .Callback<string, string, Action<string>, Action<string>?, CancellationToken>((_, _, output, _, _) =>
@@ -366,7 +379,7 @@ public sealed class WindowsServicingTests
     [InlineData(true)]
     public async Task BackendUsesStructuredHealthAndOnlyAllowsWindowsUpdateWithConsent(bool allowDownload)
     {
-        var process = new Mock<IProcessExecutor>();
+        var process = new Mock<IConsoleProcessExecutor>();
         string? encoded = null;
         process.Setup(executor => executor.ExecuteWithStreamingAsync(It.IsAny<string>(), It.IsAny<string>(), null, null, CancellationToken.None))
             .Callback<string, string, Action<string>?, Action<string>?, CancellationToken>((_, args, _, _, _) => encoded = args.Split(' ')[^1])
@@ -388,7 +401,7 @@ public sealed class WindowsServicingTests
     [Fact]
     public async Task InvalidToolJsonCannotMasqueradeAsSuccess()
     {
-        var process = new Mock<IProcessExecutor>();
+        var process = new Mock<IConsoleProcessExecutor>();
         process.Setup(executor => executor.ExecuteWithStreamingAsync(It.IsAny<string>(), It.IsAny<string>(), null, null, CancellationToken.None))
             .ReturnsAsync(new ProcessExecutionResult { StandardOutput = "{}" });
         var backend = new WindowsServicingBackend(process.Object, Mock.Of<IDismProcessRunner>(), Mock.Of<IFileSystemService>());
@@ -400,7 +413,7 @@ public sealed class WindowsServicingTests
     [InlineData("FutureState")]
     public async Task UnrecognizedHealthNeverBecomesAHealthyVerdict(string health)
     {
-        var process = new Mock<IProcessExecutor>();
+        var process = new Mock<IConsoleProcessExecutor>();
         process.Setup(executor => executor.ExecuteWithStreamingAsync(It.IsAny<string>(), It.IsAny<string>(), null, null, CancellationToken.None))
             .ReturnsAsync(new ProcessExecutionResult { StandardOutput = JsonSerializer.Serialize(new { Success = true, ExitCode = 0, Health = health, RestartNeeded = false, Output = "Native output" }) });
         var backend = new WindowsServicingBackend(process.Object, Mock.Of<IDismProcessRunner>(), Mock.Of<IFileSystemService>());
@@ -422,7 +435,7 @@ public sealed class WindowsServicingTests
         var files = new Mock<IFileSystemService>();
         files.Setup(service => service.FileExists(It.IsAny<string>())).Returns(true);
         files.Setup(service => service.OpenReadShared(It.IsAny<string>())).Returns(log);
-        var process = new Mock<IProcessExecutor>();
+        var process = new Mock<IConsoleProcessExecutor>();
         process.Setup(executor => executor.ExecuteWithStreamingAsync(It.IsAny<string>(), It.IsAny<string>(), null, null, CancellationToken.None))
             .Callback(() =>
             {
@@ -461,7 +474,7 @@ public sealed class WindowsServicingTests
         var files = new Mock<IFileSystemService>();
         files.Setup(service => service.FileExists(It.IsAny<string>())).Returns(true);
         files.Setup(service => service.OpenReadShared(It.IsAny<string>())).Returns(log);
-        var process = new Mock<IProcessExecutor>();
+        var process = new Mock<IConsoleProcessExecutor>();
         process.Setup(executor => executor.ExecuteWithStreamingAsync(It.IsAny<string>(), It.IsAny<string>(), null, null, CancellationToken.None))
             .Callback(() => log.Write(Encoding.UTF8.GetBytes("[SR] Beginning Verify and Repair transaction\n" + appended)))
             .ReturnsAsync(new ProcessExecutionResult { StandardOutput = JsonSerializer.Serialize(new
@@ -475,14 +488,24 @@ public sealed class WindowsServicingTests
     }
 
     [Fact]
-    public async Task AnalysisUsesTheSharedDismRunnerWithFixedOnlineArguments()
+    public async Task AnalysisUsesInterruptibleDismAndReadsItsProgress()
     {
-        var runner = new Mock<IDismProcessRunner>();
-        runner.Setup(dism => dism.RunProcessWithProgressAsync(It.IsAny<string>(), It.IsAny<string>(), null, CancellationToken.None)).ReturnsAsync((3010, "Restart required"));
-        var backend = new WindowsServicingBackend(Mock.Of<IProcessExecutor>(), runner.Object, Mock.Of<IFileSystemService>());
-        var result = await backend.RunStepAsync(WindowsServicingStep.AnalyzeStore, new(WindowsServicingAction.AnalyzeStore), CancellationToken.None);
+        var process = new Mock<IConsoleProcessExecutor>(MockBehavior.Strict);
+        process.Setup(executor => executor.ExecuteWithConsoleInterruptAsync(Path.Combine(Environment.SystemDirectory, "dism.exe"),
+            "/Online /English /NoRestart /Cleanup-Image /AnalyzeComponentStore", It.IsAny<Action<string>>(), CancellationToken.None))
+            .Callback<string, string, Action<string>, CancellationToken>((_, _, output, _) =>
+            {
+                output("Deployment Image Servicing and Management tool");
+                output("[=========             16.4%                               ]");
+            })
+            .ReturnsAsync(new ProcessExecutionResult { ExitCode = 3010, StandardOutput = "Restart required" });
+        var backend = new WindowsServicingBackend(process.Object, Mock.Of<IDismProcessRunner>(), Mock.Of<IFileSystemService>());
+        var updates = new List<double>();
+        var result = await backend.RunStepAsync(WindowsServicingStep.AnalyzeStore, new(WindowsServicingAction.AnalyzeStore),
+            CancellationToken.None, updates.Add);
         Assert.True(result.Succeeded); Assert.True(result.RestartNeeded);
-        runner.Verify(dism => dism.RunProcessWithProgressAsync(It.IsAny<string>(), "/Online /English /NoRestart /Cleanup-Image /AnalyzeComponentStore", null, CancellationToken.None), Times.Once);
+        Assert.Equal(16.4, Assert.Single(updates));
+        process.VerifyAll();
     }
 
     [Theory]
@@ -498,10 +521,10 @@ public sealed class WindowsServicingTests
     {
         var output = $"Windows Explorer Reported Size of Component Store : 15.00 GB\r\nActual Size of Component Store : {size}\r\nComponent Store Cleanup Recommended : {advice}";
         if (packages != null) output += $"\r\nNumber of Reclaimable Packages : {packages}";
-        var runner = new Mock<IDismProcessRunner>();
-        runner.Setup(dism => dism.RunProcessWithProgressAsync(It.IsAny<string>(), It.IsAny<string>(), null, CancellationToken.None))
-            .ReturnsAsync((exitCode, output));
-        var backend = new WindowsServicingBackend(Mock.Of<IProcessExecutor>(), runner.Object, Mock.Of<IFileSystemService>());
+        var process = new Mock<IConsoleProcessExecutor>();
+        process.Setup(executor => executor.ExecuteWithConsoleInterruptAsync(It.IsAny<string>(), It.IsAny<string>(), null, CancellationToken.None))
+            .ReturnsAsync(new ProcessExecutionResult { ExitCode = exitCode, StandardOutput = output });
+        var backend = new WindowsServicingBackend(process.Object, Mock.Of<IDismProcessRunner>(), Mock.Of<IFileSystemService>());
 
         var result = await backend.RunStepAsync(WindowsServicingStep.AnalyzeStore, new(WindowsServicingAction.AnalyzeStore), CancellationToken.None);
 
@@ -509,6 +532,51 @@ public sealed class WindowsServicingTests
             ? new(expectedSize, expectedAdvice) { ReclaimablePackages = expectedPackages } : null;
         Assert.Equal(expected, result.StoreAnalysis);
         Assert.Equal(output, result.Output);
+    }
+
+    [Theory]
+    [InlineData("matching", true)]
+    [InlineData("count-mismatch", false)]
+    [InlineData("missing-identity", false)]
+    [InlineData("missing-completion", false)]
+    [InlineData("other-session", false)]
+    [InlineData("other-analysis", false)]
+    public async Task AnalysisListsOnlyPackagesFromOneCompletedCbsAnalysis(string evidence, bool identified)
+    {
+        const string first = "Example-A~0123456789abcdef~amd64~~10.0.1.0";
+        const string second = "Example-B~0123456789abcdef~amd64~~10.0.2.0";
+        const string session = "1_2";
+        const string start = "CBS    Analyze: processing started.  Client: DISM Package Manager Provider, Session: ";
+        const string packageSuffix = "] is a top-level package and is deeply superseded";
+        using var log = new MemoryStream();
+        log.Write(Encoding.UTF8.GetBytes(start + "1_0\n"));
+        var files = new Mock<IFileSystemService>();
+        files.Setup(service => service.FileExists(It.IsAny<string>())).Returns(true);
+        files.Setup(service => service.OpenReadShared(It.IsAny<string>())).Returns(log);
+        var process = new Mock<IConsoleProcessExecutor>();
+        process.Setup(executor => executor.ExecuteWithConsoleInterruptAsync(It.IsAny<string>(), It.IsAny<string>(), null, CancellationToken.None))
+            .Callback(() =>
+            {
+                var lines = new List<string> { start + session, "CBS    [" + second + packageSuffix };
+                if (evidence != "missing-identity") lines.Add("CBS    [" + first + packageSuffix);
+                var cbsCount = evidence == "count-mismatch" ? 3 : 2;
+                lines.Add($"CBS    Analyze: Component store analysis complete Explorer size: 80 Superseded Packages: {cbsCount} Cleanup recommended: 1");
+                if (evidence != "missing-completion")
+                {
+                    var completedSession = evidence == "other-session" ? "1_1" : session;
+                    lines.Add($"CBS    Analyze: processing complete.  Session: {completedSession} [HRESULT = 0x00000000 - S_OK]");
+                }
+                if (evidence == "other-analysis") lines.Add(start + "1_3");
+                log.Write(Encoding.UTF8.GetBytes(string.Join('\n', lines) + "\n"));
+            })
+            .ReturnsAsync(new ProcessExecutionResult { StandardOutput = "Number of Reclaimable Packages : 2" });
+        var backend = new WindowsServicingBackend(process.Object, Mock.Of<IDismProcessRunner>(), files.Object);
+
+        var result = await backend.RunStepAsync(WindowsServicingStep.AnalyzeStore, new(WindowsServicingAction.AnalyzeStore), CancellationToken.None);
+
+        var analysis = Assert.IsType<WindowsComponentStoreAnalysis>(result.StoreAnalysis);
+        Assert.Equal(2, analysis.ReclaimablePackages);
+        Assert.Equal(identified ? new[] { first, second } : [], analysis.ReclaimablePackageIdentities);
     }
 
     [Theory]
@@ -522,9 +590,13 @@ public sealed class WindowsServicingTests
     public async Task BackendForwardsCancellationToEveryNativeTool(WindowsServicingStep step)
     {
         using var cancellation = new CancellationTokenSource();
-        var process = new Mock<IProcessExecutor>(MockBehavior.Strict);
+        var process = new Mock<IConsoleProcessExecutor>(MockBehavior.Strict);
         var runner = new Mock<IDismProcessRunner>(MockBehavior.Strict);
-        if (step is WindowsServicingStep.AnalyzeStore or WindowsServicingStep.Cleanup)
+        if (step == WindowsServicingStep.AnalyzeStore)
+            process.Setup(executor => executor.ExecuteWithConsoleInterruptAsync(It.IsAny<string>(), It.IsAny<string>(), null, cancellation.Token))
+                .Callback(() => cancellation.Cancel())
+                .ThrowsAsync(new OperationCanceledException(cancellation.Token));
+        else if (step == WindowsServicingStep.Cleanup)
             runner.Setup(dism => dism.RunProcessWithProgressAsync(It.IsAny<string>(), It.IsAny<string>(), null, cancellation.Token))
                 .Callback(() => cancellation.Cancel())
                 .ThrowsAsync(new OperationCanceledException(cancellation.Token));
@@ -546,7 +618,7 @@ public sealed class WindowsServicingTests
     {
         var runner = new Mock<IDismProcessRunner>();
         runner.Setup(dism => dism.RunProcessWithProgressAsync(It.IsAny<string>(), arguments, null, CancellationToken.None)).ReturnsAsync((0, "Cleanup completed"));
-        var backend = new WindowsServicingBackend(Mock.Of<IProcessExecutor>(), runner.Object, Mock.Of<IFileSystemService>());
+        var backend = new WindowsServicingBackend(Mock.Of<IConsoleProcessExecutor>(), runner.Object, Mock.Of<IFileSystemService>());
         var result = await backend.RunStepAsync(WindowsServicingStep.Cleanup, new(WindowsServicingAction.Cleanup, ResetBase: resetBase), CancellationToken.None);
         Assert.True(result.Succeeded);
         runner.Verify(dism => dism.RunProcessWithProgressAsync(It.IsAny<string>(), arguments, null, CancellationToken.None), Times.Once);

@@ -92,6 +92,7 @@ public sealed partial class ConnectionPage : Page
                 {
                     segment = new Polyline { Stroke = download ? ReceivedLegend.Background : SentLegend.Background,
                         StrokeThickness = 2, StrokeLineJoin = PenLineJoin.Round, IsHitTestVisible = false };
+                    if (download) segment.StrokeDashArray = new DoubleCollection { 3, 2 };
                     LiveChart.Children.Add(segment);
                     segment.Points.Add(new Point(X(interval.Start), Y(value.Value)));
                 }

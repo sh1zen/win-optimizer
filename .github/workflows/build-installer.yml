@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   installer:
-    name: Build, test and package Windows x64
+    name: Build Release for Windows x86 and x64, test and package x64
     # This image includes VS 2026/MSBuild 18, desktop workloads and Inno Setup 6.
     runs-on: windows-2025
     timeout-minutes: 60
@@ -78,7 +78,22 @@ jobs:
           ./tests/test-runner.tests.ps1
           ./tests/packaging.tests.ps1
 
-      - name: Build application, run tests and create installer
+      - name: Build and verify Windows x86 Release
+        env:
+          PACKAGE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          ./build.ps1 -Configuration Release -Platform x86 -Version $env:PACKAGE_VERSION
+          $executable = [IO.File]::OpenRead((Join-Path $PWD 'build/x86/win-optimizer.exe'))
+          try {
+            $reader = [Reflection.PortableExecutable.PEReader]::new($executable, [Reflection.PortableExecutable.PEStreamOptions]::LeaveOpen)
+            try {
+              if ($reader.PEHeaders.CoffHeader.Machine -ne [Reflection.PortableExecutable.Machine]::I386) {
+                throw 'Expected an x86 executable at build/x86/win-optimizer.exe.'
+              }
+            } finally { $reader.Dispose() }
+          } finally { $executable.Dispose() }
+
+      - name: Build Windows x64 Release, run tests and create installer
         env:
           PACKAGE_VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -122,6 +137,7 @@ jobs:
           path: |
             build/test-results/**/*.trx
             build/logs/**
+            build/x86/logs/**
           if-no-files-found: warn
           overwrite: true
           retention-days: 14

@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -15,6 +16,7 @@ using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.Core.Features.Disks;
+using WinOptimizer.Core.Features.Extensions;
 using WinOptimizer.Core.Features.SystemInformation.Interfaces;
 using WinOptimizer.Core.Features.SystemInformation.Models;
 using WinOptimizer.Infrastructure.Features.Common.Services;
@@ -39,6 +41,12 @@ namespace WinOptimizer.UI.Tests.Services;
 /// <summary>Checks the production startup frame boundary on a native WinUI dispatcher.</summary>
 public sealed class StartupPresentationTests
 {
+    private static async Task WaitUntilAsync(Func<bool> ready)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (!ready()) await Task.Delay(15, deadline.Token);
+    }
+
     /// <summary>Checks the real hosts toolbar at both desktop and compact widths.</summary>
     [Fact]
     public async Task HostsEditorAlignsTheCountAndActionsAboveTheEditor()
@@ -672,6 +680,17 @@ public sealed class StartupPresentationTests
         var orchestrator = WinOptimizer.UI.App.Services.GetRequiredService<Mock<IStartupOrchestrator>>();
         orchestrator.Invocations.Clear();
         var inventory = WinOptimizer.UI.App.Services.GetRequiredService<Mock<ISystemInformationService>>();
+        var volumes = await inventory.Object.ReadSectionsAsync([SystemInformationCategory.Volumes], default);
+        var driveSection = Assert.Single(volumes);
+        var drive = Assert.Single(driveSection.Items);
+        var updatedVolumes = new[] { driveSection with
+        {
+            Items = [drive with { Properties = drive.Properties.Select(property => property.LabelKey == "SystemInfo_Field_FreeSpace"
+                ? property with { Value = new SystemInformationNumber(60, SystemInformationUnit.Bytes) } : property).ToArray() }]
+        } };
+        inventory.Setup(service => service.ReadSectionsAsync(
+            It.Is<IReadOnlyCollection<SystemInformationCategory>>(requested => requested.Count == 1 &&
+                requested.Contains(SystemInformationCategory.Volumes)), It.IsAny<CancellationToken>())).ReturnsAsync(updatedVolumes);
         inventory.Invocations.Clear();
         var dashboardClock = WinOptimizer.UI.App.Services.GetRequiredService<Mock<TimeProvider>>();
         dashboardClock.Setup(clock => clock.GetTimestamp()).Returns(0L);
@@ -730,7 +749,19 @@ public sealed class StartupPresentationTests
             Assert.Same(page, frame.Content);
             for (var attempt = 0; attempt < 3; attempt++)
                 await StartupUiCoordinator.RunAfterFirstRenderAsync(frame, () => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(5));
-            inventory.Verify(service => service.ReadSectionsAsync(It.IsAny<IReadOnlyCollection<SystemInformationCategory>>(), It.IsAny<CancellationToken>()), Times.Once);
+            Assert.Equal(40d, page.ViewModel.Metrics[2].Percent);
+            Assert.Contains("60 B", page.ViewModel.Metrics[2].Detail);
+            Assert.Contains("Example processor", page.ViewModel.GetCopyText());
+            inventory.Verify(service => service.ReadSectionsAsync(It.Is<IReadOnlyCollection<SystemInformationCategory>>(
+                categories => categories.Count == 1 && categories.Contains(SystemInformationCategory.Volumes)), It.IsAny<CancellationToken>()), Times.Once);
+
+            var refresh = Assert.IsType<Button>(page.FindName("RefreshInventory"));
+            Assert.True(refresh.IsEnabled);
+            var invokeRefresh = Assert.IsAssignableFrom<IInvokeProvider>(new ButtonAutomationPeer(refresh).GetPattern(PatternInterface.Invoke));
+            invokeRefresh.Invoke();
+            await WaitUntilAsync(() => page.ViewModel.Metrics[2].Percent == 75);
+            inventory.Verify(service => service.ReadSectionsAsync(It.Is<IReadOnlyCollection<SystemInformationCategory>>(
+                categories => categories.Count == 6), It.IsAny<CancellationToken>()), Times.Exactly(2));
 
             dashboardClock.Setup(clock => clock.GetTimestamp()).Returns(TimeSpan.FromSeconds(31).Ticks);
             frame.GoForward();
@@ -738,13 +769,20 @@ public sealed class StartupPresentationTests
             frame.GoBack();
             for (var attempt = 0; attempt < 3; attempt++)
                 await StartupUiCoordinator.RunAfterFirstRenderAsync(frame, () => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(5));
-            inventory.Verify(service => service.ReadSectionsAsync(It.IsAny<IReadOnlyCollection<SystemInformationCategory>>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+            inventory.Verify(service => service.ReadSectionsAsync(It.Is<IReadOnlyCollection<SystemInformationCategory>>(
+                categories => categories.Count == 6), It.IsAny<CancellationToken>()), Times.Exactly(3));
         }
-        finally { window.Close(); }
+        finally
+        {
+            inventory.Setup(service => service.ReadSectionsAsync(
+                It.Is<IReadOnlyCollection<SystemInformationCategory>>(requested => requested.Count == 1 &&
+                    requested.Contains(SystemInformationCategory.Volumes)), It.IsAny<CancellationToken>())).ReturnsAsync(volumes);
+            window.Close();
+        }
     }
 
     [Fact]
-    public void DashboardGaugeUpdatesAtDisplayedPrecision()
+    public void DashboardMetricDistinguishesZeroFromMissingReadings()
     {
         var gauge = new DashboardMetric(FluentIcons.Common.Icon.Ram);
         var changed = new List<string?>();
@@ -752,16 +790,92 @@ public sealed class StartupPresentationTests
 
         gauge.UpdateUsage(27.1);
         Assert.Equal(27, gauge.Percent);
-        Assert.Equal([nameof(DashboardMetric.Percent), nameof(DashboardMetric.Readout)], changed);
+        Assert.Equal([nameof(DashboardMetric.Percent), nameof(DashboardMetric.Readout), nameof(DashboardMetric.HasReading)], changed);
         changed.Clear();
         gauge.UpdateUsage(27.3);
         Assert.Empty(changed);
 
         gauge.UpdateUsage(0);
+        Assert.True(gauge.HasReading);
         Assert.NotEqual("—", gauge.Readout);
+        gauge.UpdateUsage(double.NaN);
+        Assert.False(gauge.HasReading);
         gauge.UpdateUsage(null);
         Assert.Equal(0, gauge.Percent);
         Assert.Equal("—", gauge.Readout);
+    }
+
+    [Fact]
+    public async Task DashboardReportsFailedInventoryAndSupportsRetry()
+    {
+        var inventory = new Mock<ISystemInformationService>();
+        inventory.SetupSequence(service => service.ReadSectionsAsync(
+                It.IsAny<IReadOnlyCollection<SystemInformationCategory>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new SystemInformationException("Inventory provider failed"))
+            .ReturnsAsync([new(SystemInformationCategory.Windows, [new("Example Windows", [])], null)]);
+        var localization = new Mock<ILocalizationService>();
+        localization.Setup(text => text.GetString(It.IsAny<string>())).Returns((string key) => key);
+        var dashboard = new DashboardViewModel(inventory.Object, Mock.Of<ISystemMonitorService>(), Mock.Of<IInteractiveUserService>(),
+            localization.Object, Mock.Of<ILogService>(), Mock.Of<IApplicationModeService>(), TimeProvider.System);
+
+        await dashboard.LoadInventoryAsync(default);
+
+        Assert.Equal("Dashboard_InventoryUnavailable", dashboard.InventoryWarning);
+        Assert.False(dashboard.CanCopy);
+        Assert.True(dashboard.CanRefresh);
+        Assert.False(dashboard.Metrics[2].HasReading);
+
+        await dashboard.LoadInventoryAsync(default, forceRefresh: true);
+
+        Assert.Equal("SystemInfo_Partial", dashboard.InventoryWarning);
+        Assert.True(dashboard.CanCopy);
+        Assert.Contains("Example Windows", dashboard.GetCopyText());
+    }
+
+    [Fact]
+    public async Task DashboardClearsFailedSamplesAndResumesOnTheNextReading()
+    {
+        var monitor = new Mock<ISystemMonitorService>();
+        monitor.SetupSequence(service => service.ReadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SystemMonitorSnapshot(DateTimeOffset.UnixEpoch, 25, 100, 25, null, null, [], [], []))
+            .ThrowsAsync(new IOException("Counter unavailable"))
+            .ReturnsAsync(new SystemMonitorSnapshot(DateTimeOffset.UnixEpoch, 0, 100, 60, null, null, [], [], []));
+        monitor.Setup(service => service.StopAsync()).Returns(Task.CompletedTask);
+        var clock = new Mock<TimeProvider>();
+        TimerCallback? tick = null;
+        object? tickState = null;
+        clock.Setup(provider => provider.CreateTimer(It.IsAny<TimerCallback>(), It.IsAny<object?>(),
+            TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2)))
+            .Returns((TimerCallback callback, object? state, TimeSpan _, TimeSpan _) =>
+            {
+                tick = callback;
+                tickState = state;
+                return Mock.Of<ITimer>();
+            });
+        var dashboard = new DashboardViewModel(Mock.Of<ISystemInformationService>(), monitor.Object, Mock.Of<IInteractiveUserService>(),
+            WinOptimizer.UI.App.Services.GetRequiredService<ILocalizationService>(), Mock.Of<ILogService>(),
+            Mock.Of<IApplicationModeService>(), clock.Object);
+        using var cancellation = new CancellationTokenSource();
+        var sampling = dashboard.WatchUsageAsync(cancellation.Token);
+        try
+        {
+            Assert.Equal(25, dashboard.Metrics[0].Percent);
+            Assert.Equal(75, dashboard.Metrics[1].Percent);
+            var trigger = Assert.IsType<TimerCallback>(tick);
+
+            trigger(tickState);
+            await WaitUntilAsync(() => !dashboard.Metrics[0].HasReading && !dashboard.Metrics[1].HasReading);
+
+            trigger(tickState);
+            await WaitUntilAsync(() => dashboard.Metrics[0].HasReading && dashboard.Metrics[1].Percent == 40);
+            Assert.Equal(0, dashboard.Metrics[0].Percent);
+        }
+        finally
+        {
+            cancellation.Cancel();
+            await sampling.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        monitor.Verify(service => service.StopAsync(), Times.Once);
     }
 
     [Fact]
@@ -830,12 +944,6 @@ public sealed class StartupPresentationTests
                 search.Text = "Nav_Dashboard";
                 Invoke(new ButtonAutomationPeer(queryButton));
             });
-
-            static async Task WaitUntilAsync(Func<bool> ready)
-            {
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                while (!ready()) await Task.Delay(15, deadline.Token);
-            }
 
             var dashboard = frame.Content;
             Assert.True(input.Focus(FocusState.Programmatic));
@@ -1112,6 +1220,7 @@ public sealed class StartupPresentationTests
         var service = WinOptimizer.UI.App.Services.GetRequiredService<Mock<IDiskToolsService>>();
         service.Setup(tools => tools.GetUsbDisksAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<UsbDisk>());
         service.Setup(tools => tools.GetVolumesAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<string>());
+        service.Setup(tools => tools.GetRecoveryVolumesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<DiskRecoveryVolume>());
         (string title, string panel)[] tools =
         [
             ("Disks_Delete", "DeletePanel"),
@@ -1119,7 +1228,7 @@ public sealed class StartupPresentationTests
             ("Disks_Shadow", "ShadowPanel"),
             ("Disks_Hash", "HashPanel"),
             ("Disks_Usb", "UsbPanel"),
-            ("Disks_Recovery", "RecoveryPanel"),
+            ("Disks_Recovery", "VolumeChooser"),
             ("Disks_Optimize", "OptimizePanel")
         ];
         var frame = new Frame();
@@ -1141,13 +1250,23 @@ public sealed class StartupPresentationTests
                 var command = Assert.IsAssignableFrom<System.Windows.Input.ICommand>(control.Command);
                 Assert.True(command.CanExecute(control.CommandParameter));
                 command.Execute(control.CommandParameter);
-                var detail = Assert.IsType<DiskToolPage>(frame.Content);
+                var detail = Assert.IsAssignableFrom<Page>(frame.Content);
                 await StartupUiCoordinator.RunAfterFirstRenderAsync(detail, () => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(5));
                 Assert.Equal("Disks", router.GetTagForCurrentPage(frame.CurrentSourcePageType));
                 Assert.Equal(tools[index].title, Assert.IsType<PageHeader>(detail.FindName("ToolHeader")).Title);
-                foreach (var (_, panel) in tools)
-                    Assert.Equal(panel == tools[index].panel ? Visibility.Visible : Visibility.Collapsed,
-                        Assert.IsAssignableFrom<FrameworkElement>(detail.FindName(panel)).Visibility);
+                if (detail is DiskRecoveryPage)
+                {
+                    Assert.Equal("Disks_Recovery", tools[index].title);
+                    Assert.Equal(Visibility.Visible, Assert.IsAssignableFrom<FrameworkElement>(detail.FindName("VolumeChooser")).Visibility);
+                    Assert.Equal(Visibility.Collapsed, Assert.IsType<Border>(detail.FindName("Results")).Visibility);
+                }
+                else
+                {
+                    Assert.IsType<DiskToolPage>(detail);
+                    foreach (var (_, panel) in tools.Where(entry => entry.panel != "VolumeChooser"))
+                        Assert.Equal(panel == tools[index].panel ? Visibility.Visible : Visibility.Collapsed,
+                            Assert.IsAssignableFrom<FrameworkElement>(detail.FindName(panel)).Visibility);
+                }
 
                 Assert.True(frame.CanGoBack);
                 frame.GoBack();
@@ -1164,12 +1283,21 @@ public sealed class StartupPresentationTests
     }
 
     [Fact]
-    public async Task DisksSearchOpensTheHashToolAndRunsItsButton()
+    public async Task DisksSearchOpensTheHashDropAreaAndCalculatesSelectedTargets()
     {
         const string path = @"X:\example\file.txt";
+        const string folder = @"X:\example\folder";
+        const string missing = @"X:\example\missing.txt";
         var digest = new string('A', 64);
+        var folderDigest = new string('B', 64);
         var service = WinOptimizer.UI.App.Services.GetRequiredService<Mock<IDiskToolsService>>();
+        var picker = Mock.Get(WinOptimizer.UI.App.Services.GetRequiredService<IFilePickerService>());
+        picker.SetupSequence(dialog => dialog.PickFilesOrFolders("Disks_Hash", "Disks_SelectFolders"))
+            .Returns([path]).Returns([path, missing, folder, path]).Returns([]);
         service.Setup(tools => tools.HashAsync(path, "", It.IsAny<CancellationToken>())).ReturnsAsync(new DiskHash(digest, null));
+        service.Setup(tools => tools.HashAsync(path, digest, It.IsAny<CancellationToken>())).ReturnsAsync(new DiskHash(digest, true));
+        service.Setup(tools => tools.HashAsync(folder, digest, It.IsAny<CancellationToken>())).ReturnsAsync(new DiskHash(folderDigest, false));
+        service.Setup(tools => tools.HashAsync(missing, digest, It.IsAny<CancellationToken>())).ThrowsAsync(new FileNotFoundException("Missing target."));
         var search = WinOptimizer.UI.App.Services.GetRequiredService<ProgramSearchService>();
         var match = Assert.Single(await search.FindAsync("Disks_Hash", default), result => result.Title == "Disks_Hash");
         var frame = new Frame();
@@ -1184,22 +1312,270 @@ public sealed class StartupPresentationTests
             Assert.Equal("Disks", router.GetTagForCurrentPage(frame.CurrentSourcePageType));
             var hashPanel = Assert.IsType<StackPanel>(page.FindName("HashPanel"));
             Assert.Equal(Visibility.Visible, hashPanel.Visibility);
-            Assert.IsType<TextBox>(page.FindName("TargetPath")).Text = path;
-            var calculate = Assert.Single(hashPanel.Children.OfType<Button>());
-            Assert.IsAssignableFrom<IInvokeProvider>(new ButtonAutomationPeer(calculate).GetPattern(PatternInterface.Invoke)).Invoke();
+            Assert.Equal(Visibility.Collapsed, Assert.IsType<StackPanel>(page.FindName("PathPanel")).Visibility);
+            var dropArea = Assert.IsType<Button>(page.FindName("HashDropArea"));
+            var calculate = Assert.IsType<Button>(page.FindName("CalculateHash"));
+            var selection = Assert.IsType<ListView>(page.FindName("HashTargets"));
+            Assert.True(dropArea.AllowDrop);
+            Assert.False(calculate.IsEnabled);
+            Invoke(dropArea);
+            await WaitUntilAsync(() => calculate.IsEnabled);
+            Assert.Equal(path, Assert.Single(selection.Items.Cast<string>()));
+            Invoke(calculate);
 
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            while (!page.ViewModel.Result.Contains(digest, StringComparison.Ordinal))
-                await Task.Delay(10, timeout.Token);
+            await WaitUntilAsync(() => page.ViewModel.Result.Contains(digest, StringComparison.Ordinal));
             service.Verify(tools => tools.HashAsync(path, "", It.IsAny<CancellationToken>()), Times.Once);
+
+            Invoke(dropArea);
+            await WaitUntilAsync(() => selection.Items.Count == 3);
+            Invoke(dropArea);
+            await WaitUntilAsync(() => picker.Invocations.Count(call => call.Method.Name == nameof(IFilePickerService.PickFilesOrFolders)) == 3);
+            Assert.Equal([path, missing, folder], selection.Items.Cast<string>());
+            Assert.IsType<TextBox>(page.FindName("ExpectedHash")).Text = digest;
+            Invoke(calculate);
+            await WaitUntilAsync(() => page.ViewModel.Result.Contains(folderDigest, StringComparison.Ordinal));
+            Assert.Equal(InfoBarSeverity.Warning, page.ViewModel.Severity);
+            Assert.Contains("Missing target.", page.ViewModel.Result, StringComparison.Ordinal);
+            Assert.Contains("Disks_HashMatch", page.ViewModel.Result, StringComparison.Ordinal);
+            Assert.Contains("Disks_HashMismatch", page.ViewModel.Result, StringComparison.Ordinal);
+            service.Verify(tools => tools.HashAsync(folder, digest, It.IsAny<CancellationToken>()), Times.Once);
 
             Assert.True(NavigationRouter.NavigateToDestination(frame, typeof(DiskToolPage), DiskTool.Permissions));
             Assert.Empty(Assert.IsType<DiskToolPage>(frame.Content).ViewModel.Result);
             frame.GoBack();
-            Assert.Contains(digest, Assert.IsType<DiskToolPage>(frame.Content).ViewModel.Result, StringComparison.Ordinal);
+            Assert.Contains(folderDigest, Assert.IsType<DiskToolPage>(frame.Content).ViewModel.Result, StringComparison.Ordinal);
         }
-        finally { window.Close(); }
+        finally
+        {
+            picker.Reset();
+            window.Close();
+        }
+
+        static void Invoke(Button button) =>
+            Assert.IsAssignableFrom<IInvokeProvider>(new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
     }
+
+    [Fact]
+    public async Task DiskRecoveryScansBeforeSelectionAndRestoresTheFilteredFileOnItsSource()
+    {
+        const string source = @"X:\";
+        const string destination = @"X:\Restored";
+        const string desktop = @"Users\Example\Desktop";
+        var services = WinOptimizer.UI.App.Services;
+        var tools = services.GetRequiredService<Mock<IDiskToolsService>>();
+        var picker = Mock.Get(services.GetRequiredService<IFilePickerService>());
+        var dialogs = Mock.Get(services.GetRequiredService<IDialogService>());
+        var tasks = Mock.Get(services.GetRequiredService<ITaskProgressService>());
+        tools.Setup(service => service.GetRecoveryVolumesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new DiskRecoveryVolume(source, "Test drive", "NTFS", 100, 25)]);
+        picker.Setup(service => service.PickFolder("Disks_RestoreDestination")).Returns(destination);
+        dialogs.SetupSequence(service => service.ShowConfirmationAsync(It.Is<ConfirmationRequest>(request =>
+            request.Title == "Recovery_SameVolume" && request.Items != null && request.Items.Contains(destination))))
+            .ReturnsAsync(new ConfirmationResponse { Confirmed = false })
+            .ReturnsAsync(new ConfirmationResponse { Confirmed = true });
+        tasks.Setup(service => service.StartTask("Disks_Recovery", true, true, true))
+            .Returns(() => new CancellationTokenSource());
+        var scan = new TestDiskRecoveryScan(source,
+        [
+            new DiskRecoveryItem(0, "travel.JPG", "Photos", 1200, null, false),
+            new DiskRecoveryItem(1, "report.pdf", "Reports", 400, null, false),
+            new DiskRecoveryItem(2, "scan.txt", @"Reports\Archive", 300, null, false),
+            new DiskRecoveryItem(3, "partial.txt", desktop, 300, null, false) { AvailableBytes = 150 },
+            new DiskRecoveryItem(4, "missing.pdf", desktop, 300, null, false) { AvailableBytes = null },
+            new DiskRecoveryItem(5, "unplaced.log", null, 300, null, false)
+        ]) { DesktopFolder = desktop };
+        var scanned = new TaskCompletionSource<DiskRecoveryScan>(TaskCreationOptions.RunContinuationsAsynchronously);
+        tools.Setup(service => service.ScanDeletedFilesAsync(source, It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .Returns(scanned.Task);
+        tools.Setup(service => service.RecoverDeletedFilesAsync(scan, It.Is<IReadOnlyCollection<int>>(ids => ids.SequenceEqual(new[] { 0 })),
+                destination, It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DiskRecoveryResult(destination, [0], [], false));
+
+        var search = services.GetRequiredService<ProgramSearchService>();
+        var match = Assert.Single(await search.FindAsync("Disks_Recovery", default), result => result.Title == "Disks_Recovery");
+        var frame = new Frame();
+        var window = new Window { Content = frame };
+        try
+        {
+            Assert.True(NavigationRouter.NavigateToDestination(frame, match.Entry.PageType, match.Entry.Parameter));
+            var page = Assert.IsType<DiskRecoveryPage>(frame.Content);
+            window.Activate();
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(5));
+            var start = Assert.IsType<Button>(page.FindName("StartScan"));
+            var recover = Assert.IsType<Button>(page.FindName("Recover"));
+            var results = Assert.IsType<Border>(page.FindName("Results"));
+            var files = Assert.IsType<ListView>(page.FindName("FileList"));
+            var folders = Assert.IsType<ListView>(page.FindName("Folders"));
+            var input = Assert.IsType<TextBox>(page.FindName("Search"));
+            var types = Assert.IsType<ComboBox>(page.FindName("FileTypes"));
+            var qualities = Assert.IsType<ComboBox>(page.FindName("Qualities"));
+
+            var sourceList = Assert.IsType<ListView>(page.FindName("Volumes"));
+            await UntilAsync(() => start.IsEnabled);
+            await UntilAsync(() => sourceList.ContainerFromIndex(0) is ListViewItem
+            {
+                ContentTemplateRoot: Border { ActualHeight: > 0, ActualWidth: > 0, IsLoaded: true }
+            });
+            var volumeItem = Assert.IsType<ListViewItem>(sourceList.ContainerFromIndex(0));
+            var volumePresenter = Assert.IsType<ListViewItemPresenter>(VisualTreeHelper.GetChild(volumeItem, 0));
+            Assert.True(volumeItem.IsSelected);
+            Assert.True(volumePresenter.SelectionIndicatorVisualEnabled);
+            Assert.All(new[]
+            {
+                volumePresenter.PointerOverBackground, volumePresenter.PressedBackground,
+                volumePresenter.SelectedBackground, volumePresenter.SelectedPointerOverBackground,
+                volumePresenter.SelectedPressedBackground
+            }, brush => Assert.Equal(0, Assert.IsType<SolidColorBrush>(brush).Color.A));
+            Invoke(start);
+            await UntilAsync(() => page.Operation.IsBusy);
+            Assert.Equal(Visibility.Collapsed, results.Visibility);
+            Assert.False(recover.IsEnabled);
+            picker.Verify(service => service.PickFolder(It.IsAny<string>()), Times.Never);
+            scanned.SetResult(scan);
+            await UntilAsync(() => files.Items.Count == 6 && results.ActualHeight > 0);
+            Assert.False(recover.IsEnabled);
+            Assert.Equal(["Photos", "Reports", "Users"], folders.Items.OfType<RecoveryFolderChoice>().Select(folder => folder.Path));
+            var resultsLayout = Assert.IsType<Grid>(page.FindName("ResultsLayout"));
+            var selectedCount = Assert.IsType<TextBlock>(page.FindName("SelectedCount"));
+            var folderPane = Assert.IsType<Border>(page.FindName("FolderPane"));
+            var compactFolderPane = Assert.IsType<Grid>(page.FindName("CompactFolderPane"));
+            var compactFolders = Assert.IsType<ComboBox>(page.FindName("CompactFolders"));
+            var breadcrumb = Assert.IsType<BreadcrumbBar>(page.FindName("FolderBreadcrumb"));
+            var locations = Assert.IsType<DropDownButton>(page.FindName("FolderLocations"));
+            var locationMenu = Assert.IsType<MenuFlyout>(locations.Flyout);
+            var filePane = Assert.IsType<Grid>(page.FindName("FilePane"));
+            foreach (var width in new[] { 850d, 540d })
+            {
+                page.Width = width;
+                await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(5));
+                page.UpdateLayout();
+                if (width > 680)
+                    Assert.True(filePane.TransformToVisual(folderPane).TransformPoint(default).X >= folderPane.ActualWidth);
+                else
+                    Assert.True(filePane.TransformToVisual(compactFolderPane).TransformPoint(default).Y >= compactFolderPane.ActualHeight);
+                Assert.True(files.ActualHeight > 0);
+                var summaryTop = selectedCount.TransformToVisual(resultsLayout).TransformPoint(default).Y;
+                Assert.True(summaryTop - resultsLayout.ActualHeight >= 18, "The selection summary needs space below the browser.");
+            }
+            await OpenLocationAsync("RootLocation");
+            await UntilAsync(() => files.Items.Count == 0);
+            Assert.Equal([null, ""], CrumbPaths());
+            await OpenLocationAsync("DesktopLocation");
+            await UntilAsync(() => files.Items.Count == 2 && files.Items.OfType<RecoveryFileRow>().All(row => !row.IsSelectable));
+            Assert.Equal([null, "", "Users", @"Users\Example", desktop], CrumbPaths());
+            Assert.Empty(folders.Items);
+            Assert.Empty(compactFolders.Items);
+            Assert.Equal(new[] { 0d, 50d }, files.Items.OfType<RecoveryFileRow>().Select(row => row.Health));
+            qualities.SelectedItem = qualities.Items.Single(quality => quality.ToString() == "Recovery_QualityPartial");
+            await UntilAsync(() => files.Items.Count == 1 && ((RecoveryFileRow)files.Items[0]).Health == 50);
+            await UntilAsync(() => files.ContainerFromIndex(0) is ListViewItem { ContentTemplateRoot: Grid row } &&
+                row.Children.OfType<StackPanel>().Any(panel => panel.Children.OfType<ProgressBar>()
+                    .Any(indicator => indicator.Value == 50 && indicator.ActualWidth > 0)));
+            qualities.SelectedItem = qualities.Items.Single(quality => quality.ToString() == "Recovery_QualityUnavailable");
+            await UntilAsync(() => files.Items.Count == 1 && ((RecoveryFileRow)files.Items[0]).Health == 0);
+            qualities.SelectedIndex = 0;
+            await OpenCrumbAsync("Users");
+            Assert.Equal([null, "", "Users"], CrumbPaths());
+            Assert.Equal([@"Users\Example"], folders.Items.OfType<RecoveryFolderChoice>().Select(folder => folder.Path));
+            await OpenLocationAsync("UnknownLocation");
+            await UntilAsync(() => files.Items.Count == 1 && ((RecoveryFileRow)files.Items[0]).Name == "unplaced.log");
+            Assert.Empty(folders.Items);
+            await OpenCrumbAsync(null);
+            await UntilAsync(() => files.Items.Count == 6);
+            compactFolders.SelectedItem = compactFolders.Items.OfType<RecoveryFolderChoice>().Single(folder => folder.Path == "Reports");
+            await UntilAsync(() => files.Items.Count == 1 && ((RecoveryFileRow)files.Items[0]).Name == "report.pdf");
+            Assert.Equal([@"Reports\Archive"], compactFolders.Items.OfType<RecoveryFolderChoice>().Select(folder => folder.Path));
+            Assert.Null(compactFolders.SelectedItem);
+            compactFolders.SelectedItem = compactFolders.Items.OfType<RecoveryFolderChoice>().Single(folder => folder.Path == @"Reports\Archive");
+            await UntilAsync(() => files.Items.Count == 1 && ((RecoveryFileRow)files.Items[0]).Name == "scan.txt");
+            await OpenCrumbAsync("Reports");
+            await UntilAsync(() => files.Items.Count == 1 && ((RecoveryFileRow)files.Items[0]).Name == "report.pdf");
+            await OpenCrumbAsync(null);
+            await UntilAsync(() => files.Items.Count == 6);
+            page.ClearValue(FrameworkElement.WidthProperty);
+
+            types.SelectedItem = types.Items.Single(type => type.ToString() == "PDF");
+            await UntilAsync(() => files.Items.Count == 2 && files.Items.OfType<RecoveryFileRow>().Any(row => row.Name == "report.pdf"));
+            types.SelectedIndex = 0;
+            input.Text = @"Reports\*.txt";
+            await UntilAsync(() => files.Items.Count == 1 && ((RecoveryFileRow)files.Items[0]).Name == "scan.txt");
+            input.Text = "*.jpg";
+            await UntilAsync(() => files.Items.Count == 1 && ((RecoveryFileRow)files.Items[0]).Name == "travel.JPG");
+            Assert.IsType<RecoveryFileRow>(files.Items[0]).IsSelected = true;
+            input.Text = "report";
+            await UntilAsync(() => files.Items.Count == 1 && ((RecoveryFileRow)files.Items[0]).Name == "report.pdf");
+            Assert.True(recover.IsEnabled);
+
+            Invoke(recover);
+            await UntilAsync(() => recover.IsEnabled);
+            tools.Verify(service => service.RecoverDeletedFilesAsync(It.IsAny<DiskRecoveryScan>(), It.IsAny<IReadOnlyCollection<int>>(),
+                It.IsAny<string>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()), Times.Never);
+            Invoke(recover);
+            await UntilAsync(() => Assert.IsType<Button>(page.FindName("OpenOutput")).Visibility == Visibility.Visible);
+            Assert.Contains("Recovery_Outcome · 1 · 0", page.Operation.Result, StringComparison.Ordinal);
+            Assert.False(recover.IsEnabled);
+            picker.Verify(service => service.PickFolder("Disks_RestoreDestination"), Times.Exactly(2));
+            tools.Verify(service => service.RecoverDeletedFilesAsync(scan, It.Is<IReadOnlyCollection<int>>(ids => ids.SequenceEqual(new[] { 0 })),
+                destination, It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()), Times.Once);
+
+            IEnumerable<string?> CrumbPaths() => ((IEnumerable<RecoveryFolderChoice>)breadcrumb.ItemsSource).Select(choice => choice.Path);
+
+            async Task OpenLocationAsync(string name)
+            {
+                var location = locationMenu.Items.OfType<MenuFlyoutItem>().Single(item => item.Name == name);
+                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void OnClosed(object? sender, object args) => closed.TrySetResult();
+                locationMenu.Closed += OnClosed;
+                try
+                {
+                    locationMenu.ShowAt(locations);
+                    await UntilAsync(() => location.IsLoaded);
+                    new MenuFlyoutItemAutomationPeer(location).Invoke();
+                    locationMenu.Hide();
+                    await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                }
+                finally { locationMenu.Closed -= OnClosed; }
+            }
+
+            async Task OpenCrumbAsync(string? path)
+            {
+                BreadcrumbBarItem? item = null;
+                await UntilAsync(() => (item = FindCrumb(breadcrumb, path)) is not null);
+                new BreadcrumbBarItemAutomationPeer(item!).Invoke();
+                await UntilAsync(() => CrumbPaths().Last() == path &&
+                    (path is not null || CrumbPaths().Count() == 1));
+            }
+
+            static BreadcrumbBarItem? FindCrumb(DependencyObject root, string? path)
+            {
+                if (root is BreadcrumbBarItem { Content: RecoveryFolderChoice { Unknown: false } choice, ActualWidth: > 0 } item &&
+                    choice.Path == path) return item;
+                for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+                    if (FindCrumb(VisualTreeHelper.GetChild(root, index), path) is { } child) return child;
+                return null;
+            }
+        }
+        finally
+        {
+            picker.Reset();
+            dialogs.Reset();
+            tasks.Reset();
+            window.Close();
+        }
+
+        static void Invoke(Button button) =>
+            Assert.IsAssignableFrom<IInvokeProvider>(new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
+
+        static async Task UntilAsync(Func<bool> ready)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (!ready()) await Task.Delay(10, timeout.Token);
+        }
+
+    }
+
+    private sealed class TestDiskRecoveryScan(string source, IReadOnlyList<DiskRecoveryItem> files)
+        : DiskRecoveryScan(source, files);
 
     /// <summary>Checks the selected button's theme and bounds against the real scroll viewport.</summary>
     [Fact]

@@ -31,6 +31,7 @@ $global:LASTEXITCODE = $scenario.ExitCode
 '@
     foreach ($scenario in @(
         @{ Options = @{}; Restore = $true; Target = 'Build'; ExitCode = 0; Executable = $true; Error = '' },
+        @{ Options = @{ Platform = 'x86' }; Restore = $true; Target = 'Build'; ExitCode = 0; Executable = $true; Error = '' },
         @{ Options = @{ NoRestore = $true }; Restore = $false; Target = 'Build'; ExitCode = 0; Executable = $true; Error = '' },
         @{ Options = @{ NoRestore = $true; Clean = $true }; Restore = $false; Target = 'Rebuild'; ExitCode = 0; Executable = $true; Error = '' },
         @{ Options = @{}; Restore = $true; Target = 'Build'; ExitCode = 9; Executable = $true; Error = 'MSBuild failed with exit code 9' },
@@ -49,6 +50,9 @@ $global:LASTEXITCODE = $scenario.ExitCode
             if ($failure -notlike "*$($scenario.Error)*") { throw "Missing build failure: $($scenario.Error). Actual: $failure" }
         } elseif ($failure) { throw $failure }
         $arguments = Get-Content -LiteralPath (Join-Path $fixture 'arguments.json') -Raw | ConvertFrom-Json
+        $expectedPlatform = if ($options.ContainsKey('Platform')) { $options.Platform } else { 'x64' }
+        if ($arguments -notcontains "-property:Platform=$expectedPlatform" -or
+            $arguments -notcontains '-property:Configuration=Release') { throw 'Incorrect Release build platform.' }
         if (($arguments -contains '-restore') -ne $scenario.Restore -or
             $arguments -notcontains "-target:$($scenario.Target)") { throw 'Incorrect restore/build targets.' }
         if ($arguments -notcontains '-graphBuild' -or

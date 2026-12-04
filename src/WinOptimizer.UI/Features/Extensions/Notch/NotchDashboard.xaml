@@ -30,7 +30,7 @@
                         <TextBlock Text="{x:Bind Title, Mode=OneWay}" Foreground="#B6B7BC" FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Text="{x:Bind Value, Mode=OneWay}" Foreground="#F6F6F7" FontSize="12" FontWeight="SemiBold"/>
                     </Grid>
-                    <extensions:SystemMonitorMetricChart Section="{x:Bind Graph}" PlotOnly="True" Foreground="#F6F6F7"/>
+                    <extensions:SystemMonitorMetricChart Section="{x:Bind Graph}" PlotOnly="True" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                 </StackPanel>
             </Border>
         </DataTemplate>

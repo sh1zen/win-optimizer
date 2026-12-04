@@ -9,7 +9,8 @@ Administrator rights and normal application mode are required.
 Select **Diagnose** to check the component store and protected system files without
 repairing them. Select **Repair** in the report when it identifies a repairable
 problem. Select **Info** on the overview for requirements, logs, and Microsoft's
-repair guidance. Use **Results** to reopen the latest report.
+repair guidance. Use **Results** to reopen the latest diagnosis, repair, or
+cleanup report.
 
 Diagnose opens **Results** and combines the percentages reported by DISM and SFC
 into one progress bar. The report appears on the same page at completion.
@@ -22,8 +23,8 @@ stalls, the app withdraws the estimate until it has enough information again.
 | --- | --- | --- |
 | Diagnose | DISM `/ScanHealth` → SFC `/verifyonly` | Checks the component store and protected files. |
 | Repair | DISM `/RestoreHealth` → SFC `/scannow` → SFC `/verifyonly` | Repairs the store first, then protected files. Verifies the repaired files. |
-| Component store → Refresh | DISM `/AnalyzeComponentStore` | Reports the store size, reclaimable package count, and cleanup recommendation when available. |
-| Component store → Delete | DISM `/CheckHealth` → `/AnalyzeComponentStore` → `/StartComponentCleanup` | Removes the superseded components Windows selects after the store passes the health check. |
+| Component store → Refresh | DISM `/AnalyzeComponentStore` | Shows the store size, reclaimable packages, and cleanup recommendation in the card. |
+| Component store → Delete | DISM `/CheckHealth` → `/StartComponentCleanup` | Removes the superseded components Windows selects after the store passes the health check. |
 
 DISM reports image health through its PowerShell result. The app reads the CBS log
 entries appended during the current SFC verification. It requires completed evidence
@@ -40,10 +41,16 @@ decision.
 ## Component store
 
 Select the **Refresh** icon in the top-right corner of the **Component store**
-card to update the details shown in the card. Select **Delete** and confirm.
-DISM selects the components to remove. The **ResetBase** option removes all
-superseded versions. It requires a separate acknowledgement because it prevents
-uninstalling currently installed update packages.
+card. The card shows the analysis outcome. The progress bar uses the DISM
+percentage when available. The app lists package identities when the completed
+CBS analysis accounts for the DISM package count. The analysis reports the size
+of the store. A reclaimable byte estimate per package or cleanup option is
+unavailable.
+
+Select **Delete** and confirm. After the quick health check, DISM selects the
+components to remove across the store. The **ResetBase** option removes all
+superseded versions across the store. It requires a separate acknowledgement
+because it prevents uninstalling currently installed update packages.
 
 ## Completion, interruption, and restart
 
@@ -53,12 +60,16 @@ marker remains until a new diagnosis obtains a verdict or a repair is verified.
 Open Repair to see the pending verification. Run **Diagnose** again before starting a
 new repair. The app does not resume writes on startup.
 
-Cancellation during an active repair command waits for Windows to finish the command
-and skips the remaining steps. Normal application shutdown waits for that work to
-finish. A cancellation during a read-only command can stop the owned process tree.
-Component cleanup retains its existing cancellation behavior. Completed native
-changes remain applied. Forced termination or power loss can interrupt Windows
-servicing.
+Cancel during **Refresh** gives DISM up to five seconds to respond to Ctrl+C
+and exit. If the interrupt fails or DISM stays open, the app terminates the
+process tree it started and gives its output up to two seconds to drain.
+Confirmed application close uses the same cancellation path. Windows can
+continue work already handed to its shared servicing service.
+During diagnosis or cleanup, Cancel stops the owned process tree. During an
+active repair command, Cancel waits for Windows to finish the command and skips
+the remaining steps. Normal application shutdown waits for that work to finish.
+Completed native changes remain applied. Forced termination or power loss can
+interrupt Windows servicing.
 
 The app checks restart requirements before diagnosis, repair, and cleanup. A native
 restart request stops subsequent commands. Restart Windows when requested, then
@@ -84,7 +95,8 @@ Windows writes detailed logs to these files.
 ## Validation
 
 Infrastructure tests use fake servicing boundaries and isolated PowerShell workers
-to verify cancellation of the real process runner and its child processes. The
+to verify process tree cancellation, including when a worker receives Ctrl+C
+and stays open. The
 presentation host runs the real view-model commands and page with simulated
 reports; tests do not run DISM, SFC, native repairs or component cleanup.
 Commands and domain filters are in the

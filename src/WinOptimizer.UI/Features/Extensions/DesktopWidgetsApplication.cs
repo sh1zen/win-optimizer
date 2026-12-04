@@ -11,6 +11,7 @@ using WinOptimizer.Infrastructure.Features.Common.Services;
 using WinOptimizer.Infrastructure.Features.Extensions;
 using WinOptimizer.UI.Features.Common.Extensions.DI;
 using WinOptimizer.UI.Features.Common.Interfaces;
+using WinOptimizer.UI.Features.Common.Resources;
 using WinOptimizer.UI.Features.Extensions.Notch;
 using WinOptimizer.UI.Features.Extensions.ViewModels;
 using Windows.ApplicationModel.Activation;
@@ -53,7 +54,9 @@ internal sealed class DesktopWidgetsApplication(string[] args) : CompanionApplic
             services.GetRequiredService<IDispatcherService>().Initialize(dispatcher);
             await services.GetRequiredService<AppDataStorage>().InitializeAsync();
             var store = services.GetRequiredService<IUserPreferencesService>();
-            app.InitializeWidgetResources(_host, await store.ReadSnapshotAsync());
+            var snapshot = await store.ReadSnapshotAsync();
+            app.InitializeWidgetResources(_host, snapshot);
+            services.GetRequiredService<AppColorResources>().ApplySavedColor(snapshot);
             // Keep the dispatcher alive while a closed widget drains its native readings.
             _lifetimeWindow = new Window();
             _lifetimeWindow.AppWindow.IsShownInSwitchers = false;
@@ -113,6 +116,7 @@ internal sealed class DesktopWidgetsApplication(string[] args) : CompanionApplic
         {
             if (_closing || _preferences is null || _notch is null) return;
             var snapshot = await _host!.Services.GetRequiredService<IUserPreferencesService>().ReadSnapshotAsync();
+            _host.Services.GetRequiredService<AppColorResources>().ApplySavedColor(snapshot);
             var localization = _host.Services.GetRequiredService<ILocalizationService>();
             var language = snapshot.Get("Language", "en");
             if (localization.CurrentLanguage != language) localization.SetLanguage(language);

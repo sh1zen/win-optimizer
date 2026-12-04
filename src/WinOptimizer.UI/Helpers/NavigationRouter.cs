@@ -78,6 +78,7 @@ internal sealed class NavigationRouter
         [nameof(CleanerPage)] = "Cleaner",
         [nameof(DisksPage)] = "Disks",
         [nameof(DiskToolPage)] = "Disks",
+        [nameof(DiskRecoveryPage)] = "Disks",
         [nameof(DriversPage)] = "Drivers",
         [nameof(SystemInformationPage)] = "AdvancedTools",
         [nameof(UtilitiesPage)] = "Functionalities",

@@ -10,6 +10,8 @@ internal static class DiskToolCatalog
     public static IReadOnlyList<DiskTool> Tools { get; } = Enum.GetValues<DiskTool>();
     public static string TitleKey(this DiskTool tool) => $"Disks_{tool}";
     public static string DescriptionKey(this DiskTool tool) => $"{tool.TitleKey()}Description";
+    public static Type PageType(this DiskTool tool) => tool == DiskTool.Recovery
+        ? typeof(DiskRecoveryPage) : typeof(DiskToolPage);
 
     public static Icon GetIcon(this DiskTool tool) => tool switch
     {

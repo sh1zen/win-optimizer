@@ -32,7 +32,6 @@ public sealed partial class NotchWindow
     {
         if (_closed) return;
         bool wasVisible = StatusBanner.Visibility == Visibility.Visible;
-        bool charging = notice.Icon == NotchNoticeIcon.Charging;
         StatusIcon.Glyph = notice.Icon switch
         {
             NotchNoticeIcon.Battery => "\uEBA7",
@@ -44,9 +43,6 @@ public sealed partial class NotchWindow
             NotchNoticeIcon.Brightness => "\uE706",
             _ => "\uE916"
         };
-        StatusBanner.Background = (Brush)Root.Resources[charging ? "NotchChargingSurface" : "NotchStatusSurface"];
-        StatusIcon.Foreground = (Brush)Root.Resources[charging ? "NotchChargingAccent" : "NotchStatusIcon"];
-        StatusValue.Foreground = charging ? StatusIcon.Foreground : (Brush)Root.Resources["NotchStatusValue"];
         StatusLabel.Text = notice.Device is null ? Text(notice.TextKey) : _localization.GetString(notice.TextKey, notice.Device);
         StatusValue.Text = notice.Percent is int value ? $"{value}%" : "";
         AutomationProperties.SetName(StatusLabel, $"{StatusLabel.Text} {StatusValue.Text}".TrimEnd());

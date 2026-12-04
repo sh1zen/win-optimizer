@@ -51,7 +51,7 @@
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <Grid.ColumnDefinitions><ColumnDefinition x:Name="BatteryColumn" Width="Auto"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                 <StackPanel x:Name="Battery" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Visibility="Collapsed">
-                    <FontIcon Glyph="&#xEBA7;" FontSize="17" Foreground="#71DDA2" AutomationProperties.AccessibilityView="Raw"/>
+                    <FontIcon Glyph="&#xEBA7;" FontSize="17" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" AutomationProperties.AccessibilityView="Raw"/>
                     <TextBlock x:Name="BatteryValue" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="100"/>
                 </StackPanel>
                 <ToggleButton x:Name="Efficiency" Grid.Column="1" Checked="OnEfficiency" Unchecked="OnEfficiency" Style="{StaticResource QuickToggle}"/>

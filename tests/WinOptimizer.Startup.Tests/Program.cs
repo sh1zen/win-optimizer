@@ -71,7 +71,8 @@ public sealed partial class StartupTestApplication(string resultPath) : WinOptim
         var localization = new Mock<ILocalizationService>();
         localization.Setup(service => service.GetString(It.IsAny<string>())).Returns((string key) => key);
         localization.Setup(service => service.GetString(It.Is<string>(key => key.StartsWith("Dashboard_", StringComparison.Ordinal) ||
-            key.StartsWith("Benchmark_", StringComparison.Ordinal) || key.StartsWith("Disks_", StringComparison.Ordinal)), It.IsAny<object[]>()))
+            key.StartsWith("Benchmark_", StringComparison.Ordinal) || key.StartsWith("Disks_", StringComparison.Ordinal) ||
+            key.StartsWith("Recovery_", StringComparison.Ordinal)), It.IsAny<object[]>()))
             .Returns((string key, object[] args) => $"{key} · {string.Join(" · ", args)}");
         localization.Setup(service => service.ReadTranslations(It.IsAny<IReadOnlySet<string>>()))
             .Returns(new Dictionary<string, IReadOnlyList<string>> { ["WindowsStatus_Title"] = ["Ripara", "Reparación", "修復"] });
@@ -118,8 +119,8 @@ public sealed partial class StartupTestApplication(string resultPath) : WinOptim
         services.AddSingleton(startup.Object);
 
         var inventory = new Mock<ISystemInformationService>(MockBehavior.Strict);
-        inventory.Setup(service => service.ReadSectionsAsync(It.IsAny<IReadOnlyCollection<SystemInformationCategory>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync([
+        SystemInformationSection[] dashboardSections =
+        [
                 new(SystemInformationCategory.Machine, [new("Example PC",
                     [new("SystemInfo_Field_Manufacturer", new SystemInformationText("Example manufacturer")),
                      new("SystemInfo_Field_Model", new SystemInformationText("Model One")),
@@ -136,7 +137,10 @@ public sealed partial class StartupTestApplication(string resultPath) : WinOptim
                      new("SystemInfo_Field_FileSystem", new SystemInformationText("NTFS")),
                      new("SystemInfo_Field_VolumeLabel", new SystemInformationText("Example volume"))])], null),
                 new(SystemInformationCategory.Battery, [], null)
-            ]);
+        ];
+        inventory.Setup(service => service.ReadSectionsAsync(It.IsAny<IReadOnlyCollection<SystemInformationCategory>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyCollection<SystemInformationCategory> requested, CancellationToken _) =>
+                dashboardSections.Where(section => requested.Contains(section.Category)).ToArray());
         services.AddSingleton(inventory);
         var dashboardClock = new Mock<TimeProvider> { CallBase = true };
         dashboardClock.SetupGet(clock => clock.TimestampFrequency).Returns(TimeSpan.TicksPerSecond);

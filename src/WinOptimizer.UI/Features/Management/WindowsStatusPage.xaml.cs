@@ -36,8 +36,7 @@ public sealed partial class WindowsStatusPage : Page
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ViewModel.IsDiagnosing) && ViewModel.IsDiagnosing ||
-            e.PropertyName == nameof(ViewModel.Report) && ViewModel.Report is not
-                { Request.Action: WindowsServicingAction.AnalyzeStore, State: WindowsServicingState.Completed })
+            e.PropertyName == nameof(ViewModel.Report))
             OpenReport();
     }
 
@@ -47,13 +46,5 @@ public sealed partial class WindowsStatusPage : Page
     {
         if ((ViewModel.IsDiagnosing || ViewModel.HasReport) && Frame is { } frame && ReferenceEquals(frame.Content, this))
             frame.Navigate(typeof(WindowsStatusResultsPage));
-    }
-
-    /// <summary>Places the Diagnose button alongside the introduction when there is enough space.</summary>
-    private void LayoutRoot_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        var wide = e.NewSize.Width >= 760;
-        WideLayoutTrigger.IsActive = wide;
-        CompactLayoutTrigger.IsActive = !wide;
     }
 }

@@ -15,6 +15,7 @@ using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.Core.Features.Extensions;
 using WinOptimizer.UI.Features.Common.Controls;
+using WinOptimizer.UI.Features.Common.Resources;
 using WinOptimizer.UI.Features.Extensions;
 using WinOptimizer.UI.Features.Extensions.ViewModels;
 using WinOptimizer.UI.Tests.Helpers;
@@ -283,16 +284,23 @@ public sealed partial class MonitorTestApplication(string output) : Microsoft.UI
                 await WaitForLayoutAsync(root);
                 var charts = Descendants<SystemMonitorMetricChart>(root).ToArray();
                 Assert.Equal(7, charts.Length);
+                var colors = Resources.MergedDictionaries.OfType<AppColorResources>().Single();
+                colors.Apply(AppColor.Purple);
+                var (light, dark) = AppColorResources.ColorsFor(AppColor.Purple);
                 Assert.All(charts, chart =>
                 {
                     Assert.True(chart.ActualWidth > 0 && chart.ActualHeight > 0);
                     Assert.Contains(Descendants<Polyline>(chart), line => line.Points.Count > 1);
+                    Assert.All(Descendants<Polyline>(chart), line =>
+                        Assert.Equal(theme == ElementTheme.Light ? light : dark, Assert.IsType<SolidColorBrush>(line.Stroke).Color));
                 });
+                colors.Apply(AppColor.Blue);
             }
             var gpu = Descendants<SystemMonitorMetricChart>(root).Single(chart => chart.Section is MonitorMetricSection { Kind: SystemMonitorMetricKind.GpuUsage });
             var legend = Assert.Single(Descendants<UniformWrapPanel>(gpu));
             var legendRow = legend.Children[0];
             var trace = Descendants<Polyline>(gpu).First();
+            Assert.Contains(Descendants<Polyline>(gpu), line => line.StrokeDashArray is { Count: > 0 });
             var previousPoint = trace.Points.Last();
             widget.Publish(ChartSample(60));
             Assert.Same(legendRow, legend.Children[0]);

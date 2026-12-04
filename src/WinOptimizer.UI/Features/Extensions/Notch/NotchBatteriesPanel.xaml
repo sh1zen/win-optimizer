@@ -22,7 +22,7 @@
                                     <TextBlock Text="{x:Bind Label}" Foreground="#B6B7BC" FontSize="11" TextTrimming="CharacterEllipsis"/>
                                     <StackPanel Orientation="Horizontal" Spacing="5">
                                         <TextBlock Text="{x:Bind Level}" Foreground="#F6F6F7" FontWeight="SemiBold"/>
-                                        <fluent:FluentIcon x:Name="BatteryCharging" Icon="Flash" IconVariant="Filled" FontSize="12" Foreground="#57E595"
+                                        <fluent:FluentIcon x:Name="BatteryCharging" Icon="Flash" IconVariant="Filled" FontSize="12" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                                            Visibility="{x:Bind ChargingVisibility}" AutomationProperties.AccessibilityView="Raw"/>
                                     </StackPanel>
                                 </StackPanel>

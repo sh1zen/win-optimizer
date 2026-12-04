@@ -81,6 +81,83 @@ public sealed class ProcessExecutorTests
         Assert.Equal(new[] { "error" }, errors);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConsoleCancellationDeliversCtrlCAndStopsEvenAnUnresponsiveWorker(bool exitsAfterCtrlC)
+    {
+        const string script = """
+            $ErrorActionPreference = 'Stop'
+            Add-Type -TypeDefinition @'
+            using System;
+            using System.ComponentModel;
+            using System.Diagnostics;
+            using System.Runtime.InteropServices;
+            using System.Threading;
+
+            public static class ConsoleWorker
+            {
+                [DllImport("kernel32.dll", SetLastError = true)]
+                private static extern bool SetConsoleCtrlHandler(Handler handler, bool add);
+                private delegate bool Handler(uint controlEvent);
+                private static readonly Handler Handle = OnControl;
+                private static readonly ManualResetEvent Interrupted = new ManualResetEvent(false);
+
+                private static bool OnControl(uint controlEvent)
+                {
+                    if (controlEvent != 0) return false;
+                    Interrupted.Set();
+                    return true;
+                }
+
+                public static void Run(bool exitsAfterCtrlC)
+                {
+                    if (!SetConsoleCtrlHandler(Handle, true)) throw new Win32Exception(Marshal.GetLastWin32Error());
+                    using (var worker = Process.GetCurrentProcess()) Console.WriteLine("READY:" + worker.Id);
+                    if (!Interrupted.WaitOne(TimeSpan.FromSeconds(20))) return;
+                    Console.WriteLine("INTERRUPTED");
+                    if (!exitsAfterCtrlC) Thread.Sleep(TimeSpan.FromSeconds(20));
+                }
+            }
+            '@
+            """;
+
+        using var cancellation = new CancellationTokenSource();
+        var ready = new TaskCompletionSource<Process>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var interrupted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var command = script + "\n[ConsoleWorker]::Run(" + (exitsAfterCtrlC ? "$true" : "$false") + ")";
+        var pending = new ProcessExecutor().ExecuteWithConsoleInterruptAsync(PowerShell, Arguments(command), line =>
+        {
+            if (line.StartsWith("READY:", StringComparison.Ordinal))
+            {
+                var worker = Process.GetProcessById(int.Parse(line.AsSpan(6), CultureInfo.InvariantCulture));
+                _ = worker.Handle;
+                ready.TrySetResult(worker);
+            }
+            else if (line == "INTERRUPTED") interrupted.TrySetResult();
+        }, cancellation.Token);
+        try
+        {
+            Assert.Same(ready.Task, await Task.WhenAny(ready.Task, pending).WaitAsync(TimeSpan.FromSeconds(15)));
+            cancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending.WaitAsync(TimeSpan.FromSeconds(12)));
+            Assert.True(interrupted.Task.IsCompletedSuccessfully);
+            Assert.True((await ready.Task).HasExited);
+        }
+        finally
+        {
+            cancellation.Cancel();
+            if (ready.Task.IsCompletedSuccessfully)
+            {
+                using var worker = await ready.Task;
+                if (!worker.HasExited) worker.Kill(entireProcessTree: true);
+                await worker.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            try { await pending.WaitAsync(TimeSpan.FromSeconds(18)); }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        }
+    }
+
     [Fact]
     public async Task CancellationStopsTheOwnedParentAndChildPromptly()
     {

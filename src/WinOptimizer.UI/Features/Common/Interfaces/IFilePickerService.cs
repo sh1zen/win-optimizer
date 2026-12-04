@@ -23,6 +23,9 @@ public interface IFilePickerService
     /// <returns>The selected folder path, or null if cancelled.</returns>
     string? PickFolder(string? title = null);
 
+    /// <summary>Opens the Windows dialog for one or more files, with an action to switch to folder selection.</summary>
+    IReadOnlyList<string> PickFilesOrFolders(string title, string selectFoldersLabel);
+
     /// <summary>
     /// Shows a save-file picker.
     /// </summary>

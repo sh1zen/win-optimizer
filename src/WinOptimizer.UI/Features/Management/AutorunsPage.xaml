@@ -8,23 +8,6 @@
     xmlns:fluent="using:FluentIcons.WinUI">
     <Page.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.ThemeDictionaries>
-                <ResourceDictionary x:Key="Default">
-                    <SolidColorBrush x:Key="AutorunListBrush" Color="#1B2029"/>
-                    <SolidColorBrush x:Key="AutorunDetailsBrush" Color="#202631"/>
-                    <SolidColorBrush x:Key="AutorunHeaderBrush" Color="#292F3C"/>
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="AutorunListBrush" Color="#F8FAFE"/>
-                    <SolidColorBrush x:Key="AutorunDetailsBrush" Color="#FFFFFF"/>
-                    <SolidColorBrush x:Key="AutorunHeaderBrush" Color="#E9EDF5"/>
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="HighContrast">
-                    <SolidColorBrush x:Key="AutorunListBrush" Color="{ThemeResource SystemColorWindowColor}"/>
-                    <SolidColorBrush x:Key="AutorunDetailsBrush" Color="{ThemeResource SystemColorWindowColor}"/>
-                    <SolidColorBrush x:Key="AutorunHeaderBrush" Color="{ThemeResource SystemColorWindowColor}"/>
-                </ResourceDictionary>
-            </ResourceDictionary.ThemeDictionaries>
             <CollectionViewSource x:Name="GroupedEntries" Source="{x:Bind ViewModel.Groups, Mode=OneTime}" IsSourceGrouped="True" ItemsPath="Rows"/>
             <Style x:Key="AutorunToolButtonStyle" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
                 <Setter Property="MinWidth" Value="32"/>
@@ -126,7 +109,7 @@
             <Grid Grid.Row="2" ColumnSpacing="12" RowSpacing="12">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="17*"/><ColumnDefinition Width="10*"/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <Border x:Name="EntriesPanel" Style="{StaticResource PageSurfaceStyle}" Padding="10" Background="{ThemeResource AutorunListBrush}">
+                <Border x:Name="EntriesPanel" Style="{StaticResource PageSurfaceStyle}" Padding="10" Background="{ThemeResource AppCanvasBrush}">
                     <Grid RowSpacing="6">
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                         <Grid ColumnSpacing="8">
@@ -151,7 +134,7 @@
                             </StackPanel>
                         </Grid>
                         <Grid x:Name="ColumnHeaders" Grid.Row="1" Padding="10,7,24,7" ColumnSpacing="10" CornerRadius="8"
-                              Background="{ThemeResource AutorunHeaderBrush}">
+                              Background="{ThemeResource SubtleFillColorSecondaryBrush}">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="1.55*"/><ColumnDefinition Width="1.4*"/></Grid.ColumnDefinitions>
                             <TextBlock Text="{x:Bind ViewModel.ApplicationLabel, Mode=OneWay}" Margin="34,0,0,0" TextTrimming="CharacterEllipsis"/>
                             <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.CategoryLabel, Mode=OneWay}" TextTrimming="CharacterEllipsis"/>
@@ -224,7 +207,7 @@
                     </Grid>
                 </Border>
                 <Border x:Name="DetailsPanel" Grid.Column="1" MaxHeight="680" Style="{StaticResource PageSurfaceStyle}" Padding="16"
-                        Background="{ThemeResource AutorunDetailsBrush}">
+                        Background="{ThemeResource AppSurfaceBrush}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Spacing="12">
                             <Grid ColumnSpacing="12">

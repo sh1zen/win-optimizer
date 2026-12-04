@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Xml.Linq;
 using Moq;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
@@ -17,7 +16,8 @@ public sealed class DiskToolsTests : IDisposable
     private Func<string, IFileLockSession> _openLockSession = path =>
         throw new InvalidOperationException($"Unexpected lock session for '{path}'.");
     private WindowsDiskToolsService Service => new(
-        _processes.Object, new ShadowVersions(_shadow), new DiskFileDeletion(_openLockSession));
+        _processes.Object, new ShadowVersions(_shadow), new DiskFileDeletion(_openLockSession),
+        Mock.Of<IInteractiveUserService>(), Mock.Of<ILogService>());
 
     [Theory]
     [InlineData(@"C:\folder\..\file.txt")]
@@ -171,53 +171,6 @@ public sealed class DiskToolsTests : IDisposable
         Assert.Equal("analysis", await Service.OptimizeAsync(root, analyzeOnly: true, default));
         Assert.Equal("optimization", await Service.OptimizeAsync(root, analyzeOnly: false, default));
         _processes.VerifyAll();
-    }
-
-    [Fact]
-    public void RecoveryArgumentsPreserveSpacesAndTrailingBackslash()
-    {
-        Assert.Equal("C: E: /extensive /n \"\\Users\\Name\\My Photos\\\\\"",
-            DiskFileRecovery.Arguments(@"C:\", @"E:\", DiskRecoveryMode.Extensive, @"\Users\Name\My Photos\"));
-        Assert.Equal("C: E: /regular", DiskFileRecovery.Arguments(@"C:\", @"E:\", DiskRecoveryMode.Regular, null));
-    }
-
-    [Theory]
-    [InlineData(@"/n other")]
-    [InlineData(@"C:\file.txt")]
-    [InlineData(@"\Users\..\file.txt")]
-    [InlineData("a\" /extensive")]
-    public void RecoveryRejectsFiltersThatCanAlterTheCommand(string filter) =>
-        Assert.Throws<ArgumentException>(() => DiskFileRecovery.Arguments(@"C:\", @"E:\", DiskRecoveryMode.Regular, filter));
-
-    [Fact]
-    public async Task RecoveryRejectsTheSourceVolumeAsDestinationBeforeLaunching() =>
-        await Assert.ThrowsAsync<ArgumentException>(() => Service.RecoverDeletedFilesAsync(@"C:\", @"c:\",
-            DiskRecoveryMode.Regular, null, default));
-
-    [Fact]
-    public void RecoveryResolvesTheCliFromTheRegisteredPackageManifest()
-    {
-        const string manifest = """
-            <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
-                xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
-                xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10">
-              <Applications>
-                <Application Executable="other.exe">
-                  <Extensions>
-                    <uap3:Extension Category="windows.appExecutionAlias" Executable="cli\WinFR.exe">
-                      <uap3:AppExecutionAlias>
-                        <desktop:ExecutionAlias Alias="winfr.exe" />
-                      </uap3:AppExecutionAlias>
-                    </uap3:Extension>
-                  </Extensions>
-                </Application>
-              </Applications>
-            </Package>
-            """;
-        Assert.Equal(Path.Combine(_temporary.FullName, "cli", "WinFR.exe"),
-            DiskFileRecovery.ResolveExecutable(_temporary.FullName, XDocument.Parse(manifest)));
-        Assert.Throws<IOException>(() => DiskFileRecovery.ResolveExecutable(_temporary.FullName,
-            XDocument.Parse(manifest.Replace(@"cli\WinFR.exe", @"..\WinFR.exe", StringComparison.Ordinal))));
     }
 
     [Fact]

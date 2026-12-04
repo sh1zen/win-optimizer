@@ -36,7 +36,7 @@
                         ToolTipService.ToolTip="{x:Bind ToggleRecommendedTooltip, Mode=OneWay}"
                         AutomationProperties.Name="{x:Bind A11yName(ToggleRecommendedTooltip), Mode=OneWay}">
                         <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xE735;" FontSize="14"
-                                  Foreground="{ThemeResource BadgeRecommendedForeground}"/>
+                                  Foreground="{ThemeResource AccentSelectionForegroundBrush}"/>
                     </Button>
                     <Button
                         Style="{StaticResource QuickSetDefaultButtonStyle}"
@@ -48,6 +48,7 @@
                     </Button>
                 </StackPanel>
                 <ToggleSwitch
+                    MinWidth="0"
                     IsOn="{x:Bind IsSelected, Mode=OneWay}"
                     Toggled="{x:Bind OnToggleSwitchToggled}"
                     OnContent="{x:Bind OnText}"
@@ -67,7 +68,7 @@
                         ToolTipService.ToolTip="{x:Bind SelectionRecommendedTooltip, Mode=OneWay}"
                         AutomationProperties.Name="{x:Bind A11yName(SelectionRecommendedTooltip), Mode=OneWay}">
                         <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xE735;" FontSize="14"
-                                  Foreground="{ThemeResource BadgeRecommendedForeground}"/>
+                                  Foreground="{ThemeResource AccentSelectionForegroundBrush}"/>
                     </Button>
                     <Button
                         Style="{StaticResource QuickSetDefaultButtonStyle}"
@@ -110,7 +111,7 @@
                         ToolTipService.ToolTip="{x:Bind RecommendedValueTooltip, Mode=OneWay}"
                         AutomationProperties.Name="{x:Bind A11yName(RecommendedValueTooltip), Mode=OneWay}">
                         <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xE735;" FontSize="14"
-                                  Foreground="{ThemeResource BadgeRecommendedForeground}"/>
+                                  Foreground="{ThemeResource AccentSelectionForegroundBrush}"/>
                     </Button>
                     <Button
                         Style="{StaticResource QuickSetDefaultButtonStyle}"
@@ -166,7 +167,7 @@
                                 ToolTipService.ToolTip="{x:Bind AcSelectionRecommendedTooltip, Mode=OneWay}"
                                 AutomationProperties.Name="{x:Bind A11yAcName(AcSelectionRecommendedTooltip), Mode=OneWay}">
                                 <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xE735;" FontSize="14"
-                                          Foreground="{ThemeResource BadgeRecommendedForeground}"/>
+                                          Foreground="{ThemeResource AccentSelectionForegroundBrush}"/>
                             </Button>
                             <Button
                                 Style="{StaticResource QuickSetDefaultButtonStyle}"
@@ -205,7 +206,7 @@
                                 ToolTipService.ToolTip="{x:Bind DcSelectionRecommendedTooltip, Mode=OneWay}"
                                 AutomationProperties.Name="{x:Bind A11yDcName(DcSelectionRecommendedTooltip), Mode=OneWay}">
                                 <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xE735;" FontSize="14"
-                                          Foreground="{ThemeResource BadgeRecommendedForeground}"/>
+                                          Foreground="{ThemeResource AccentSelectionForegroundBrush}"/>
                             </Button>
                             <Button
                                 Style="{StaticResource QuickSetDefaultButtonStyle}"
@@ -241,7 +242,7 @@
                         ToolTipService.ToolTip="{x:Bind AcSelectionRecommendedTooltip, Mode=OneWay}"
                         AutomationProperties.Name="{x:Bind A11yName(AcSelectionRecommendedTooltip), Mode=OneWay}">
                         <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xE735;" FontSize="14"
-                                  Foreground="{ThemeResource BadgeRecommendedForeground}"/>
+                                  Foreground="{ThemeResource AccentSelectionForegroundBrush}"/>
                     </Button>
                     <Button
                         Style="{StaticResource QuickSetDefaultButtonStyle}"
@@ -276,7 +277,7 @@
                                 ToolTipService.ToolTip="{x:Bind RecommendedAcValueTooltip, Mode=OneWay}"
                                 AutomationProperties.Name="{x:Bind A11yAcName(RecommendedAcValueTooltip), Mode=OneWay}">
                                 <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xE735;" FontSize="14"
-                                          Foreground="{ThemeResource BadgeRecommendedForeground}"/>
+                                          Foreground="{ThemeResource AccentSelectionForegroundBrush}"/>
                             </Button>
                             <Button
                                 Style="{StaticResource QuickSetDefaultButtonStyle}"
@@ -311,7 +312,7 @@
                                 ToolTipService.ToolTip="{x:Bind RecommendedDcValueTooltip, Mode=OneWay}"
                                 AutomationProperties.Name="{x:Bind A11yDcName(RecommendedDcValueTooltip), Mode=OneWay}">
                                 <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xE735;" FontSize="14"
-                                          Foreground="{ThemeResource BadgeRecommendedForeground}"/>
+                                          Foreground="{ThemeResource AccentSelectionForegroundBrush}"/>
                             </Button>
                             <Button
                                 Style="{StaticResource QuickSetDefaultButtonStyle}"
@@ -349,7 +350,7 @@
                         ToolTipService.ToolTip="{x:Bind RecommendedAcValueTooltip, Mode=OneWay}"
                         AutomationProperties.Name="{x:Bind A11yName(RecommendedAcValueTooltip), Mode=OneWay}">
                         <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xE735;" FontSize="14"
-                                  Foreground="{ThemeResource BadgeRecommendedForeground}"/>
+                                  Foreground="{ThemeResource AccentSelectionForegroundBrush}"/>
                     </Button>
                     <Button
                         Style="{StaticResource QuickSetDefaultButtonStyle}"

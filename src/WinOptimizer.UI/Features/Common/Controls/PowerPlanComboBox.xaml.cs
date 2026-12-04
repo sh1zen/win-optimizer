@@ -7,7 +7,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
-using Windows.UI;
 using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using ComboBoxDisplayOption = WinOptimizer.Core.Features.Common.Interfaces.ComboBoxDisplayOption;
@@ -21,9 +20,6 @@ namespace WinOptimizer.UI.Features.Common.Controls;
 /// </summary>
 public sealed partial class PowerPlanComboBox : UserControl
 {
-    // Cached brushes for status indicators
-    private static readonly SolidColorBrush ExistsBrush = new(Color.FromArgb(255, 0, 200, 60));
-    private static readonly SolidColorBrush NotExistsBrush = new(Color.FromArgb(255, 200, 40, 0));
 
     public static readonly DependencyProperty ItemsSourceProperty =
         DependencyProperty.Register(
@@ -251,9 +247,10 @@ public sealed partial class PowerPlanComboBox : UserControl
         // Set status indicator color and tooltip
         if (statusIndicator != null)
         {
-            statusIndicator.Fill = powerPlanOption.ExistsOnSystem ? ExistsBrush : NotExistsBrush;
-            ToolTipService.SetToolTip(statusIndicator,
-                powerPlanOption.ExistsOnSystem ? ExistsTooltipText : NotExistsTooltipText);
+            statusIndicator.Fill = powerPlanOption.ExistsOnSystem ? statusIndicator.Stroke : null;
+            var status = powerPlanOption.ExistsOnSystem ? ExistsTooltipText : NotExistsTooltipText;
+            ToolTipService.SetToolTip(statusIndicator, status);
+            AutomationProperties.SetName(statusIndicator, status);
         }
 
         // Set [Active] badge visibility and text

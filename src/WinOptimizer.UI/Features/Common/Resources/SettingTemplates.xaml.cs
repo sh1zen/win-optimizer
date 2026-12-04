@@ -1,4 +1,6 @@
+using CommunityToolkit.WinUI.Controls;
 using Microsoft.UI.Xaml;
+using WinOptimizer.Core.Features.Common.Enums;
 
 namespace WinOptimizer.UI.Features.Common.Resources;
 
@@ -11,5 +13,12 @@ public sealed partial class SettingTemplates : ResourceDictionary
     public SettingTemplates()
     {
         this.InitializeComponent();
+    }
+
+    private void OnSettingCardSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        var card = (SettingsCard)sender;
+        var inlineWidth = card.Tag is InputType.Toggle or InputType.CheckBox ? 300 : 476;
+        card.ContentAlignment = args.NewSize.Width < inlineWidth ? ContentAlignment.Vertical : ContentAlignment.Right;
     }
 }

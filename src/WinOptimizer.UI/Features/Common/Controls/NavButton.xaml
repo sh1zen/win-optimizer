@@ -108,7 +108,7 @@
               VerticalAlignment="Center">
             <Viewbox Width="14" Height="14">
                 <PathIcon Data="{StaticResource PrivacyIconPath}"
-                          Foreground="#FFA500"/>
+                          Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
             </Viewbox>
         </Grid>
     </Grid>

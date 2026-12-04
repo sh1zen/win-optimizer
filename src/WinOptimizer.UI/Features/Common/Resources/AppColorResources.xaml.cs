@@ -1,5 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
+using WinOptimizer.Core.Features.Common.Constants;
+using WinOptimizer.Core.Features.Common.Models;
 using Windows.UI;
 
 namespace WinOptimizer.UI.Features.Common.Resources;
@@ -56,9 +58,37 @@ public sealed partial class AppColorResources : ResourceDictionary
             }
             foreach (var key in new[] { "ProgressBarForeground", "ProgressRingForegroundThemeBrush", "ComboBoxItemPillFillBrush",
                 "ListViewItemCheckBoxSelectedBrush", "ListViewItemSelectionIndicatorBrush", "ListViewItemSelectionIndicatorPointerOverBrush",
-                "ListViewItemSelectionIndicatorPressedBrush", "NavigationViewSelectionIndicatorForeground", "PivotHeaderItemSelectedPipeFill" })
+                "ListViewItemSelectionIndicatorPressedBrush", "NavigationViewSelectionIndicatorForeground", "PivotHeaderItemSelectedPipeFill",
+                "InfoBadgeBackground", "SelectorBarItemPillFill", "ItemContainerSelectionVisualBackground",
+                "ItemContainerSelectionVisualPointerOverBackground", "ItemContainerSelectionVisualPressedBackground",
+                "TreeViewItemSelectionIndicatorForeground", "TreeViewItemSelectionIndicatorForegroundPointerOver",
+                "TreeViewItemSelectionIndicatorForegroundPressed", "GridViewItemCheckBoxSelectedBrush", "GridViewItemSelectedBorderBrush",
+                "CalendarViewTodayBackground", "CalendarViewSelectedBorderBrush" })
                 dictionary[key] = dictionary["AccentFillColorDefaultBrush"];
+            foreach (var key in new[] { "ListViewItemCheckBoxSelectedPointerOverBrush", "GridViewItemCheckBoxSelectedPointerOverBrush",
+                "GridViewItemSelectedPointerOverBorderBrush", "CalendarViewTodayHoverBackground",
+                "CalendarViewFocusBorderBrush", "CalendarViewSelectedHoverBorderBrush" })
+                dictionary[key] = dictionary["AccentFillColorSecondaryBrush"];
+            foreach (var key in new[] { "ListViewItemCheckBoxSelectedPressedBrush", "GridViewItemCheckBoxSelectedPressedBrush",
+                "GridViewItemSelectedPressedBorderBrush", "CalendarViewTodayPressedBackground", "CalendarViewTodayBlackoutBackground" })
+                dictionary[key] = dictionary["AccentFillColorTertiaryBrush"];
+            foreach (var key in new[] { "CalendarViewSelectedForeground", "CalendarViewSelectedHoverForeground",
+                "CalendarViewSelectedPressedForeground", "InfoBarHyperlinkButtonForeground" })
+                dictionary[key] = dictionary["AccentTextFillColorPrimaryBrush"];
+            dictionary["AccentFillColorSelectedTextBackgroundBrush"] = dictionary["AccentFillColorDefaultBrush"];
+            foreach (var key in new[] { "SystemFillColorAttentionBrush", "SystemFillColorSuccessBrush",
+                "SystemFillColorCautionBrush", "SystemFillColorCriticalBrush" })
+                dictionary[key] = dictionary["AccentTextFillColorPrimaryBrush"];
+            foreach (var key in new[] { "SystemFillColorAttentionBackgroundBrush", "SystemFillColorSuccessBackgroundBrush",
+                "SystemFillColorCautionBackgroundBrush", "SystemFillColorCriticalBackgroundBrush" })
+                dictionary[key] = dictionary["AccentSelectionBackgroundBrush"];
+            foreach (var severity in new[] { "Informational", "Success", "Warning", "Error" })
+            {
+                dictionary["InfoBar" + severity + "SeverityIconBackground"] = dictionary["AccentFillColorDefaultBrush"];
+                dictionary["InfoBar" + severity + "SeverityBackgroundBrush"] = dictionary["AccentSelectionBackgroundBrush"];
+            }
         }
+        Apply(AppColor.Blue);
     }
 
     /// <summary>Returns readable accent variants for light and dark surfaces.</summary>
@@ -99,6 +129,15 @@ public sealed partial class AppColorResources : ResourceDictionary
             }
         }
     }
+
+    internal void ApplySavedColor(UserPreferencesSnapshot snapshot)
+    {
+        var saved = snapshot.Get(UserPreferenceKeys.AppColor, nameof(AppColor.Blue));
+        if (Enum.TryParse<AppColor>(saved, out var color) && Enum.IsDefined(color)) Apply(color);
+    }
+
+    internal SolidColorBrush DarkAccentBrush =>
+        (SolidColorBrush)((ResourceDictionary)ThemeDictionaries["Default"])["AccentTextFillColorPrimaryBrush"];
 
     /// <summary>Mixes the accent at the selection tint's opacity, rounded to the nearest channel value.</summary>
     private static byte TintSelectionChannel(byte surface, byte accent)

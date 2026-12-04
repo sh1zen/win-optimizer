@@ -9,6 +9,7 @@ using WinOptimizer.Core.Features.Common.Helpers;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.UI.Features.Common.Utilities;
+using WinOptimizer.UI.Features.Common.Resources;
 
 namespace WinOptimizer.UI.Features.Common.Dialogs;
 
@@ -32,6 +33,7 @@ internal class TaskOutputDialogBuilder
     private Paragraph _paragraph = null!;
     private ScrollViewer _scrollViewer = null!;
     private List<string> _allLines = null!;
+    private Brush _accent = TerminalLineRenderer.DefaultBrush;
 
     public TaskOutputDialogBuilder(ILocalizationService localization, ITaskProgressService taskProgressService)
     {
@@ -50,6 +52,8 @@ internal class TaskOutputDialogBuilder
         // Mutable list of all lines -- snapshot + live additions.
         // Used by Copy to Clipboard at click time.
         _allLines = new List<string>(logMessages);
+        _accent = Microsoft.UI.Xaml.Application.Current.Resources.MergedDictionaries.OfType<AppColorResources>()
+            .FirstOrDefault()?.DarkAccentBrush ?? TerminalLineRenderer.DefaultBrush;
 
         // Build a single RichTextBlock with one Paragraph containing Runs.
         // Unlike individual TextBlocks, RichTextBlock renders block characters
@@ -57,7 +61,7 @@ internal class TaskOutputDialogBuilder
         _paragraph = new Paragraph();
         foreach (var line in logMessages)
         {
-            var runs = TerminalLineRenderer.CreateLineRuns(line);
+            var runs = TerminalLineRenderer.CreateLineRuns(line, _accent);
             foreach (var run in runs)
                 _paragraph.Inlines.Add(run);
             _lastLineRunCount = runs.Length;
@@ -165,7 +169,7 @@ internal class TaskOutputDialogBuilder
                 }
 
                 _allLines.Add(line);
-                var runs = TerminalLineRenderer.CreateLineRuns(line);
+                var runs = TerminalLineRenderer.CreateLineRuns(line, _accent);
                 foreach (var run in runs)
                     _paragraph.Inlines.Add(run);
                 _lastLineRunCount = runs.Length;

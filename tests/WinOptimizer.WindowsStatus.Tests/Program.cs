@@ -19,6 +19,7 @@ using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.Core.Features.Management;
 using WinOptimizer.UI.Features.Common.Controls;
 using WinOptimizer.UI.Features.Common.Interfaces;
+using WinOptimizer.UI.Features.Common.Resources;
 using WinOptimizer.UI.Features.Common.Services;
 using WinOptimizer.UI.Features.Management;
 using WinOptimizer.UI.Features.Management.ViewModels;
@@ -189,8 +190,11 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
             var releaseDism = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var releaseDiagnosis = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var releaseRepair = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseAnalysisProgress = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseAnalysis = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var interruptDiagnosis = false;
             var interruptRepair = false;
+            var interruptAnalysis = true;
             var needsRestart = false;
             var imageHealth = WindowsImageHealth.Healthy;
             var fileIntegrity = WindowsFileIntegrity.Healthy;
@@ -249,8 +253,22 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
                             break;
                         case WindowsServicingAction.AnalyzeStore:
                             health = WindowsImageHealth.Unknown;
+                            if (interruptAnalysis)
+                            {
+                                progress?.Report(new(WindowsServicingStep.AnalyzeStore, 0, 1));
+                                await releaseAnalysisProgress.Task;
+                                progress?.Report(new(WindowsServicingStep.AnalyzeStore, 0, 1) { OverallPercent = 42.5 });
+                                await releaseAnalysis.Task;
+                                token.ThrowIfCancellationRequested();
+                            }
                             steps = [new(WindowsServicingStep.AnalyzeStore, true, 0, health, false, "DISM")
-                                { StoreAnalysis = new(5m * (1L << 30), true) { ReclaimablePackages = 3 } }];
+                                {
+                                    StoreAnalysis = new(5m * (1L << 30), true)
+                                    {
+                                        ReclaimablePackages = 2,
+                                        ReclaimablePackageIdentities = ["Example-A~0123456789abcdef~amd64~~10.0.1.0", "Example-B~0123456789abcdef~amd64~~10.0.2.0"]
+                                    }
+                                }];
                             break;
                         case WindowsServicingAction.Cleanup:
                             steps = [new(WindowsServicingStep.Cleanup, true, 0, WindowsImageHealth.Unknown, false, "DISM")];
@@ -266,7 +284,9 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
             var tasks = new Mock<ITaskProgressService>();
             tasks.Setup(source => source.StartTask(It.IsAny<string>(), true, false, true))
                 .Returns(() => { activeTask = new(); sources.Add(activeTask); return activeTask; });
+            tasks.SetupGet(source => source.IsTaskRunning).Returns(() => activeTask != null);
             tasks.SetupGet(source => source.CurrentTaskCancellationSource).Returns(() => activeTask);
+            tasks.Setup(source => source.CancelCurrentTask()).Callback(() => activeTask?.Cancel());
             tasks.Setup(source => source.CompleteTask()).Callback(() => activeTask = null);
             var dialogs = new Mock<IDialogService>();
             dialogs.Setup(source => source.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>())).ReturnsAsync(new ConfirmationResponse { Confirmed = true });
@@ -346,15 +366,16 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
             Assert.Equal(strings["WindowsStatus_HealthVerified"], Assert.IsType<TextBlock>(report.FindName("ReportMessage")).Text);
             Assert.Equal(Visibility.Visible, Assert.IsType<Border>(report.FindName("ReportCard")).Visibility);
             Assert.Equal(Visibility.Collapsed, Assert.Single(Descendants(report).OfType<WindowsStatusProgressView>()).Visibility);
-            Assert.Equal(Visibility.Collapsed, Assert.IsType<TextBlock>(report.FindName("StoreSize")).Visibility);
             Assert.Equal(Visibility.Collapsed, Assert.IsType<Button>(report.FindName("ReportRepairButton")).Visibility);
             Assert.False(vm.RepairVerificationPending);
 
             frame.GoBack();
             page = Assert.IsType<WindowsStatusPage>(frame.Content);
-            await Task.Delay(50);
+            await WaitForLoadedAsync(page);
             primary = PrimaryButton(page, strings);
             var hero = Assert.IsType<Border>(page.FindName("ScanHero"));
+            var overview = Assert.IsAssignableFrom<Panel>(page.FindName("ScanOverview"));
+            var overviewStatus = Assert.IsType<Border>(page.FindName("ScanOverviewStatus"));
             var card = Assert.IsType<Border>(page.FindName("CleanupCard"));
             var refresh = Assert.IsType<Button>(page.FindName("RefreshComponentStoreButton"));
             var cleanup = Assert.IsType<Button>(page.FindName("CleanupWindowsButton"));
@@ -376,9 +397,16 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
                 _window!.AppWindow.ResizeClient(new SizeInt32(width, 1000));
                 await Task.Delay(100);
                 shell.UpdateLayout();
-                AssertFillsViewport(hero, body, 16);
+                AssertFillsViewport(overview, body, 16);
                 AssertFillsViewport(card, body, 16);
                 AssertControlInside(primary, hero);
+                var statusPosition = overviewStatus.TransformToVisual(hero).TransformPoint(default);
+                if (overview.ActualWidth >= 720)
+                    Assert.True(statusPosition.X >= hero.ActualWidth);
+                else
+                    Assert.True(statusPosition.Y >= hero.ActualHeight);
+                Assert.True(card.TransformToVisual(overview).TransformPoint(default).Y >= overview.ActualHeight);
+                Assert.InRange(primary.ActualHeight, 36, 60);
                 AssertControlInside(refresh, card);
                 Assert.Equal(36, refresh.ActualWidth);
                 Assert.Equal(36, refresh.ActualHeight);
@@ -391,21 +419,79 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
                     await CheckGuidanceAsync(guidance, strings, theme);
             }
 
+            var previousReport = vm.Report;
+            Task<OperationResult>? closing = null;
+            var shutdownRequested = false;
+            Assert.IsAssignableFrom<IInvokeProvider>(new ButtonAutomationPeer(refresh).GetPattern(PatternInterface.Invoke)).Invoke();
+            try
+            {
+                var analysisView = Assert.IsType<WindowsStatusProgressView>(page.FindName("OperationProgress"));
+                var analysisBar = Assert.IsType<ProgressBar>(analysisView.FindName("OperationProgressBar"));
+                var analysisCaption = Assert.IsType<TextBlock>(analysisView.FindName("OperationProgressCaption"));
+                await WaitForLoadedAsync(analysisView);
+                for (var attempt = 0; attempt < 100 && (vm.OperationProgress is null || !analysisBar.IsIndeterminate); attempt++) await Task.Delay(10);
+                Assert.Equal(Visibility.Visible, analysisView.Visibility);
+                Assert.True(analysisBar.IsIndeterminate);
+                Assert.Empty(analysisCaption.Text);
+                var colors = Resources.MergedDictionaries.OfType<AppColorResources>().Single();
+                var progressBrush = Assert.IsType<SolidColorBrush>(analysisBar.Foreground);
+                foreach (var color in new[] { AppColor.Purple, AppColor.Teal })
+                {
+                    colors.Apply(color);
+                    var (light, dark) = AppColorResources.ColorsFor(color);
+                    Assert.Same(progressBrush, analysisBar.Foreground);
+                    Assert.Equal(analysisView.ActualTheme == ElementTheme.Light ? light : dark, progressBrush.Color);
+                    Assert.Contains(Descendants(analysisView).OfType<Border>(), border =>
+                        border.Width == 44 && border.Background is SolidColorBrush brush && brush.Color == light);
+                }
+                colors.Apply(AppColor.Blue);
+                releaseAnalysisProgress.SetResult();
+                for (var attempt = 0; attempt < 100 && analysisBar.IsIndeterminate; attempt++) await Task.Delay(10);
+                Assert.False(analysisBar.IsIndeterminate);
+                Assert.Equal(42.5, analysisBar.Value);
+                Assert.Equal(0.42.ToString("P0"), analysisCaption.Text);
+                var cancelAnalysis = Assert.IsType<Button>(analysisView.FindName("CancelOperationButton"));
+                Assert.True(cancelAnalysis.IsEnabled);
+                cancelAnalysis.Command.Execute(null);
+                Assert.Equal(strings["Progress_Cancelling"], analysisCaption.Text);
+                Assert.True(vm.IsOperationRunning);
+                var close = new ApplicationCloseService(Mock.Of<ILogService>(), tasks.Object, dialogs.Object)
+                {
+                    BeforeShutdown = vm.WaitForWriteAsync,
+                    ShutdownAction = () => shutdownRequested = true
+                };
+                closing = close.CheckOperationsAndCloseAsync();
+                Assert.False(closing.IsCompleted);
+                Assert.False(shutdownRequested);
+            }
+            finally
+            {
+                releaseAnalysisProgress.TrySetResult();
+                releaseAnalysis.TrySetResult();
+            }
+            await Assert.IsAssignableFrom<Task>(vm.RunCommand.ExecutionTask).WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True((await closing!.WaitAsync(TimeSpan.FromSeconds(5))).Success);
+            Assert.True(shutdownRequested);
+            Assert.False(vm.IsOperationRunning);
+            Assert.False(vm.HasStoreScan);
+            Assert.Same(previousReport, vm.Report);
+            Assert.Same(page, frame.Content);
+            for (var attempt = 0; attempt < 100 && !toast.IsOpen; attempt++) await Task.Delay(10);
+            Assert.True(toast.IsOpen);
+            Assert.Equal(strings["WindowsStatus_StateCancelled"], toast.Message);
+            toast.IsOpen = false;
+            interruptAnalysis = false;
             await InvokeServicingAsync(refresh, vm, WindowsServicingAction.AnalyzeStore);
             Assert.Same(page, frame.Content);
+            Assert.Same(previousReport, vm.Report);
             Assert.Equal(Visibility.Visible, summary.Visibility);
-            var packageCount = string.Format(strings["WindowsStatus_ReclaimablePackages"], 3);
+            var packageCount = string.Format(strings["WindowsStatus_ReclaimablePackages"], 2);
             Assert.Contains(packageCount, summary.Text);
+            Assert.Contains("Example-A~0123456789abcdef~amd64~~10.0.1.0", summary.Text);
+            Assert.Contains("Example-B~0123456789abcdef~amd64~~10.0.2.0", summary.Text);
+            Assert.Contains(strings["WindowsStatus_ReclaimableSpaceUnavailable"], summary.Text);
             shell.UpdateLayout();
-            Assert.True(cleanup.TransformToVisual(card).TransformPoint(default).Y >
-                summary.TransformToVisual(card).TransformPoint(default).Y + summary.ActualHeight);
-            Assert.True(frame.Navigate(typeof(WindowsStatusResultsPage)));
-            report = Assert.IsType<WindowsStatusResultsPage>(frame.Content);
-            await Task.Delay(50);
-            Assert.Equal(packageCount, Assert.IsType<TextBlock>(report.FindName("StoreReclaimablePackages")).Text);
-            frame.GoBack();
-            page = Assert.IsType<WindowsStatusPage>(frame.Content);
-            await Task.Delay(50);
+            Assert.True(summary.TransformToVisual(card).TransformPoint(default).Y >= card.ActualHeight);
             await InvokeServicingAsync(Assert.IsType<Button>(page.FindName("CleanupWindowsButton")), vm, WindowsServicingAction.Cleanup);
             Assert.IsType<WindowsStatusResultsPage>(frame.Content);
             Assert.False(vm.HasStoreScan);
@@ -521,22 +607,23 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
     {
         var button = Assert.IsType<Button>(page.FindName("PrimaryActionButton"));
         Assert.Equal("Diagnosis", button.CommandParameter);
-        var label = Assert.Single(Assert.IsType<StackPanel>(button.Content).Children.OfType<TextBlock>());
-        Assert.Equal(strings["WindowsStatus_DiagnosisShort"], label.Text);
-        Assert.Equal(label.Text, AutomationProperties.GetName(button));
+        var label = Assert.IsType<string>(button.Content);
+        Assert.Equal(strings["WindowsStatus_DiagnosisShort"], label);
+        Assert.Equal(label, AutomationProperties.GetName(button));
         return button;
     }
 
     /// <summary>Waits for the invoked button to produce a fresh servicing report.</summary>
     private static async Task InvokeServicingAsync(Button button, WindowsStatusViewModel vm, WindowsServicingAction action)
     {
-        var previous = vm.Report;
+        WindowsServicingReport? CurrentReport() => action == WindowsServicingAction.AnalyzeStore ? vm.StoreScanReport : vm.Report;
+        var previous = CurrentReport();
         var invocation = (IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke);
         invocation.Invoke();
-        for (var attempt = 0; attempt < 100 && (vm.IsBusy || ReferenceEquals(previous, vm.Report)); attempt++) await Task.Delay(20);
+        for (var attempt = 0; attempt < 100 && (vm.IsBusy || ReferenceEquals(previous, CurrentReport())); attempt++) await Task.Delay(20);
         Assert.False(vm.IsBusy);
-        Assert.NotSame(previous, vm.Report);
-        Assert.Equal(action, vm.Report?.Request.Action);
+        Assert.NotSame(previous, CurrentReport());
+        Assert.Equal(action, CurrentReport()?.Request.Action);
     }
 
     /// <summary>Invokes the Info button and checks the open flyout at a narrow window width.</summary>

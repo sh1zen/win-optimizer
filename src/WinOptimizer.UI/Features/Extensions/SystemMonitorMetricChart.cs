@@ -4,7 +4,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Windows.Foundation;
-using Windows.UI;
 using WinOptimizer.UI.Features.Common.Controls;
 using WinOptimizer.UI.Features.Extensions.ViewModels;
 using PlotPath = Microsoft.UI.Xaml.Shapes.Path;
@@ -39,13 +38,9 @@ public sealed partial class SystemMonitorMetricChart : UserControl
     private readonly TextBlock _maximum = new() { FontSize = 8, HorizontalAlignment = HorizontalAlignment.Right, Opacity = 0.75 };
     private readonly TextBlock _minimum = new() { FontSize = 8, HorizontalAlignment = HorizontalAlignment.Right, Opacity = 0.75 };
     private IMonitorChartData? _subscribed;
-    private SolidColorBrush[]? _lightBrushes;
-    private SolidColorBrush[]? _darkBrushes;
     private bool _loaded;
-    private static readonly Color[] LightPalette = [Color.FromArgb(255, 0, 115, 125), Color.FromArgb(255, 25, 96, 175),
-        Color.FromArgb(255, 167, 67, 26), Color.FromArgb(255, 111, 61, 166), Color.FromArgb(255, 119, 97, 0), Color.FromArgb(255, 163, 44, 91)];
-    private static readonly Color[] DarkPalette = [Color.FromArgb(255, 109, 222, 217), Color.FromArgb(255, 108, 188, 230),
-        Color.FromArgb(255, 238, 173, 145), Color.FromArgb(255, 201, 170, 245), Color.FromArgb(255, 237, 207, 130), Color.FromArgb(255, 244, 158, 195)];
+    private static readonly double[][] SeriesPatterns =
+        [[], [4, 2], [1, 2], [4, 2, 1, 2], [6, 3], [3, 2, 1, 2, 1, 2]];
 
     public SystemMonitorMetricChart()
     {
@@ -86,7 +81,7 @@ public sealed partial class SystemMonitorMetricChart : UserControl
 
     private void OnReadingsUpdated(object? sender, EventArgs args) => Refresh();
 
-    /// <summary>Keeps current values and trace colors paired while preserving full device identity for assistive tools.</summary>
+    /// <summary>Keeps current values and trace patterns paired while preserving full device identity for assistive tools.</summary>
     private void Refresh()
     {
         var section = Section;
@@ -124,7 +119,7 @@ public sealed partial class SystemMonitorMetricChart : UserControl
                     _legend.Children.Add(entry.Root);
                 }
                 var series = section.Readings[index];
-                _legendEntries[index].Update(series, SeriesBrush(series.ColorIndex));
+                _legendEntries[index].Update(series, Foreground, SeriesPattern(series.ColorIndex));
             }
         }
         Draw();
@@ -151,7 +146,7 @@ public sealed partial class SystemMonitorMetricChart : UserControl
         }
         foreach (var series in section.Readings)
         {
-            var brush = SeriesBrush(series.ColorIndex);
+            var pattern = SeriesPattern(series.ColorIndex);
             Point? latest = null;
             var index = MonitorMetricSeries.HistoryLength - series.History.Count;
             foreach (var sample in series.History)
@@ -159,7 +154,7 @@ public sealed partial class SystemMonitorMetricChart : UserControl
                 var x = index++ * (_plot.ActualWidth - 4) / (MonitorMetricSeries.HistoryLength - 1) + 2;
                 if (sample is not double value || !double.IsFinite(value))
                 {
-                    DrawTrace(brush, ref shapeIndex);
+                    DrawTrace(pattern, ref shapeIndex);
                     latest = null;
                     continue;
                 }
@@ -167,11 +162,11 @@ public sealed partial class SystemMonitorMetricChart : UserControl
                 _trace.Add(point);
                 latest = point;
             }
-            DrawTrace(brush, ref shapeIndex);
+            DrawTrace(pattern, ref shapeIndex);
             if (latest is not { } last) continue;
             var dot = TakeShape<Ellipse>(ref shapeIndex);
             dot.Width = dot.Height = 4;
-            dot.Fill = brush;
+            dot.Fill = Foreground;
             Canvas.SetLeft(dot, last.X - 2);
             Canvas.SetTop(dot, last.Y - 2);
         }
@@ -179,7 +174,7 @@ public sealed partial class SystemMonitorMetricChart : UserControl
     }
 
     /// <summary>Draws one contiguous run at a fixed spacing, with smooth Notch curves through the real samples.</summary>
-    private void DrawTrace(Brush brush, ref int shapeIndex)
+    private void DrawTrace(double[] pattern, ref int shapeIndex)
     {
         if (_trace.Count == 0) return;
         Shape shape;
@@ -216,7 +211,8 @@ public sealed partial class SystemMonitorMetricChart : UserControl
             foreach (var point in _trace) line.Points.Add(point);
             shape = line;
         }
-        shape.Stroke = brush;
+        shape.Stroke = Foreground;
+        ApplyDashPattern(shape, pattern);
         shape.StrokeThickness = 1.25;
         shape.StrokeLineJoin = PenLineJoin.Round;
         _trace.Clear();
@@ -238,20 +234,27 @@ public sealed partial class SystemMonitorMetricChart : UserControl
         return shape;
     }
 
-    /// <summary>Uses stable sensor slots with contrasting palettes for each widget theme.</summary>
-    private SolidColorBrush SeriesBrush(int index)
+    private static double[] SeriesPattern(int index) => SeriesPatterns[index % SeriesPatterns.Length];
+
+    private static void ApplyDashPattern(Shape shape, double[] pattern)
     {
-        var brushes = ActualTheme == ElementTheme.Light
-            ? (_lightBrushes ??= LightPalette.Select(color => new SolidColorBrush(color)).ToArray())
-            : (_darkBrushes ??= DarkPalette.Select(color => new SolidColorBrush(color)).ToArray());
-        return brushes[index % brushes.Length];
+        if (shape.StrokeDashArray is { } current && current.SequenceEqual(pattern)) return;
+        if (pattern.Length == 0)
+        {
+            shape.ClearValue(Shape.StrokeDashArrayProperty);
+            return;
+        }
+
+        var dashes = new DoubleCollection();
+        foreach (var length in pattern) dashes.Add(length);
+        shape.StrokeDashArray = dashes;
     }
 
     /// <summary>Owns the reusable row controls for a chart legend slot.</summary>
     private sealed class LegendEntry
     {
         public Grid Root { get; } = new() { ColumnSpacing = 4 };
-        private readonly Ellipse _dot = new() { Width = 4, Height = 4, VerticalAlignment = VerticalAlignment.Center };
+        private readonly Line _sample = new() { X2 = 18, StrokeThickness = 1.25, VerticalAlignment = VerticalAlignment.Center };
         private readonly TextBlock _label = new() { FontSize = 8, TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8 };
         private readonly TextBlock _value = new() { FontSize = 9, VerticalAlignment = VerticalAlignment.Center };
@@ -263,14 +266,15 @@ public sealed partial class SystemMonitorMetricChart : UserControl
             Root.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
             Grid.SetColumn(_label, 1);
             Grid.SetColumn(_value, 2);
-            Root.Children.Add(_dot);
+            Root.Children.Add(_sample);
             Root.Children.Add(_label);
             Root.Children.Add(_value);
         }
 
-        public void Update(MonitorMetricSeries series, SolidColorBrush brush)
+        public void Update(MonitorMetricSeries series, Brush brush, double[] pattern)
         {
-            _dot.Fill = brush;
+            _sample.Stroke = brush;
+            ApplyDashPattern(_sample, pattern);
             _label.Text = series.ShortName;
             _value.Text = series.Value;
             ToolTipService.SetToolTip(Root, $"{series.Name}\n{series.Value}");

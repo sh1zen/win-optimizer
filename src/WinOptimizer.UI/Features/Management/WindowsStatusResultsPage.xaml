@@ -50,12 +50,6 @@
                                    Visibility="{x:Bind ShowText(ViewModel.ReportHealthNote), Mode=OneWay}"/>
                         <TextBlock Text="{x:Bind ViewModel.FileIntegrityNote, Mode=OneWay}" TextWrapping="Wrap" FontWeight="SemiBold"
                                    Visibility="{x:Bind ShowText(ViewModel.FileIntegrityNote), Mode=OneWay}"/>
-                        <TextBlock x:Name="StoreSize" Text="{x:Bind ViewModel.StoreSize, Mode=OneWay}" TextWrapping="Wrap"
-                                   Visibility="{x:Bind ShowText(ViewModel.StoreSize), Mode=OneWay}"/>
-                        <TextBlock x:Name="StoreReclaimablePackages" Text="{x:Bind ViewModel.StoreReclaimablePackages, Mode=OneWay}" TextWrapping="Wrap"
-                                   Visibility="{x:Bind ShowText(ViewModel.StoreReclaimablePackages), Mode=OneWay}"/>
-                        <TextBlock x:Name="StoreCleanupAdvice" Text="{x:Bind ViewModel.StoreCleanupAdvice, Mode=OneWay}" TextWrapping="Wrap"
-                                   Visibility="{x:Bind ShowText(ViewModel.StoreCleanupAdvice), Mode=OneWay}"/>
                         <StackPanel Spacing="2" Margin="0,4,0,0" Visibility="{x:Bind ShowText(ViewModel.ProblemCount), Mode=OneWay}">
                             <TextBlock x:Name="ProblemCount" Text="{x:Bind ViewModel.ProblemCount, Mode=OneWay}" TextWrapping="Wrap" FontWeight="SemiBold"/>
                             <TextBlock x:Name="ProblemCategory" Text="{x:Bind ViewModel.ProblemCategory, Mode=OneWay}" TextWrapping="Wrap"

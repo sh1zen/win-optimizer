@@ -37,6 +37,15 @@ and scenarios. `NUGET_PACKAGES` selects the cache; otherwise the user cache is u
 Startup and Software & Apps share `NativeTestCases` for fact/inline-data execution
 and fixture disposal on the WinUI dispatcher.
 The application owns Windows App SDK runtime initialization for these hosts.
+The Startup host checks Dashboard drive readings on navigation and Refresh.
+It also verifies that a failed telemetry sample clears the reading and the next
+sample restores it. The Startup, Security, and Windows servicing hosts exercise
+scan commands and responsive status cards in Cleaner, Drivers, Security, and
+Repair. The Security and Windows servicing hosts also check the order of options
+and statistics.
+The Popup host checks the right edge of switches in regular, expandable, and
+child setting rows. The context-menu host uses an embedded executable icon to
+check local extraction and the fallback for an unavailable icon.
 
 ## Focused checks
 
@@ -44,7 +53,7 @@ Build and packaging checks:
 
 | Area | Command |
 | --- | --- |
-| Graph build/restore, build lock contention and cleanup, native build failures and environment restoration | `./tests/build-script.tests.ps1` |
+| Release platform selection, graph build/restore, build lock contention and cleanup, native build failures and environment restoration | `./tests/build-script.tests.ps1` |
 | Build-date version, overrides and application metadata | `./tests/versioning.tests.ps1` |
 | TRX diagnostics, failure detection and UI-build reuse | `./tests/test-runner.tests.ps1` |
 | Signing decisions/paths, noninteractive options and temporary-file cleanup | `./tests/packaging.tests.ps1` |
@@ -66,7 +75,7 @@ Native UI hosts:
 | Windows servicing | `./tests/run-windows-status-tests.ps1` |
 | Popups, technical details, Preview and Notch | `./tests/run-popup-tests.ps1` |
 | Topic journal and history | `./tests/run-journal-tests.ps1` |
-| Startup, safe close/restart, widget shutdown, battery controls, update presentation, support links, backup/task ownership, environment drafts, window placement, Cleaner, Drivers, WIM, navigation, saved Wi-Fi, settings and icons | `./tests/run-startup-tests.ps1` |
+| Startup, safe close/restart, widget shutdown, battery controls, update presentation, support links, backup/task ownership, environment drafts, window placement, Cleaner, Drivers, disk recovery, WIM, navigation, saved Wi-Fi, settings and icons | `./tests/run-startup-tests.ps1` |
 
 Windows PowerShell fixtures with fake OS boundaries:
 
@@ -79,7 +88,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./tests/registry-defrag.
 ## Test boundaries
 
 Disk file tests use real temporary files and simulate Restart Manager at the
-lock-session boundary.
+lock-session boundary. Recovery tests use in-memory NTFS, FAT and exFAT
+fixtures. They check read-only listing, allocation-based quality, source-volume
+staging, selected output, and cancellation without mounting a volume. Recycle
+Bin fixtures check original Desktop paths, missing payloads, and changed file
+identities. The startup host checks child folders, breadcrumb navigation,
+Desktop shortcuts, quality filtering, and file health with a fake disk service.
 
 Registry service and context-menu tests exercise native `RegistryKey` APIs on
 empty temporary hives opened with `RegLoadAppKey`. Each fixture owns its handles
@@ -150,6 +164,7 @@ Quote combined filters containing `|` in PowerShell.
 | Security Windows boundary | `FullyQualifiedName~WindowsSecurityBackendTests` |
 | Driver inventory, provider response fixtures, cache and package acquisition, and fake Windows Update scripts | `FullyQualifiedName~Drivers` |
 | Autoruns | `FullyQualifiedName~Autorun` |
+| Disk tools, deleted-file scanning, and selected recovery | `FullyQualifiedName~DiskToolsTests\|FullyQualifiedName~DiskRecoveryTests` |
 | Shared task ownership, queue progress and terminal output | `FullyQualifiedName~TaskProgressServiceTests` |
 
 To display the isolated 1,000-file workload timings and allocations:

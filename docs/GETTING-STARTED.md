@@ -21,8 +21,10 @@ language, theme, window position, sidebar, and app-list layout.
 
 **Dashboard** opens at startup. It shows your PC and Windows details, graphics
 driver versions, CPU core count and maximum clock, live CPU and memory usage,
-and capacity and file system details for the Windows drive. Select **Copy** to
-copy the device summary, or choose a quick action to open the corresponding tool.
+and capacity and file system details for the Windows drive. The Dashboard reads
+drive capacity each time you open it. Select **Refresh** to read the full device
+summary again, or **Copy** to copy the available device information. Choose a
+quick action to open its tool.
 
 Use **Search the program** in the title bar to find pages, tools and settings
 by name or description in any available language. Results appear in the interface
@@ -44,6 +46,12 @@ close the details.
 Use the **Back** and **Forward** arrows or **Alt+Left** and **Alt+Right** to move
 between pages. The same controls work in **Settings**. The app inventory has
 its own progress indicator.
+
+In **Cleaner**, **Drivers**, **Security**, and **Repair**, start a scan from
+the top card. Read its status beside the scan controls. In a narrow window
+the status appears below the controls. Review scan options or maintenance
+tools below that row, then check the available statistics. In Repair,
+**Component store** includes the refresh and cleanup actions.
 
 Use [Test mode](CONFIGURATION-RECOVERY.md#test-mode) to prepare supported settings
 before you apply them. Use [logs and history](CONFIGURATION-RECOVERY.md#logs-and-history)

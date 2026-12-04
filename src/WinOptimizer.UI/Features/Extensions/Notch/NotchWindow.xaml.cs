@@ -142,13 +142,13 @@ public sealed partial class NotchWindow : Window, INotchWindow
         _statusTimer.Interval = TimeSpan.FromMilliseconds(2300);
         _statusTimer.IsRepeating = false;
         _statusTimer.Tick += (_, _) => HideStatus();
-        var waveformColor = new SolidColorBrush(Microsoft.UI.Colors.DeepSkyBlue);
+        var waveformBrush = StatusIcon.Foreground;
         foreach (var _ in _peaks)
         {
             AudioWave.Children.Add(new Border { Width = 2, Height = 2, CornerRadius = new CornerRadius(1),
-                Background = waveformColor, VerticalAlignment = VerticalAlignment.Center });
+                Background = waveformBrush, VerticalAlignment = VerticalAlignment.Center });
             MediaWave.Children.Add(new Border { Width = 2, Height = 2, CornerRadius = new CornerRadius(1),
-                Background = waveformColor, VerticalAlignment = VerticalAlignment.Center });
+                Background = waveformBrush, VerticalAlignment = VerticalAlignment.Center });
         }
         _seekTimer = DispatcherQueue.CreateTimer();
         _seekTimer.Interval = TimeSpan.FromMilliseconds(160);
@@ -900,7 +900,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
         WeatherCondition.Text = Text(key);
         if (_weatherIcon != (kind, weather.IsDay))
         {
-            WeatherSymbol.Content = NotchWeatherIcon.Create(kind, weather.IsDay);
+            WeatherSymbol.Content = NotchWeatherIcon.Create(kind, weather.IsDay, StatusIcon.Foreground);
             _weatherIcon = (kind, weather.IsDay);
         }
     }
@@ -954,7 +954,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
         {
             var (key, kind) = WeatherConditionFor(condition);
             AutomationProperties.SetName(time, $"{label}, {Text(key)}");
-            if (isDay is bool daylight) symbol.Content = NotchWeatherIcon.Create(kind, daylight, 22);
+            if (isDay is bool daylight) symbol.Content = NotchWeatherIcon.Create(kind, daylight, StatusIcon.Foreground, 22);
         }
         var temperatures = new TextBlock { FontSize = 12, TextAlignment = TextAlignment.Center };
         temperatures.Inlines.Add(new Run { Text = temperature });

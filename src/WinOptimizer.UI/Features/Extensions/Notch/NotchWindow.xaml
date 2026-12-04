@@ -12,17 +12,6 @@
             <SolidColorBrush x:Key="NotchOverviewSurface" Color="#141517"/>
             <SolidColorBrush x:Key="NotchTransparent" Color="Transparent"/>
             <SolidColorBrush x:Key="NotchShortcutSurface" Color="#27282B"/>
-            <SolidColorBrush x:Key="NotchStatusIcon" Color="#9CCBF6"/>
-            <SolidColorBrush x:Key="NotchStatusValue" Color="#A6D5F7"/>
-            <LinearGradientBrush x:Key="NotchStatusSurface" StartPoint="0,0.5" EndPoint="1,0.5">
-                <GradientStop Color="#1A232C" Offset="0"/>
-                <GradientStop Color="#14171B" Offset="1"/>
-            </LinearGradientBrush>
-            <SolidColorBrush x:Key="NotchChargingAccent" Color="#57E595"/>
-            <LinearGradientBrush x:Key="NotchChargingSurface" StartPoint="0,0.5" EndPoint="1,0.5">
-                <GradientStop Color="#19271F" Offset="0"/>
-                <GradientStop Color="#121716" Offset="1"/>
-            </LinearGradientBrush>
             <Thickness x:Key="NotchPanelMargin">23,8,23,17</Thickness>
             <Thickness x:Key="FullShortcutsPadding">14,8,14,10</Thickness>
             <ItemsPanelTemplate x:Key="FullShortcutsLayout">
@@ -81,7 +70,7 @@
                                 </VisualStateManager.VisualStateGroups>
                                 <ContentPresenter x:Name="TabIcon" Content="{TemplateBinding Content}" Foreground="#A3A4AA"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,3"/>
-                                <Border x:Name="SelectionLine" Width="10" Height="2" CornerRadius="1" Background="#FFFFFF" Opacity="0"
+                                <Border x:Name="SelectionLine" Width="10" Height="2" CornerRadius="1" Background="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0"
                                         HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,2"/>
                             </Grid>
                         </ControlTemplate>
@@ -112,7 +101,7 @@
                                         <VisualState x:Name="Unchecked"/>
                                         <VisualState x:Name="Checked">
                                             <VisualState.Setters>
-                                                <Setter Target="Dot.Background" Value="#FFFFFF"/>
+                                                <Setter Target="Dot.Background" Value="{ThemeResource AccentFillColorDefaultBrush}"/>
                                                 <Setter Target="Dot.Height" Value="12"/>
                                             </VisualState.Setters>
                                         </VisualState>
@@ -207,9 +196,9 @@
                             <StackPanel x:Name="CompactBatteryBadge" Orientation="Horizontal" Spacing="5"
                                         VerticalAlignment="Center" Background="Transparent"
                                         ToolTipService.ToolTip="{x:Bind Description}">
-                                <Border x:Name="CompactBatteryIcon" Width="22" Height="22" CornerRadius="7" Background="#18372A"
+                                <Border x:Name="CompactBatteryIcon" Width="22" Height="22" CornerRadius="7" Background="{ThemeResource AccentSelectionBackgroundBrush}"
                                         VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
-                                    <FontIcon Glyph="{x:Bind Glyph}" FontSize="13" Foreground="#71DDA2"/>
+                                    <FontIcon Glyph="{x:Bind Glyph}" FontSize="13" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                                 </Border>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock x:Name="CompactBatteryLabel" Text="{x:Bind Label}" FontSize="9"
@@ -222,7 +211,7 @@
                                                    FontSize="12" LineHeight="14" LineStackingStrategy="BlockLineHeight"
                                                    AutomationProperties.Name="{x:Bind Description}"/>
                                         <fluent:FluentIcon x:Name="CompactBatteryCharging" Icon="Flash" IconVariant="Filled" FontSize="10"
-                                                           Foreground="#71DDA2" VerticalAlignment="Center"
+                                                           Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center"
                                                            Visibility="{x:Bind ChargingVisibility}" AutomationProperties.AccessibilityView="Raw"/>
                                     </StackPanel>
                                 </StackPanel>
@@ -232,15 +221,15 @@
                 </ItemsControl>
                 <StackPanel x:Name="CompactAudioVisualizer" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Visibility="Collapsed">
                     <StackPanel x:Name="CompactMicBadge" Orientation="Horizontal" Spacing="4" Visibility="Collapsed">
-                        <FontIcon Glyph="&#xE720;" FontSize="12" Foreground="#71DDA2"/>
+                        <FontIcon Glyph="&#xE720;" FontSize="12" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                         <TextBlock x:Name="CompactMicrophone" Style="{StaticResource NotchCompactText}"
                                    MaxWidth="102" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                     <StackPanel x:Name="AudioWave" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"/>
                 </StackPanel>
-                <Border x:Name="CompactFpsStrip" Background="#15273A" CornerRadius="7" Padding="7,2"
+                <Border x:Name="CompactFpsStrip" Background="{ThemeResource AccentSelectionBackgroundBrush}" CornerRadius="7" Padding="7,2"
                         VerticalAlignment="Center" Visibility="Collapsed">
-                    <TextBlock x:Name="CompactFps" Style="{StaticResource NotchCompactText}" Foreground="#B8DEF9"/>
+                    <TextBlock x:Name="CompactFps" Style="{StaticResource NotchCompactText}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                 </Border>
                 <TextBlock x:Name="CompactTime" Style="{StaticResource NotchCompactText}" Visibility="Collapsed"/>
             </StackPanel>
@@ -358,7 +347,7 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
-                            <ProgressBar x:Name="Progress" Foreground="{StaticResource NotchInk}" Background="#44454A"/>
+                            <ProgressBar x:Name="Progress" Foreground="{ThemeResource AccentFillColorDefaultBrush}" Background="#44454A"/>
                               <Slider x:Name="TrackSeek" Minimum="0" Maximum="1" StepFrequency="1"
                                       SmallChange="5" LargeChange="15" MinHeight="0" Margin="0,-3,0,0" IsThumbToolTipEnabled="False"
                                       Visibility="Collapsed" ValueChanged="OnMediaSeekChanged"/>
@@ -374,7 +363,7 @@
                         <Border Background="{StaticResource NotchSurface}" CornerRadius="16" Padding="15,10">
                             <StackPanel VerticalAlignment="Center" Spacing="5">
                                 <TextBlock x:Name="Remaining" FontSize="45" FontWeight="SemiLight" HorizontalAlignment="Center"/>
-                                <ProgressBar x:Name="FocusProgress" Foreground="{StaticResource NotchInk}" Background="#45464C"/>
+                                <ProgressBar x:Name="FocusProgress" Foreground="{ThemeResource AccentFillColorDefaultBrush}" Background="#45464C"/>
                                 <TextBlock x:Name="Sessions" Foreground="{StaticResource NotchMuted}" FontSize="11" TextWrapping="Wrap" TextAlignment="Center"/>
                             </StackPanel>
                         </Border>
@@ -406,8 +395,8 @@
                         <Grid x:Name="CalendarHost" Grid.Column="1">
                             <CalendarView x:Name="CalendarPanel" SelectionMode="None" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                           Background="{StaticResource NotchSurface}" BorderThickness="0" CornerRadius="15"
-                                          CalendarItemCornerRadius="7" TodayBackground="{StaticResource NotchInk}" TodayForeground="#151619"
-                                          TodayHoverBackground="#DDDDE1" TodayPressedBackground="#C9C9CD" TodayFontWeight="SemiBold"
+                                          CalendarItemCornerRadius="7" TodayBackground="{ThemeResource AccentFillColorDefaultBrush}" TodayForeground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                                          TodayHoverBackground="{ThemeResource AccentFillColorSecondaryBrush}" TodayPressedBackground="{ThemeResource AccentFillColorTertiaryBrush}" TodayFontWeight="SemiBold"
                                           OutOfScopeForeground="#7D7E86" DayItemFontSize="11" DayItemMargin="1">
                                 <CalendarView.CalendarViewDayItemStyle>
                                     <Style TargetType="CalendarViewDayItem">
@@ -479,7 +468,7 @@
                                                                 <ColumnDefinition Width="*"/>
                                                             </Grid.ColumnDefinitions>
                                                             <Grid Width="24" Height="24" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
-                                                                <FontIcon Glyph="{x:Bind Shortcut.Glyph}" FontSize="20" Foreground="#9AB9FA"/>
+                                                                <FontIcon Glyph="{x:Bind Shortcut.Glyph}" FontSize="20" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                                                                 <Image Tag="{x:Bind Shortcut}" Loaded="OnShortcutIconLoaded" />
                                                             </Grid>
                                                             <TextBlock Grid.Column="1" Text="{x:Bind Shortcut.Name}" VerticalAlignment="Center"
@@ -569,7 +558,7 @@
             </Grid>
         </Grid>
         <Border x:Name="StatusBanner" Width="284" Height="34" HorizontalAlignment="Center" VerticalAlignment="Top"
-                Margin="8" Padding="9,0" CornerRadius="12"
+                Margin="8" Padding="9,0" CornerRadius="12" Background="{ThemeResource AccentSelectionBackgroundBrush}"
                 IsHitTestVisible="False" Visibility="Collapsed">
             <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
@@ -577,13 +566,13 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <FontIcon x:Name="StatusIcon" FontSize="20" AutomationProperties.AccessibilityView="Raw"/>
+                <FontIcon x:Name="StatusIcon" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" FontSize="20" AutomationProperties.AccessibilityView="Raw"/>
                 <TextBlock x:Name="StatusLabel" Grid.Column="1" Style="{StaticResource NotchCompactText}" FontSize="13"
                            TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
                 <ProgressBar x:Name="StatusLevel" Grid.Column="1" Height="3" MinWidth="0" Value="0" Maximum="100"
-                             VerticalAlignment="Bottom" Margin="0,0,0,5" Foreground="{StaticResource NotchStatusIcon}"
+                             VerticalAlignment="Bottom" Margin="0,0,0,5" Foreground="{ThemeResource AccentFillColorDefaultBrush}"
                              Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw"/>
-                <TextBlock x:Name="StatusValue" Grid.Column="2" Style="{StaticResource NotchCompactText}" FontSize="13"/>
+                <TextBlock x:Name="StatusValue" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Grid.Column="2" Style="{StaticResource NotchCompactText}" FontSize="13"/>
             </Grid>
         </Border>
     </Grid>

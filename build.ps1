@@ -7,9 +7,10 @@ Builds win-optimizer with Visual Studio MSBuild and restores NuGet packages.
 Requires the .NET 11 SDK, the Windows SDK, and Visual
 Studio 2026 / MSBuild 18 or later with the .NET desktop and C++ desktop
 workloads (or Build Tools).
-The executable is written to build/win-optimizer.exe; the build log is saved
-to build/logs/build.log. Version.props supplies the YY.MM.DD build-date version;
--Version selects an explicit date for a release.
+The default build writes the executable to build/win-optimizer.exe and the log
+to build/logs/build.log. Use -Platform x86 to write the output under build/x86.
+Version.props supplies the YY.MM.DD build-date version. Use -Version to select
+an explicit date for a release.
 Only one build can use an output directory at a time.
 .EXAMPLE
 .\build.ps1
@@ -21,6 +22,8 @@ Only one build can use an output directory at a time.
 .\build.ps1 -MSBuildPath 'C:\tools\MSBuild.exe'
 .EXAMPLE
 .\build.ps1 -BuildRoot .\build\isolated
+.EXAMPLE
+.\build.ps1 -Platform x86
 #>
 [CmdletBinding()]
 param(
@@ -31,7 +34,9 @@ param(
     [string]$MSBuildPath,
     [string]$BuildRoot,
     [ValidatePattern('^[0-9]{2}\.[0-9]{2}\.[0-9]{2}$')]
-    [string]$Version
+    [string]$Version,
+    [ValidateSet('x64', 'x86')]
+    [string]$Platform = 'x64'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -39,7 +44,10 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 
 $projectPath = Join-Path $PSScriptRoot 'src\WinOptimizer.UI\WinOptimizer.UI.csproj'
-if (-not $BuildRoot) { $BuildRoot = Join-Path $PSScriptRoot 'build' }
+if (-not $BuildRoot) {
+    $outputDirectory = if ($Platform -eq 'x86') { 'build/x86' } else { 'build' }
+    $BuildRoot = Join-Path $PSScriptRoot $outputDirectory
+}
 # A trailing forward slash also survives PowerShell 5.1's native argument quoting.
 $BuildRoot = [System.IO.Path]::GetFullPath($BuildRoot).TrimEnd('\', '/') + '/'
 $exePath = Join-Path $BuildRoot 'win-optimizer.exe'
@@ -75,7 +83,7 @@ try {
         '-graphBuild'
         "-target:$target"
         "-property:Configuration=$Configuration"
-        '-property:Platform=x64'
+        "-property:Platform=$Platform"
         "-property:WinOptimizerBuildRoot=$BuildRoot"
         '-verbosity:minimal'
         '-nologo'
@@ -85,7 +93,7 @@ try {
     if (-not $NoRestore) { $buildArguments += @('-restore', '-property:RestoreUseStaticGraphEvaluation=true') }
     if ($Version) { $buildArguments += "-property:WinOptimizerVersion=$Version" }
 
-    Write-Host "Building win-optimizer ($Configuration/x64) using $MSBuildPath" -ForegroundColor Cyan
+    Write-Host "Building win-optimizer ($Configuration/$Platform) using $MSBuildPath" -ForegroundColor Cyan
     # Resolve relative project paths from the repository root.
     $originalPath = $env:PATH
     Push-Location -LiteralPath $PSScriptRoot

@@ -44,12 +44,23 @@ internal sealed class WindowsServicingService(IWindowsServicingBackend backend, 
             var steps = Plan(request.Action);
             using var diagnosis = request.Action == WindowsServicingAction.Diagnosis
                 ? new WindowsDiagnosisProgress(clock, steps, _diagnosisDurations, progress) : null;
-            Action<double>? nativeProgress = diagnosis == null || progress == null ? null : diagnosis.OnNativeProgress;
             foreach (var step in steps)
             {
                 if (cancellationToken.IsCancellationRequested) return Report(WindowsServicingState.Cancelled);
+                var stepProgress = new WindowsServicingProgress(step, results.Count, steps.Length);
                 if (diagnosis != null) diagnosis.StartStep(results.Count);
-                else progress?.Report(new(step, results.Count, steps.Length));
+                else progress?.Report(stepProgress);
+                Action<double>? nativeProgress = diagnosis == null || progress == null ? null : diagnosis.OnNativeProgress;
+                if (step == WindowsServicingStep.AnalyzeStore && progress != null)
+                {
+                    var lastPercent = 0d;
+                    nativeProgress = percent =>
+                    {
+                        if (!(percent > lastPercent && percent <= 100)) return;
+                        lastPercent = percent;
+                        progress.Report(stepProgress with { OverallPercent = percent });
+                    };
+                }
                 WindowsServicingStepResult result;
                 // Let Windows finish an active repair before honoring cancellation or closing the app.
                 var stepToken = step is WindowsServicingStep.RestoreHealth or WindowsServicingStep.RepairFiles
@@ -100,7 +111,7 @@ internal sealed class WindowsServicingService(IWindowsServicingBackend backend, 
         WindowsServicingAction.Diagnosis => [WindowsServicingStep.ScanHealth, WindowsServicingStep.VerifyFiles],
         WindowsServicingAction.AnalyzeStore => [WindowsServicingStep.AnalyzeStore],
         WindowsServicingAction.Repair => [WindowsServicingStep.RestoreHealth, WindowsServicingStep.RepairFiles, WindowsServicingStep.VerifyFiles],
-        WindowsServicingAction.Cleanup => [WindowsServicingStep.CheckHealth, WindowsServicingStep.AnalyzeStore, WindowsServicingStep.Cleanup],
+        WindowsServicingAction.Cleanup => [WindowsServicingStep.CheckHealth, WindowsServicingStep.Cleanup],
         _ => throw new ArgumentOutOfRangeException(nameof(action))
     };
 }

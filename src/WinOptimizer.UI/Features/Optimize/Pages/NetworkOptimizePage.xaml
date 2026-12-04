@@ -7,22 +7,8 @@
     xmlns:vm="using:WinOptimizer.UI.Features.Optimize.ViewModels" x:DefaultBindMode="OneWay">
     <Page.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.ThemeDictionaries>
-                <ResourceDictionary x:Key="Default">
-                    <SolidColorBrush x:Key="InternetSummaryBrush" Color="#FDFDFE"/>
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="Dark">
-                    <LinearGradientBrush x:Key="InternetSummaryBrush" StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Offset="0" Color="#202530"/>
-                        <GradientStop Offset="1" Color="#1B1F28"/>
-                    </LinearGradientBrush>
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="HighContrast">
-                    <SolidColorBrush x:Key="InternetSummaryBrush" Color="{ThemeResource SystemColorWindowColor}"/>
-                </ResourceDictionary>
-            </ResourceDictionary.ThemeDictionaries>
             <Style x:Key="InternetSummaryCardStyle" TargetType="Border" BasedOn="{StaticResource PageCardStyle}">
-                <Setter Property="Background" Value="{ThemeResource InternetSummaryBrush}"/>
+                <Setter Property="Background" Value="{ThemeResource AppSurfaceBrush}"/>
                 <Setter Property="CornerRadius" Value="16"/>
                 <Setter Property="Padding" Value="18,14"/>
             </Style>

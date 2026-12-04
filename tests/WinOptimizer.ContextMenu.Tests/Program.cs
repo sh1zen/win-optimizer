@@ -12,6 +12,7 @@ using Windows.Graphics;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Customize.Interfaces;
+using WinOptimizer.Infrastructure.Features.SoftwareApps.Services;
 using WinOptimizer.UI.Features.Common.Services;
 using WinOptimizer.UI.Features.Customize.Interfaces;
 using WinOptimizer.UI.Features.Customize.Pages;
@@ -151,11 +152,14 @@ public sealed partial class ContextMenuApplication : Microsoft.UI.Xaml.Applicati
         Require(Tree<ToggleSwitch>(page).Where(control => control.ActualWidth > 0).All(control => !control.IsEnabled), "Test mode did not disable toggles.");
         Require(Tree<Expander>(page).Any(control => control.IsEnabled && control.IsExpanded), "Read-only inspection cannot expand a program.");
         var dispatcher = new DispatcherService(); dispatcher.Initialize(_window!.DispatcherQueue);
-        var nativeIcons = new ProgramIconSource(dispatcher, Mock.Of<ILogService>());
+        var iconLog = new Mock<ILogService>();
+        var nativeIcons = new ProgramIconSource(new DesktopAppIconSource(Mock.Of<IInteractiveUserService>()), dispatcher, iconLog.Object);
         var invalidIconPath = Path.Combine(_outputDirectory, "invalid\0program.exe");
         var unavailableIcons = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => nativeIcons.LoadAsync(invalidIconPath)));
         Require(unavailableIcons.All(icon => icon == null), "Unsupported icon paths must use fallback artwork.");
-        Require(await nativeIcons.LoadAsync(Environment.ProcessPath!) != null, "Native local program icon extraction failed.");
+        var programIcon = await nativeIcons.LoadAsync(Environment.ProcessPath!);
+        Require(programIcon != null, "Native local program icon extraction failed. " +
+            string.Join(Environment.NewLine, iconLog.Invocations.Select(call => call.Arguments.FirstOrDefault())));
         Require(await nativeIcons.LoadAsync(@"\\invalid-network\program.exe") == null, "Network icon path was not excluded.");
         var iconEntries = new[]
         {

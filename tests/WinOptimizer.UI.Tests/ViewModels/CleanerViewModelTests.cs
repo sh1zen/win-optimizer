@@ -771,8 +771,14 @@ public sealed class CleanerViewModelTests : IDisposable
             foreach (var area in viewModel.Areas) area.IsSelected = area.Value == CleanerArea.Shortcuts;
 
             var start = Assert.IsType<Button>(page.FindName("StartScanButton"));
+            Assert.Equal(viewModel.ScanLabel, start.Content);
+            Assert.InRange(start.ActualHeight, 36, 60);
             var command = Assert.IsAssignableFrom<CommunityToolkit.Mvvm.Input.IAsyncRelayCommand>(start.Command);
             var hero = Assert.IsType<Border>(page.FindName("ScanHero"));
+            var overviewStatus = Assert.IsType<Border>(page.FindName("ScanOverviewStatus"));
+            Assert.True(overviewStatus.TransformToVisual(hero).TransformPoint(default).X >= hero.ActualWidth);
+            Assert.Contains(VisibleText(overviewStatus), label => label.Text == viewModel.CategorySummary);
+            Assert.Equal(Visibility.Collapsed, Assert.IsType<Border>(page.FindName("ScanStatistics")).Visibility);
             var panel = Assert.IsType<Border>(page.FindName("ScanProgressPanel"));
             Assert.Equal(Visibility.Collapsed, panel.Visibility);
             scan = command.ExecuteAsync(null);
@@ -824,8 +830,10 @@ public sealed class CleanerViewModelTests : IDisposable
             Assert.Equal(Visibility.Visible, panel.Visibility);
             worker.SetCanceled(owner.Token);
             await scan;
+            page.UpdateLayout();
             Assert.Equal(Visibility.Collapsed, panel.Visibility);
             Assert.Equal(Visibility.Visible, hero.Visibility);
+            Assert.True(overviewStatus.TransformToVisual(hero).TransformPoint(default).Y >= hero.ActualHeight);
             Assert.True(cards.IsEnabled);
             Assert.False(viewModel.HasScanned);
         }

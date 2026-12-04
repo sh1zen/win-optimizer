@@ -676,11 +676,11 @@
                                     Visibility="{x:Bind IsInactive, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" ToolTipService.ToolTip="{x:Bind InstalledStatusTooltip, Mode=OneWay}">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <Viewbox Width="18" Height="18" Margin="0,0,4,2" VerticalAlignment="Center">
-                                        <fluentIcons:FluentIcon Icon="CheckmarkCircle" IconVariant="Regular" Foreground="{ThemeResource BadgeCustomForeground}" />
+                                        <fluentIcons:FluentIcon Icon="CheckmarkCircle" IconVariant="Regular" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                                     </Viewbox>
                                     <TextBlock Text="{x:Bind InstalledStatusText, Mode=OneWay}"
                                                Style="{StaticResource BadgeTextStyle}"
-                                               Foreground="{ThemeResource BadgeCustomForeground}"/>
+                                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource BadgeWarningStyle}"
@@ -692,7 +692,7 @@
                                     </Viewbox>
                                     <TextBlock Text="{x:Bind InstabilityWarningLabel, Mode=OneWay}"
                                                Style="{StaticResource BadgeTextStyle}"
-                                               Foreground="{ThemeResource BadgeCustomForeground}"/>
+                                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                                 </StackPanel>
                             </Border>
                         </toolkit:WrapPanel>
@@ -1235,7 +1235,7 @@
                                                             <Viewbox Width="20" Height="20" VerticalAlignment="Center"
                                                                      Visibility="{Binding IsInactive, Converter={StaticResource BooleanToVisibilityConverter}}"
                                                                      ToolTipService.ToolTip="{Binding InstalledStatusTooltip}">
-                                                                <fluentIcons:FluentIcon Icon="CheckmarkCircle" IconVariant="Regular" Foreground="{ThemeResource BadgeCustomForeground}" />
+                                                                <fluentIcons:FluentIcon Icon="CheckmarkCircle" IconVariant="Regular" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                                                             </Viewbox>
                                                             <Viewbox Width="20" Height="20" VerticalAlignment="Center"
                                                                      Visibility="{Binding IsInstalledOnDevice, Converter={StaticResource InverseBooleanToVisibilityConverter}}"
@@ -1339,7 +1339,7 @@
                                                             <Viewbox Width="20" Height="20" VerticalAlignment="Center"
                                                                      Visibility="{Binding IsInactive, Converter={StaticResource BooleanToVisibilityConverter}}"
                                                                      ToolTipService.ToolTip="{Binding InstalledStatusTooltip}">
-                                                                <fluentIcons:FluentIcon Icon="CheckmarkCircle" IconVariant="Regular" Foreground="{ThemeResource BadgeCustomForeground}" />
+                                                                <fluentIcons:FluentIcon Icon="CheckmarkCircle" IconVariant="Regular" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                                                             </Viewbox>
                                                             <Viewbox Width="20" Height="20" VerticalAlignment="Center"
                                                                      Visibility="{Binding IsInstalledOnDevice, Converter={StaticResource InverseBooleanToVisibilityConverter}}"
@@ -1443,7 +1443,7 @@
                                                             <Viewbox Width="20" Height="20" VerticalAlignment="Center"
                                                                      Visibility="{Binding IsInactive, Converter={StaticResource BooleanToVisibilityConverter}}"
                                                                      ToolTipService.ToolTip="{Binding InstalledStatusTooltip}">
-                                                                <fluentIcons:FluentIcon Icon="CheckmarkCircle" IconVariant="Regular" Foreground="{ThemeResource BadgeCustomForeground}" />
+                                                                <fluentIcons:FluentIcon Icon="CheckmarkCircle" IconVariant="Regular" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                                                             </Viewbox>
                                                             <Viewbox Width="20" Height="20" VerticalAlignment="Center"
                                                                      Visibility="{Binding IsInstalledOnDevice, Converter={StaticResource InverseBooleanToVisibilityConverter}}"

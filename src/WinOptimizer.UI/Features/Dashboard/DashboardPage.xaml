@@ -5,7 +5,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:common="using:WinOptimizer.UI.Features.Common.Controls"
     xmlns:dashboard="using:WinOptimizer.UI.Features.Dashboard"
-    xmlns:fluent="using:FluentIcons.WinUI">
+    xmlns:fluent="using:FluentIcons.WinUI"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls">
     <Page.Resources>
         <DataTemplate x:Key="FactTemplate" x:DataType="dashboard:DashboardFact">
             <StackPanel Spacing="4">
@@ -15,28 +16,22 @@
             </StackPanel>
         </DataTemplate>
         <DataTemplate x:Key="MetricTemplate" x:DataType="dashboard:DashboardMetric">
-            <Border Style="{StaticResource PageCardStyle}" Padding="18">
-                <Grid ColumnSpacing="14">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <Grid Width="58" Height="58" VerticalAlignment="Center">
-                        <Ellipse Stroke="{ThemeResource ControlStrokeColorDefaultBrush}" StrokeThickness="3" Margin="2"/>
-                        <ProgressRing IsIndeterminate="False" IsActive="True" Value="{x:Bind Percent, Mode=OneWay}"
-                                      Width="58" Height="58" AutomationProperties.AccessibilityView="Raw"/>
-                        <TextBlock Text="{x:Bind Readout, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
-                                   FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <Border Style="{StaticResource PageCardStyle}" Padding="14">
+                <StackPanel Spacing="8">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <fluent:FluentIcon Icon="{x:Bind Icon}" IconVariant="Regular" FontSize="16" VerticalAlignment="Center"
+                                           AutomationProperties.AccessibilityView="Raw"/>
+                        <TextBlock Grid.Column="1" Text="{x:Bind Title, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                   TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="2" Text="{x:Bind Readout, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                   VerticalAlignment="Center"/>
                     </Grid>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="5">
-                        <Grid ColumnSpacing="6">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <fluent:FluentIcon Icon="{x:Bind Icon}" IconVariant="Regular" FontSize="16" VerticalAlignment="Center"
-                                               AutomationProperties.AccessibilityView="Raw"/>
-                            <TextBlock Grid.Column="1" Text="{x:Bind Title, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}"
-                                       TextWrapping="Wrap"/>
-                        </Grid>
-                        <TextBlock Text="{x:Bind Detail, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
-                    </StackPanel>
-                </Grid>
+                    <ProgressBar Value="{x:Bind Percent, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw"
+                                 Visibility="{x:Bind HasReading, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                    <TextBlock Text="{x:Bind Detail, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                </StackPanel>
             </Border>
         </DataTemplate>
     </Page.Resources>
@@ -48,37 +43,26 @@
                     HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Hidden">
             <StackPanel Spacing="16">
                 <Border Style="{StaticResource PageCardStyle}">
-                    <StackPanel Spacing="18">
-                        <Grid ColumnSpacing="12">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <StackPanel Spacing="4">
-                                <TextBlock Text="{x:Bind ViewModel.ComputerName}" Style="{StaticResource SubtitleTextBlockStyle}"
-                                           TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
-                                <TextBlock Text="{x:Bind ViewModel.WindowsDescription, Mode=OneWay}" TextWrapping="Wrap"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Spacing="4" HorizontalAlignment="Right">
-                                <Button HorizontalAlignment="Right" Click="Copy_Click" IsEnabled="{x:Bind ViewModel.CanCopy, Mode=OneWay}"
-                                        AutomationProperties.Name="{x:Bind ViewModel.CopyLabel, Mode=OneWay}">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <fluent:FluentIcon Icon="Copy" IconVariant="Regular" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
-                                        <TextBlock Text="{x:Bind ViewModel.CopyLabel, Mode=OneWay}"/>
-                                    </StackPanel>
-                                </Button>
-                                <TextBlock x:Name="CopyStatus" Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
-                                           MaxWidth="144" TextAlignment="Right" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
-                            </StackPanel>
-                        </Grid>
+                    <StackPanel Spacing="12">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="{x:Bind ViewModel.ComputerName}" Style="{StaticResource SubtitleTextBlockStyle}"
+                                       TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
+                            <TextBlock Text="{x:Bind ViewModel.WindowsDescription, Mode=OneWay}" TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        </StackPanel>
+                        <toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
+                            <Button x:Name="RefreshInventory" Click="Refresh_Click" IsEnabled="{x:Bind ViewModel.CanRefresh, Mode=OneWay}"
+                                    Content="{x:Bind ViewModel.RefreshLabel, Mode=OneWay}"/>
+                            <Button x:Name="CopyInventory" Click="Copy_Click" IsEnabled="{x:Bind ViewModel.CanCopy, Mode=OneWay}"
+                                    Content="{x:Bind ViewModel.CopyLabel, Mode=OneWay}"/>
+                            <TextBlock x:Name="CopyStatus" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                       AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
+                        </toolkit:WrapPanel>
                         <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"
                                      AutomationProperties.AccessibilityView="Raw"/>
-                        <ItemsControl ItemsSource="{x:Bind ViewModel.Facts, Mode=OneWay}" ItemTemplate="{StaticResource FactTemplate}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <common:UniformWrapPanel ItemWidth="198" MaxColumns="4" StretchItems="True" RowSpacing="16" ColumnSpacing="18"/>
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                        </ItemsControl>
+                        <InfoBar IsOpen="{x:Bind ViewModel.HasInventoryWarning, Mode=OneWay}" Severity="Warning" IsClosable="False"
+                                 Message="{x:Bind ViewModel.InventoryWarning, Mode=OneWay}"/>
                     </StackPanel>
                 </Border>
                 <ItemsControl x:Name="ResourceCards" ItemsSource="{x:Bind ViewModel.Metrics}" ItemTemplate="{StaticResource MetricTemplate}">
@@ -95,26 +79,36 @@
                         <ItemsControl x:Name="QuickActions" ItemsSource="{x:Bind ViewModel.Actions, Mode=OneWay}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
-                                    <common:UniformWrapPanel ItemWidth="132" MaxColumns="5" ItemHeight="74" StretchItems="True" RowSpacing="10" ColumnSpacing="10"/>
+                                    <common:UniformWrapPanel ItemWidth="180" MaxColumns="3" ItemHeight="40" StretchItems="True" RowSpacing="8" ColumnSpacing="8"/>
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="dashboard:DashboardAction">
-                                    <Button Tag="{x:Bind}" Click="QuickAction_Click" Padding="10,12"
+                                    <Button Tag="{x:Bind}" Click="QuickAction_Click" Padding="10,8"
                                             HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                             IsEnabled="{x:Bind IsEnabled}"
                                             HorizontalContentAlignment="Stretch" AutomationProperties.Name="{x:Bind Label}"
                                             CornerRadius="{StaticResource ControlCornerRadius}">
-                                        <StackPanel Spacing="7">
-                                            <fluent:FluentIcon Icon="{x:Bind Icon}" IconVariant="Regular" FontSize="22" HorizontalAlignment="Center"
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <fluent:FluentIcon Icon="{x:Bind Icon}" IconVariant="Regular" FontSize="16" VerticalAlignment="Center"
                                                                AutomationProperties.AccessibilityView="Raw"/>
-                                            <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" TextAlignment="Center"/>
-                                        </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="{x:Bind Label}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                        </Grid>
                                     </Button>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </StackPanel>
+                </Border>
+                <Border Style="{StaticResource PageCardStyle}">
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.Facts, Mode=OneWay}" ItemTemplate="{StaticResource FactTemplate}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <common:UniformWrapPanel ItemWidth="198" MaxColumns="4" StretchItems="True" RowSpacing="16" ColumnSpacing="18"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
                 </Border>
             </StackPanel>
         </ScrollView>

@@ -45,19 +45,8 @@ public class DismProcessRunner : IDismProcessRunner
             onOutputLine: line =>
             {
                 stdoutBuilder.AppendLine(line);
-                var match = ProgressRegex.Match(line);
-                if (match.Success && double.TryParse(match.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var pct))
-                {
-                    progress?.Report(new TaskProgressDetail
-                    {
-                        TerminalOutput = line,
-                        Progress = pct
-                    });
-                }
-                else
-                {
-                    progress?.Report(new TaskProgressDetail { TerminalOutput = line });
-                }
+                if (progress != null)
+                    progress.Report(new TaskProgressDetail { TerminalOutput = line, Progress = ReadProgressPercent(line) });
             },
             onErrorLine: line =>
             {
@@ -71,6 +60,13 @@ public class DismProcessRunner : IDismProcessRunner
             combinedOutput += stderrBuilder.ToString();
 
         return (result.ExitCode, combinedOutput);
+    }
+
+    internal static double? ReadProgressPercent(string line)
+    {
+        var match = ProgressRegex.Match(line);
+        return match.Success && double.TryParse(match.Groups[1].ValueSpan, NumberStyles.Float, CultureInfo.InvariantCulture, out var percent)
+            ? percent : null;
     }
 
     public async Task<bool> CheckDiskSpaceAsync(string path, long requiredBytes, string operationName)

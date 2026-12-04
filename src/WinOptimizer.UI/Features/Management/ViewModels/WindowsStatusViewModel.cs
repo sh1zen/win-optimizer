@@ -30,8 +30,7 @@ public partial class WindowsStatusViewModel : UtilityViewModel
     public partial bool RepairVerificationPending { get; private set; }
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasReport), nameof(ShowReport), nameof(ReportTitle), nameof(ReportSummary), nameof(ReportSeverity), nameof(ReportIcon), nameof(ReportActionLabel))]
-    [NotifyPropertyChangedFor(nameof(NeedsRepair), nameof(ReportHealthNote), nameof(ProblemCount), nameof(ProblemCategory), nameof(StoreSize), nameof(StoreCleanupAdvice))]
-    [NotifyPropertyChangedFor(nameof(StoreReclaimablePackages), nameof(FileIntegrityNote))]
+    [NotifyPropertyChangedFor(nameof(NeedsRepair), nameof(ReportHealthNote), nameof(ProblemCount), nameof(ProblemCategory), nameof(FileIntegrityNote))]
     [NotifyCanExecuteChangedFor(nameof(RunCommand))]
     public partial WindowsServicingReport? Report { get; private set; }
     [ObservableProperty]
@@ -60,10 +59,17 @@ public partial class WindowsStatusViewModel : UtilityViewModel
     public string ProgressCaption => IsCancelling ? Text(ActiveAction == WindowsServicingAction.Repair
         ? "WindowsStatus_StopAfterRepairStep" : "Progress_Cancelling")
         : ActiveAction == WindowsServicingAction.Diagnosis ? DiagnosisProgressCaption()
+        : ActiveAction == WindowsServicingAction.AnalyzeStore
+            ? OperationProgress?.OverallPercent is { } percent ? (Math.Floor(percent) / 100).ToString("P0", CultureInfo.CurrentCulture) : ""
         : OperationProgress is { } progress ? $"{progress.Completed:N0} / {progress.Total:N0}" : "";
     public double ProgressPercent => OperationProgress?.OverallPercent ??
         (OperationProgress is { Total: > 0 } progress ? 100.0 * progress.Completed / progress.Total : 0);
-    public bool IsProgressIndeterminate => ActiveAction != WindowsServicingAction.Diagnosis && OperationProgress is not { Total: > 1 };
+    public bool IsProgressIndeterminate => ActiveAction switch
+    {
+        WindowsServicingAction.Diagnosis => false,
+        WindowsServicingAction.AnalyzeStore => OperationProgress?.OverallPercent == null,
+        _ => OperationProgress is not { Total: > 1 }
+    };
 
     private string DiagnosisProgressCaption()
     {
@@ -95,8 +101,8 @@ public partial class WindowsStatusViewModel : UtilityViewModel
     public string ResetBaseLabel => Text("WindowsStatus_ResetBase");
     public string LogsHint => Text("WindowsStatus_Logs");
     public string DocsLabel => Text("WindowsStatus_Docs");
-    public string ScanStep => Text("WindowsStatus_ScanStep");
     public string ResultsLabel => Text("WindowsStatus_Results");
+    public string UnverifiedHealthLabel => Text("WindowsStatus_HealthUnknown");
     public string MaintenanceLabel => Text("WindowsStatus_Maintenance");
     public bool NeedsRepair => !RepairVerificationPending && Report is { Request.Action: WindowsServicingAction.Diagnosis,
         State: WindowsServicingState.NeedsAttention or WindowsServicingState.Failed,
@@ -136,8 +142,6 @@ public partial class WindowsStatusViewModel : UtilityViewModel
         { State: WindowsServicingState.NeedsAttention, Request.Action: WindowsServicingAction.Cleanup, ImageHealth: WindowsImageHealth.Repairable } => Text("WindowsStatus_StateCleanupNeedsRepair"),
         { State: WindowsServicingState.NeedsAttention, Request.Action: WindowsServicingAction.Diagnosis } when NeedsRepair => Text("WindowsStatus_StateRepairable"),
         { State: WindowsServicingState.Completed, Request.Action: WindowsServicingAction.Diagnosis or WindowsServicingAction.Repair } => Text("WindowsStatus_HealthVerified"),
-        { State: WindowsServicingState.Completed, Request.Action: WindowsServicingAction.AnalyzeStore } =>
-            StoreAnalysis == null ? Text("WindowsStatus_AnalysisUnavailable") : "",
         _ => Text("WindowsStatus_State" + Report.State)
     };
     public string ReportActionError => Text("WindowsStatus_StateFailed");
@@ -156,33 +160,38 @@ public partial class WindowsStatusViewModel : UtilityViewModel
         _ => Text("WindowsStatus_ComponentCountUnavailable")
     };
     public string ProblemCategory => HasStoreProblems ? StoreFindings?.SingleComponentName ?? Text("WindowsStatus_ProblemCategory") : "";
-    private WindowsComponentStoreAnalysis? StoreAnalysis => Report is { Request.Action: not WindowsServicingAction.Cleanup } report
-        ? GetStoreAnalysis(report) : null;
-    public string StoreSize => FormatStoreSize(StoreAnalysis);
-    public string StoreReclaimablePackages => FormatReclaimablePackages(StoreAnalysis);
-    public string StoreCleanupAdvice => FormatCleanupAdvice(StoreAnalysis);
     public bool HasStoreScan => StoreScanReport != null;
     public string StoreScanSummary
     {
         get
         {
             if (StoreScanReport is not { } report) return "";
-            if (GetStoreAnalysis(report) is not { } analysis) return Text("WindowsStatus_AnalysisUnavailable");
+            var status = report.State switch
+            {
+                WindowsServicingState.Completed => "",
+                WindowsServicingState.Failed => Text("WindowsStatus_OperationFailed") + Environment.NewLine + Text("WindowsStatus_StateFailed"),
+                WindowsServicingState.RestartRequired => Text("WindowsStatus_RestartRequiredTitle") + Environment.NewLine + Text("WindowsStatus_StateRestartRequired"),
+                _ => Text("WindowsStatus_State" + report.State)
+            };
+            if (report.Steps.FirstOrDefault(step => step.Step == WindowsServicingStep.AnalyzeStore)?.StoreAnalysis is not { } analysis)
+                return status.Length > 0 ? status : Text("WindowsStatus_AnalysisUnavailable");
+
+            var identities = analysis.ReclaimablePackageIdentities.Count > 0
+                ? string.Join(Environment.NewLine, analysis.ReclaimablePackageIdentities)
+                : analysis.ReclaimablePackages is > 0 ? Text("WindowsStatus_ReclaimableNamesUnavailable") : "";
             return string.Join(Environment.NewLine, new[]
             {
-                FormatStoreSize(analysis), FormatReclaimablePackages(analysis), FormatCleanupAdvice(analysis)
+                status, FormatStoreSize(analysis), FormatReclaimablePackages(analysis), identities,
+                FormatCleanupAdvice(analysis), Text("WindowsStatus_ReclaimableSpaceUnavailable")
             }.Where(text => text.Length > 0));
         }
     }
 
-    private static WindowsComponentStoreAnalysis? GetStoreAnalysis(WindowsServicingReport report) =>
-        report.Steps.FirstOrDefault(step => step.StoreAnalysis != null)?.StoreAnalysis;
-
-    private string FormatStoreSize(WindowsComponentStoreAnalysis? analysis) => analysis?.SizeBytes is { } size
+    private string FormatStoreSize(WindowsComponentStoreAnalysis analysis) => analysis.SizeBytes is { } size
         ? string.Format(Text("WindowsStatus_StoreSize"), ByteSizeFormatter.FormatBytes(size, CultureInfo.CurrentCulture)) : "";
-    private string FormatReclaimablePackages(WindowsComponentStoreAnalysis? analysis) => analysis?.ReclaimablePackages is { } count
+    private string FormatReclaimablePackages(WindowsComponentStoreAnalysis analysis) => analysis.ReclaimablePackages is { } count
         ? string.Format(Text("WindowsStatus_ReclaimablePackages"), count) : "";
-    private string FormatCleanupAdvice(WindowsComponentStoreAnalysis? analysis) => analysis?.CleanupRecommended switch
+    private string FormatCleanupAdvice(WindowsComponentStoreAnalysis analysis) => analysis.CleanupRecommended switch
     {
         true => Text("WindowsStatus_CleanupRecommended"),
         false => Text("WindowsStatus_CleanupNotRecommended"),
@@ -294,8 +303,9 @@ public partial class WindowsStatusViewModel : UtilityViewModel
             return;
         }
         if (action == WindowsServicingAction.AnalyzeStore)
-            StoreScanReport = report.State == WindowsServicingState.Completed ? report : null;
-        Report = report;
+            StoreScanReport = report;
+        else
+            Report = report;
     }, write: true, canCancel: true, showInTaskBar: false);
 
     private void NotifyCancellation(WindowsServicingAction action) =>

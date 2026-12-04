@@ -5,25 +5,13 @@ using WinOptimizer.Core.Features.Common.Helpers;
 namespace WinOptimizer.UI.Features.Common.Utilities;
 
 /// <summary>
-/// Renders colored terminal output in the Terminal Output dialog.
+/// Renders terminal output with the application accent for highlighted lines.
 /// </summary>
 internal static class TerminalLineRenderer
 {
     // Terminal-style color brushes
     public static readonly SolidColorBrush DefaultBrush =
         new(Windows.UI.Color.FromArgb(0xFF, 0xCC, 0xCC, 0xCC));
-
-    public static readonly SolidColorBrush ErrorBrush =
-        new(Windows.UI.Color.FromArgb(0xFF, 0xF4, 0x4C, 0x4C));
-
-    public static readonly SolidColorBrush WarningBrush =
-        new(Windows.UI.Color.FromArgb(0xFF, 0xFF, 0xCC, 0x00));
-
-    public static readonly SolidColorBrush SuccessBrush =
-        new(Windows.UI.Color.FromArgb(0xFF, 0x6A, 0xBF, 0x69));
-
-    public static readonly SolidColorBrush MetadataBrush =
-        new(Windows.UI.Color.FromArgb(0xFF, 0x56, 0x9C, 0xD6));
 
     public static readonly SolidColorBrush SeparatorBrush =
         new(Windows.UI.Color.FromArgb(0xFF, 0x60, 0x60, 0x60));
@@ -39,7 +27,7 @@ internal static class TerminalLineRenderer
     /// <summary>
     /// Returns the appropriate foreground brush based on line content.
     /// </summary>
-    public static SolidColorBrush GetLineBrush(string line)
+    private static Brush GetLineBrush(string line, Brush accent)
     {
         var trimmed = line.TrimStart();
 
@@ -55,17 +43,15 @@ internal static class TerminalLineRenderer
             || trimmed.StartsWith("Start Time:", StringComparison.Ordinal)
             || trimmed.StartsWith("End Time:", StringComparison.Ordinal)
             || trimmed.StartsWith("Process return value:", StringComparison.Ordinal))
-            return MetadataBrush;
+            return accent;
         if (trimmed == "---")
             return SeparatorBrush;
         if (line.Contains("error", StringComparison.OrdinalIgnoreCase)
-            || line.Contains("failed", StringComparison.OrdinalIgnoreCase))
-            return ErrorBrush;
-        if (line.Contains("warning", StringComparison.OrdinalIgnoreCase))
-            return WarningBrush;
-        if (line.Contains("successfully", StringComparison.OrdinalIgnoreCase)
+            || line.Contains("failed", StringComparison.OrdinalIgnoreCase)
+            || line.Contains("warning", StringComparison.OrdinalIgnoreCase)
+            || line.Contains("successfully", StringComparison.OrdinalIgnoreCase)
             || line.Contains("complete", StringComparison.OrdinalIgnoreCase))
-            return SuccessBrush;
+            return accent;
         return DefaultBrush;
     }
 
@@ -76,7 +62,7 @@ internal static class TerminalLineRenderer
     /// (consistent height) but different colors.
     /// </summary>
     /// <param name="line">The terminal line text.</param>
-    public static Run[] CreateLineRuns(string line)
+    public static Run[] CreateLineRuns(string line, Brush accent)
     {
         // Check if this is a progress bar line (contains filled block chars and ░ unfilled track).
         // At low percentages the filled portion may be a partial block (U+2589–U+258F)
@@ -112,7 +98,7 @@ internal static class TerminalLineRenderer
                     runs.Add(new Run
                     {
                         Text = segment,
-                        Foreground = GetLineBrush(line)
+                        Foreground = accent
                     });
                 }
             }
@@ -123,7 +109,7 @@ internal static class TerminalLineRenderer
         return [new Run
         {
             Text = line + "\n",
-            Foreground = GetLineBrush(line)
+            Foreground = GetLineBrush(line, accent)
         }];
     }
 }

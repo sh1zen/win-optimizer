@@ -32,6 +32,64 @@ internal sealed class WindowsServicingLog(Stream log, long start) : IDisposable
     internal async Task<WindowsComponentStoreFindings?> ReadFindingsAsync(CancellationToken cancellationToken) =>
         await ReadAppendedTextAsync(cancellationToken).ConfigureAwait(false) is { } text ? ParseSummary(text) : null;
 
+    internal async Task<IReadOnlyList<string>> ReadReclaimablePackagesAsync(int expectedCount, CancellationToken cancellationToken) =>
+        await ReadAppendedTextAsync(cancellationToken).ConfigureAwait(false) is { } text ? ParseAnalysisPackages(text, expectedCount) : [];
+
+    /// <summary>Accepts one complete DISM analysis whose CBS package identities account for the reported count.</summary>
+    private static IReadOnlyList<string> ParseAnalysisPackages(string text, int expectedCount)
+    {
+        const string begin = "Analyze: processing started.";
+        const string dismClient = "Client: DISM Package Manager Provider, Session: ";
+        const string summary = "Analyze: Component store analysis complete ";
+        const string countLabel = "Superseded Packages: ";
+        const string end = "Analyze: processing complete.";
+        const string packageSuffix = "] is a top-level package and is deeply superseded";
+        string? session = null;
+        var hasSummary = false;
+        var completed = false;
+        var packages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rawLine in text.AsSpan().EnumerateLines())
+        {
+            var prefix = rawLine.IndexOf("CBS    ", StringComparison.Ordinal);
+            if (prefix < 0) continue;
+            var line = rawLine[(prefix + 7)..].Trim();
+            if (line.StartsWith(begin, StringComparison.Ordinal))
+            {
+                var client = line[begin.Length..].TrimStart();
+                if (session != null || !client.StartsWith(dismClient, StringComparison.Ordinal)) return [];
+                var id = client[dismClient.Length..].Trim();
+                if (id.IsEmpty) return [];
+                session = id.ToString();
+            }
+            else if (line.StartsWith(end, StringComparison.Ordinal))
+            {
+                if (session == null || !hasSummary || completed ||
+                    !line[end.Length..].TrimStart().SequenceEqual($"Session: {session} [HRESULT = 0x00000000 - S_OK]")) return [];
+                completed = true;
+            }
+            else if (line.StartsWith(summary, StringComparison.Ordinal))
+            {
+                var countAt = line.IndexOf(countLabel, StringComparison.Ordinal);
+                if (session == null || hasSummary || countAt < 0) return [];
+                var count = line[(countAt + countLabel.Length)..];
+                var separator = count.IndexOf(' ');
+                if (separator <= 0 ||
+                    !int.TryParse(count[..separator], NumberStyles.None, CultureInfo.InvariantCulture, out var reported) ||
+                    reported != expectedCount) return [];
+                hasSummary = true;
+            }
+            else if (session != null && !hasSummary && line.StartsWith("[", StringComparison.Ordinal) &&
+                line.EndsWith(packageSuffix, StringComparison.Ordinal))
+            {
+                var identity = line[1..^packageSuffix.Length].ToString();
+                if (!IsNativeIdentity(identity) || GetPackageName(identity) == null) return [];
+                packages.Add(identity);
+            }
+        }
+
+        return completed && packages.Count == expectedCount ? packages.Order(StringComparer.OrdinalIgnoreCase).ToArray() : [];
+    }
+
     internal async Task<WindowsFileIntegrity> ReadFileIntegrityAsync(bool exitedSuccessfully, CancellationToken cancellationToken)
     {
         if (await ReadAppendedTextAsync(cancellationToken).ConfigureAwait(false) is not { } text)
@@ -131,18 +189,26 @@ internal sealed class WindowsServicingLog(Stream log, long start) : IDisposable
         if (end >= 0) value = value[..end];
         if (value.EndsWith(".manifest", StringComparison.OrdinalIgnoreCase)) value = value[..^9];
         else if (value.EndsWith(".mum", StringComparison.OrdinalIgnoreCase) || value.EndsWith(".cat", StringComparison.OrdinalIgnoreCase)) value = value[..^4];
-        if (value.Length > 260 || value.IsEmpty) return false;
-
         var nativeId = value.ToString();
-        if (nativeId.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not ('-' or '_' or '.' or '~')))
-            return false;
-        var package = nativeId.Split('~');
-        var component = nativeId.Split('_');
-        if (package.Length == 5 && package[0].Length > 0 && IsHexToken(package[1])) name = package[0];
-        else if (component.Length == 6 && component[1].Length > 0 && IsHexToken(component[2]) && IsHexToken(component[5])) name = component[1];
+        if (!IsNativeIdentity(nativeId)) return false;
+        if (GetPackageName(nativeId) is { } packageName) name = packageName;
+        else
+        {
+            var component = nativeId.Split('_');
+            if (component.Length == 6 && component[1].Length > 0 && IsHexToken(component[2]) && IsHexToken(component[5])) name = component[1];
+        }
         if (name.Length == 0) return false;
         identity = nativeId;
         return true;
+    }
+
+    private static bool IsNativeIdentity(string value) => value.Length is > 0 and <= 260 &&
+        value.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.' or '~');
+
+    private static string? GetPackageName(string identity)
+    {
+        var parts = identity.Split('~');
+        return parts.Length == 5 && parts[0].Length > 0 && IsHexToken(parts[1]) ? parts[0] : null;
     }
 
     private static bool IsHexToken(string value) => value.Length == 16 && value.All(char.IsAsciiHexDigit);

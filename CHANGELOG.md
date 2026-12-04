@@ -8,8 +8,10 @@
 
 ### Changed
 
+- Browse deleted files by folder or type and recover the selected files after scanning, including to the source volume.
 - Show combined DISM and SFC progress with an estimated time remaining during diagnosis.
-- Place the circular component-store Scan action on the right, in line with Diagnose.
+- Use compact scan controls in Cleaner, Drivers, Security, and Repair.
+- Show Dashboard resource readings with percentages and horizontal usage bars.
 - Use one Windows health check, offer repair from the findings, and ask before retrying with repair files from Windows Update.
 - Group component-store scanning and cleanup in one Repair card and show the reclaimable package count.
 - Use a solid, theme-aware background for the main window.
@@ -19,6 +21,9 @@
 
 ### Fixed
 
+- Align setting switches along the same right edge across regular cards, expandable cards, and child rows.
+- Read context-menu program icons from local executable resources.
+- Refresh the Windows drive reading on each Dashboard visit and show unavailable readings when a query fails.
 - Scroll Cleaner options and account selection together in Settings.
 - Align Cancel to the right in the Repair progress card.
 

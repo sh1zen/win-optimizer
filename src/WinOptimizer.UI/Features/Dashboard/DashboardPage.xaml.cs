@@ -16,6 +16,7 @@ public sealed partial class DashboardPage : Page
     private readonly IApplicationModeService _mode = App.Services.GetRequiredService<IApplicationModeService>();
     private CancellationTokenSource? _visit;
     private Task _session = Task.CompletedTask;
+    private Task _refresh = Task.CompletedTask;
 
     public DashboardViewModel ViewModel { get; } = App.Services.GetRequiredService<DashboardViewModel>();
 
@@ -34,7 +35,7 @@ public sealed partial class DashboardPage : Page
         _mode.ModeChanged += ModeChanged;
         ViewModel.RefreshText();
         _visit = new CancellationTokenSource();
-        _session = RunSessionAsync(_session, _visit);
+        _session = RunSessionAsync(Task.WhenAll(_session, _refresh), _visit);
     }
 
     private async Task RunSessionAsync(Task previous, CancellationTokenSource visit)
@@ -98,5 +99,13 @@ public sealed partial class DashboardPage : Page
         }
         CopyStatus.Text = ViewModel.CopyFeedback(copied);
         CopyStatus.Visibility = Visibility.Visible;
+    }
+
+    private async void Refresh_Click(object sender, RoutedEventArgs e)
+    {
+        if (_visit is not { IsCancellationRequested: false } visit || !ViewModel.CanRefresh) return;
+        CopyStatus.Visibility = Visibility.Collapsed;
+        _refresh = ViewModel.LoadInventoryAsync(visit.Token, forceRefresh: true);
+        await _refresh;
     }
 }

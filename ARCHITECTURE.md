@@ -25,7 +25,7 @@ Test hosts, boundaries and commands are in the [test guide](tests/README.md).
 
 | Owner | Responsibility |
 | --- | --- |
-| Project manifests | Frameworks, dependencies and x64 deployment |
+| Project manifests | Frameworks, dependencies and x86 and x64 application runtime selection |
 | `global.json` | Shared .NET SDK selection for local builds and CI |
 | `Directory.Build.props` | Output roots, `WinOptimizerBuildRoot`, shared Windows projection version and WinRT metadata selection |
 | `Directory.Build.targets` | Release symbol-copy policy and compiler PDB output groups |
@@ -34,13 +34,14 @@ Test hosts, boundaries and commands are in the [test guide](tests/README.md).
 | UI publish targets | Runtime payload, compiled XAML resource index and distribution license files |
 | `extras/build-and-package.ps1` | Dependency refresh, build/test/publish orchestration, symbol export, signing and installer inputs |
 | `extras/win-optimizer.Installer.iss` | Installed payload, regular/portable integration and uninstallation |
-| `build-installer.yml` / `release.yml` | CI validation/artifacts and tag-triggered publication |
+| `build-installer.yml` / `release.yml` | Release builds for x86 and x64, x64 installer validation and tag-triggered publication |
 | `CHANGELOG.md` | Curated release notes |
 | `THIRD-PARTY-NOTICES.txt` | Dependency versions, component attribution and license notices |
 
 `build.ps1` holds an exclusive, delete-on-close file handle per build root while
 running MSBuild and validating its output. Build/restore use MSBuild's static graph.
-Packaging resolves one version, refreshes
+The default build roots are `build/` for x64 and `build/x86/` for x86.
+Packaging resolves one version for the x64 installer, refreshes
 bundled dependencies, builds Release, runs checks and publishes with `NoBuild=true`.
 Its UI compilation check reuses Release project outputs. Symbols are exported
 before signing. Application signing uses the published dependency manifest to
@@ -71,6 +72,10 @@ presentation separately from inventory discovery.
 UI's `StartupOrchestrator` owns shell setup, deferred inventory and the initial
 configuration backup; `StartupUiCoordinator` owns first-frame navigation/readiness.
 It opens `DashboardPage` before starting deferred Windows Apps inventory and backup.
+The Dashboard reads Windows drive capacity on each visit and reuses a complete
+device summary for up to 30 seconds. Refresh explicitly requests all summary
+categories. A failed read clears the affected values and shows a warning. CPU
+and memory sampling runs while the page is visible and resumes after a failed sample.
 The Bench quick action opens `BenchmarkPage` in the shell journal under Dashboard.
 `BenchmarkViewModel` owns the displayed results, test sequence, and cancellation from the page.
 Infrastructure's `WindowsBenchmarkService` reuses the system inventory, reads CPU and
@@ -201,11 +206,14 @@ Core's `PowerSettingUnits` defines the scale between display and stored values.
 Configuration import, native application, recommendation resolution and setting
 controls use that scale. Catalogue toggle resolution and numeric badges share
 `SettingValueComparison` to match observed values with recommendations and defaults.
+`SettingTemplates` aligns the input edge across regular, expanded, and child
+cards. Compact cards can place wide inputs below their text along the same edge.
 `TooltipDataService` owns technical-detail eligibility and metadata snapshots;
 `TechnicalDetailsButton` and `TechnicalDetailsManager` own their presentation/lifetime.
 
-`ContextMenuViewModel` owns program groups and filtering; `ProgramIconSource` loads
-local artwork with bounded concurrency. `ContextMenuService` owns guarded operations
+`ContextMenuViewModel` owns program groups and filtering. `ProgramIconSource`
+loads local artwork with bounded concurrency through `DesktopAppIconSource` and
+creates WinUI images on the dispatcher. `ContextMenuService` owns guarded operations
 and inventory authority; `WindowsContextMenuStore` owns registry scopes, reversible
 registration edits and readback.
 
@@ -233,7 +241,7 @@ for Windows VPN inventory and settings navigation. Its DNS control uses
 | --- | --- |
 | `PageHeader`, `NavigationCard`, `PageStyles.xaml` | Shared card, segmented control and page layout styles, including a 12-DIP gap between page blocks and cards |
 | `InteractiveSurfaceResources.xaml` | Shared hover and pressed colors resolved by the toolkit card and WinUI templates |
-| `AppColorResources`, `FeatureIcons.xaml`, `CustomIconCatalog` | Theme-aware canvas, surfaces and live accent brushes, original vector artwork and semantic icon-name lookup |
+| `AppColorResources`, `FeatureIcons.xaml`, `CustomIconCatalog` | Theme-aware canvas and live accent brushes for actions, progress, selections and alerts. Original vector artwork and semantic icon-name lookup. |
 | `PopupHandler`, `PopupStyles.xaml`, `DialogService` | Modal queue, native popup construction, placement, theme/bounds and domain dialog adapter |
 | `TaskProgressService` / `TaskProgressViewModel` / `TaskProgressControl` | Shared task state, queue position, output and cancellation in the title-bar task popup. Pages can present their own progress. |
 | `TerminalProgressBar` | Block character recognition shared by WinGet, task progress and the terminal dialog |
@@ -368,6 +376,14 @@ on output. `WinGetExitCodes` maps HRESULTs from the bundled WinGet release.
 `WinGetOutputLines` owns transcript callbacks; `ConPtyProcess` owns terminal escape
 parsing and progress formatting.
 
+## Scan overviews
+
+Cleaner, Drivers, Security, and Repair share a responsive WinUI scan overview.
+It places scan actions before contextual status and stacks the two cards at
+compact widths. Options and maintenance tools follow the overview. Feature
+view models supply the selection, scan evidence, and statistics. The overview
+uses the application theme.
+
 ## Cleaner
 
 The singleton `CleanerViewModel` owns scan/review presentation for both Cleaner
@@ -450,11 +466,30 @@ results, shadow versions, hash verification, and volume operations.
 
 Infrastructure owns local path validation and the Windows boundaries. It uses
 Restart Manager and verified file handles for deletion, icacls for inherited
-permissions, VSS for previous versions, Configuration Manager and Kernel-PnP
-events for USB, and the installed Microsoft Windows File Recovery package for
-deleted-file scans. Shadow restores copy to a new path on a user-selected
+permissions, VSS for previous versions, and Configuration Manager and Kernel-PnP
+events for USB. Shadow restores copy to a new path on a user-selected
 volume. Cleaner and Disks share the Windows volume analysis and media-aware
 optimization implementation.
+
+The SHA-256 page accepts paths through the Windows picker and the drop area.
+It sends each selected item to the existing disk hash operation. The batch
+reports results by path and retains a readable error for each item that fails.
+
+The deleted-file recovery page scans mounted NTFS, FAT and exFAT volumes
+through a read-only Windows handle. Infrastructure keeps surviving file
+records and directory entries, including records with partial or unavailable
+data. It uses allocation maps to estimate how many logical bytes are available.
+The scan joins the interactive account's Recycle Bin indexes with surviving
+payloads to recover their original paths. The page indexes the catalog by
+source folder and extension, filters by quality, and holds the selection
+across filters. The folder pane shows direct children. The breadcrumb opens
+ancestor folders and the full catalog. The configured Desktop path comes
+from interactive user settings. Restoration reopens the source and checks volume identity,
+records and current allocations or Recycle Bin payload identity before
+reading the selected data. On the source volume,
+it stages the selected data in bounded memory before creating any output.
+It publishes complete files in a new destination folder and reports failures
+by file. Original folder paths are preserved when the catalog can resolve them.
 
 The disk file workflow opens one Restart Manager session per operation that
 queries or releases locks on a verified file. The session owns native lock
@@ -582,8 +617,15 @@ waits for the active repair command and stops before the next step. A marker fou
 on entry calls for a new diagnosis.
 
 The Refresh button in the Component store card requests the size, reclaimable
-package count, and cleanup recommendation from DISM. Confirmed repair or cleanup
-invalidates the card's result. Windows selects the superseded components to remove.
+package count, and cleanup recommendation from DISM. The backend reads the
+current CBS analysis for package identities when its count matches DISM.
+The card owns the analysis outcome. Results owns diagnosis, repair, and cleanup
+reports. The bar uses DISM percentages when available. Cancel sends Ctrl+C to
+the analysis console. After a short grace period, the process executor stops
+the owned process tree and bounds output draining. Application close uses the
+same cancellation path. Confirmed repair or cleanup
+invalidates the card's result. Cleanup checks health, then Windows selects the
+superseded components to remove.
 
 Singleton utility view models retain drafts across navigation. `UtilityViewModel`
 owns mode/localization subscriptions and operation presentation. Explicit page
@@ -628,6 +670,9 @@ at the relevant settings page. `ExtensionApplicationLifetime` drains sensor
 sessions when the companion exits. `WidgetPreferencesWatcher` applies committed
 settings changes on each process's dispatcher, and `UserPreferencesService` holds
 an exclusive account-scoped file handle across preference transactions.
+SysMonitor, Notch, and Preview apply the same saved accent on startup and after
+the preference document changes. The widgets use shapes, labels, and line
+patterns to distinguish states and series that share the accent.
 
 ## SysMonitor
 
