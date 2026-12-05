@@ -3,10 +3,12 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FluentIcons.Common;
+using Microsoft.UI.Xaml.Media;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.Core.Features.Management;
 using WinOptimizer.UI.Features.Common.Interfaces;
+using WinOptimizer.UI.Features.Customize.Interfaces;
 using WinOptimizer.UI.Features.Utilities.ViewModels;
 
 namespace WinOptimizer.UI.Features.Management.ViewModels;
@@ -62,7 +64,6 @@ public partial class AutorunsViewModel : UtilityViewModel
     public string ApplicationLabel => Text("Settings_GroupApplication");
     public string StateLabel => Text("Security_CurrentState");
     public string DetailsLabel => Text("ProcessMonitor_Details");
-    public string TechnicalDetailsLabel => Text("View_TechnicalDetails");
     public string OnLabel => Text("Common_On");
     public string OffLabel => Text("Common_Off");
     public string HideMicrosoftLabel => Text("Autoruns_HideMicrosoft");
@@ -70,6 +71,7 @@ public partial class AutorunsViewModel : UtilityViewModel
     public string WindowsSettingsLabel => Text("Autoruns_WindowsSettings");
     public string EnableLabel => Text("Autoruns_Enable");
     public string DisableLabel => Text("Autoruns_Disable");
+    public string DeleteLabel => Text("Button_Delete");
     public string WarningLabel => Text("Autoruns_Warning");
     public string LocationLabel => Text("Autoruns_Location");
     public string CommandLabel => Text("Autoruns_Command");
@@ -90,6 +92,10 @@ public partial class AutorunsViewModel : UtilityViewModel
     public Icon SelectedIcon => SelectedRow?.Icon ?? Icon.Apps;
     public string SelectedEntryCategory => SelectedRow?.Entry.Category ?? "";
     public bool SelectedEnabled => SelectedRow?.Entry.Enabled == true;
+    public bool ShowStartupToggle => !Advanced && SelectedRow?.Entry is { CanToggle: true, Enabled: not null };
+    public bool ShowWindowsStartupSettings => !Advanced && SelectedRow?.Entry is { CanToggle: false, ManagedInWindowsStartupSettings: true };
+    public bool ShowDelete => !Advanced && SelectedRow?.Entry is { CanDelete: true, Enabled: not null };
+    public bool ShowReadOnlyHint => HasSelection && !ShowStartupToggle && !ShowWindowsStartupSettings && !ShowDelete;
     public bool CanChangeSelected => CanEnable || CanDisable;
     public string SelectedLocation => SelectedRow?.Entry.Location ?? "";
     public string SelectedCommand => SelectedRow?.Entry.Command ?? "";
@@ -98,11 +104,25 @@ public partial class AutorunsViewModel : UtilityViewModel
     public string SelectedSigner => SelectedRow?.Entry.Signer ?? "";
     public string SelectedProfile => SelectedRow?.Entry.Profile ?? "";
     public string SelectedDetails => SelectedRow?.Entry.Details ?? "";
+    public bool HasSelectedCommand => !string.IsNullOrWhiteSpace(SelectedCommand);
+    public bool HasDistinctSelectedImage => !string.IsNullOrWhiteSpace(SelectedImage) &&
+        !string.Equals(SelectedImage.Trim().Trim('"'), SelectedCommand.Trim().Trim('"'), StringComparison.OrdinalIgnoreCase);
+    public bool HasSelectedLaunchInfo => HasSelectedCommand || HasDistinctSelectedImage;
+    public bool HasSelectedDetails => !string.IsNullOrWhiteSpace(SelectedDetails);
+    public IReadOnlyList<AutorunDetailField> SelectedMetadata => new AutorunDetailField[]
+    {
+        new(CategoryLabel, SelectedEntryCategory),
+        new(ProfileLabel, SelectedProfile),
+        new(LocationLabel, SelectedLocation),
+        new(PublisherLabel, SelectedPublisher),
+        new(SignerLabel, SelectedSigner)
+    }.Where(detail => !string.IsNullOrWhiteSpace(detail.Value)).ToArray();
     public string SelectedState => Text(SelectedRow?.Entry.Enabled switch { true => "Autoruns_Enabled", false => "Autoruns_Disabled", _ => "Autoruns_Unknown" });
-    public string ControlHint => Text(SelectedRow?.Entry.CanToggle == true && !Advanced ? "Autoruns_ControlHint" : "Autoruns_ReadOnly");
+    public string ControlHint => Text(ShowStartupToggle ? "Autoruns_ControlHint" : "Autoruns_ReadOnly");
     public bool CanScan => IsIdle && (!Advanced || LicenseAccepted);
-    public bool CanEnable => CanWrite && !Advanced && SelectedRow?.Entry is { CanToggle: true, Enabled: false };
-    public bool CanDisable => CanWrite && !Advanced && SelectedRow?.Entry is { CanToggle: true, Enabled: true };
+    public bool CanEnable => CanWrite && ShowStartupToggle && SelectedRow?.Entry.Enabled == false;
+    public bool CanDisable => CanWrite && ShowStartupToggle && SelectedEnabled;
+    public bool CanDelete => CanWrite && ShowDelete;
 
     public AutorunsViewModel(IAutorunService service, IDialogService dialogs, ILocalizationService localization,
         IApplicationModeService mode, IDispatcherService dispatcher, ITaskProgressService tasks)
@@ -196,21 +216,27 @@ public partial class AutorunsViewModel : UtilityViewModel
 
     [RelayCommand(CanExecute = nameof(CanEnable))] private Task EnableAsync() => CanEnable ? ChangeAsync(true) : Task.CompletedTask;
     [RelayCommand(CanExecute = nameof(CanDisable))] private Task DisableAsync() => CanDisable ? ChangeAsync(false) : Task.CompletedTask;
+    [RelayCommand(CanExecute = nameof(CanDelete))] private Task DeleteAsync() => CanDelete ? ChangeAsync(null) : Task.CompletedTask;
 
-    private Task ChangeAsync(bool enabled) => ExecuteAsync(async () =>
+    private Task ChangeAsync(bool? enabled) => ExecuteAsync(async () =>
     {
         var entry = SelectedRow?.Entry ?? throw new InvalidOperationException("Select a startup entry first.");
+        var label = enabled switch { true => EnableLabel, false => DisableLabel, _ => DeleteLabel };
         var response = await _dialogs.ShowConfirmationAsync(new ConfirmationRequest
         {
-            Title = enabled ? EnableLabel : DisableLabel, Message = Text("Autoruns_Confirm"),
+            Title = label, Message = Text(enabled.HasValue ? "Autoruns_Confirm" : "Autoruns_DeleteConfirm"),
             Items = [entry.Name, entry.Location, entry.Command],
-            ConfirmButtonText = enabled ? EnableLabel : DisableLabel, CancelButtonText = Text("Button_Cancel")
+            ConfirmButtonText = label, CancelButtonText = Text("Button_Cancel")
         });
         if (!response.Confirmed) return;
-        await _service.SetEnabledAsync(entry.Id, enabled, CancellationToken.None);
+        if (enabled is bool requestedState)
+            await _service.SetEnabledAsync(entry.Id, requestedState, CancellationToken.None);
+        else
+            await _service.DeleteAsync(entry.Id, CancellationToken.None);
         await ReadAsync();
-        SelectedRow = Rows.FirstOrDefault(row => row.Entry.Id == entry.Id);
-        Status = Text("Autoruns_Changed");
+        if (enabled.HasValue)
+            SelectedRow = Rows.FirstOrDefault(row => row.Entry.Id == entry.Id);
+        Status = Text(enabled.HasValue ? "Autoruns_Changed" : "Autoruns_Deleted");
     }, write: true);
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
@@ -219,6 +245,7 @@ public partial class AutorunsViewModel : UtilityViewModel
     protected override void NotifyActions()
     {
         RefreshCommand.NotifyCanExecuteChanged(); EnableCommand.NotifyCanExecuteChanged(); DisableCommand.NotifyCanExecuteChanged();
+        DeleteCommand.NotifyCanExecuteChanged();
         OpenWindowsSettingsCommand.NotifyCanExecuteChanged(); ClearFiltersCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanEnable)); OnPropertyChanged(nameof(CanDisable)); OnPropertyChanged(nameof(CanScan)); OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(CanChangeSelected));
@@ -243,6 +270,8 @@ public partial class AutorunsViewModel : UtilityViewModel
 /// <summary>Separates personal, shared and built-in system scopes without resolving or guessing account identities.</summary>
 public enum AutorunScope { User, AllUsers, System, Unspecified }
 
+public sealed record AutorunDetailField(string Label, string Value);
+
 /// <summary>Groups references to the filtered rows and presents their localized scope and count.</summary>
 public sealed class AutorunGroup(AutorunScope scope, IReadOnlyList<AutorunRow> rows, ILocalizationService localization) : ObservableObject
 {
@@ -255,9 +284,12 @@ public sealed class AutorunGroup(AutorunScope scope, IReadOnlyList<AutorunRow> r
 /// <summary>Retains the authoritative registration and builds searchable display text once per scan.</summary>
 public sealed partial class AutorunRow(AutorunEntry entry, ILocalizationService? localization = null) : ObservableObject
 {
+    private bool _iconRequested;
+
     public AutorunEntry Entry { get; } = entry;
     public AutorunScope Scope { get; } = ClassifyScope(entry);
     [ObservableProperty] public partial bool IsSelected { get; set; }
+    [ObservableProperty] public partial ImageSource? AppIcon { get; private set; }
     public string StateGlyph => Entry.Enabled switch { true => "✓", false => "−", _ => "?" };
     public Icon Icon => Entry.Category switch
     {
@@ -268,6 +300,17 @@ public sealed partial class AutorunRow(AutorunEntry entry, ILocalizationService?
     };
     public string State => localization?.GetString(Entry.Enabled switch
         { true => "Autoruns_Enabled", false => "Autoruns_Disabled", _ => "Autoruns_Unknown" }) ?? StateGlyph;
+
+    internal async Task LoadAppIconAsync(IProgramIconSource icons)
+    {
+        if (_iconRequested) return;
+        _iconRequested = true;
+        if (Entry.PackageFullName is { Length: > 0 } package)
+            AppIcon = await icons.LoadPackageAsync(package);
+        if (AppIcon is null && Entry.ImagePath.Length > 0)
+            AppIcon = await icons.LoadAsync(Entry.ImagePath);
+    }
+
     public void RefreshText() => OnPropertyChanged(nameof(State));
     /// <summary>Matches Microsoft's reported signer names, never an arbitrary company-name substring.</summary>
     public bool IsVerifiedMicrosoft

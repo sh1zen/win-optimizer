@@ -2,8 +2,7 @@
 <Page x:Class="WinOptimizer.UI.Features.Security.SecurityPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:WinOptimizer.UI.Features.Security" xmlns:common="using:WinOptimizer.UI.Features.Common.Controls"
-    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls" xmlns:fluent="using:FluentIcons.WinUI"
-    xmlns:popups="using:WinOptimizer.UI.Features.Common.Helpers">
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls" xmlns:fluent="using:FluentIcons.WinUI">
     <Page.Resources>
         <ResourceDictionary>
         <Style x:Key="SecurityScanPanel" TargetType="Border">
@@ -230,8 +229,8 @@
         <ScrollViewer MaxHeight="300" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
             <StackPanel Spacing="12">
                 <common:PageHeader Title="{x:Bind ViewModel.Title, Mode=OneWay}" Description="{x:Bind ViewModel.PageDescription, Mode=OneWay}" Icon="ShieldCheckmark"/>
-                <common:ScanOverviewPanel Visibility="{x:Bind ViewModel.HasReport, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <Border Style="{StaticResource ScanHeroStyle}" Padding="16">
+                <Border Style="{StaticResource ScanHeroStyle}" Padding="16"
+                        Visibility="{x:Bind ViewModel.HasReport, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <toolkit:WrapPanel x:Name="ScanActions" HorizontalSpacing="12" VerticalSpacing="8" VerticalAlignment="Center"
                                            Visibility="{x:Bind ViewModel.HasReport, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <Button x:Name="RescanButton" Command="{x:Bind ViewModel.ScanCommand}" Padding="13,8"
@@ -243,15 +242,12 @@
                             </Button>
                             <Button x:Name="DeepRescanButton" Content="{x:Bind ViewModel.DeepScanLabel, Mode=OneWay}" Command="{x:Bind ViewModel.DeepScanCommand}" Padding="19,8"
                                     Style="{StaticResource SecurityResultOutlineButton}"/>
+                            <StackPanel Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind ViewModel.OverviewStatusLabel, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock Text="{x:Bind ViewModel.LastScanLabel, Mode=OneWay}" Style="{StaticResource ScanSecondaryTextStyle}"/>
+                            </StackPanel>
                         </toolkit:WrapPanel>
-                    </Border>
-                    <Border x:Name="ResultOverviewStatus" Style="{StaticResource ScanStatusCardStyle}">
-                        <StackPanel Spacing="4" VerticalAlignment="Center">
-                            <TextBlock Text="{x:Bind ViewModel.OverviewStatusLabel, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                            <TextBlock Text="{x:Bind ViewModel.LastScanLabel, Mode=OneWay}" Style="{StaticResource ScanSecondaryTextStyle}"/>
-                        </StackPanel>
-                    </Border>
-                </common:ScanOverviewPanel>
+                </Border>
                 <ProgressRing IsActive="{x:Bind ViewModel.ShowOtherProgress, Mode=OneWay}" Width="24" Height="24" HorizontalAlignment="Left"
                     Visibility="{x:Bind ViewModel.ShowOtherProgress, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                 <InfoBar IsOpen="{x:Bind ViewModel.ShowModeNotice, Mode=OneWay}" Message="{x:Bind ViewModel.ModeNotice, Mode=OneWay}" IsClosable="False"
@@ -289,35 +285,24 @@
         <ScrollViewer x:Name="ScanIntro" Grid.Row="1" Style="{StaticResource PageScrollViewerStyle}"
             Visibility="{x:Bind ViewModel.ShowIntroduction, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
             <StackPanel Spacing="{StaticResource PageCardSpacing}" Padding="0,0,0,8">
-                <common:ScanOverviewPanel x:Name="ScanOverview">
-                    <Border x:Name="ScanHero" Style="{StaticResource ScanHeroStyle}">
-                        <Grid ColumnSpacing="16">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <StackPanel Spacing="10">
-                                <TextBlock Text="{x:Bind ViewModel.ReadyTitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}"
-                                           TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
-                                <TextBlock Text="{x:Bind ViewModel.Intro, Mode=OneWay}" MaxWidth="680" HorizontalAlignment="Left"
-                                           Style="{StaticResource ScanSecondaryTextStyle}"/>
-                                <toolkit:WrapPanel x:Name="IntroActions" HorizontalSpacing="8" VerticalSpacing="8">
-                                    <Button x:Name="ScanButton" Content="{x:Bind ViewModel.ScanLabel, Mode=OneWay}" Command="{x:Bind ViewModel.ScanCommand}"
-                                            Style="{StaticResource ScanActionButtonStyle}"/>
-                                    <Button x:Name="DeepScanButton" Content="{x:Bind ViewModel.DeepScanLabel, Mode=OneWay}"
-                                            Command="{x:Bind ViewModel.DeepScanCommand}" Padding="12,7" MinHeight="36"/>
-                                </toolkit:WrapPanel>
-                            </StackPanel>
-                            <Border Grid.Column="1" Style="{StaticResource ScanHeroBadgeStyle}">
-                                <fluent:FluentIcon Icon="SearchShield" IconVariant="Regular" FontSize="32" HorizontalAlignment="Center"
-                                                   VerticalAlignment="Center" Foreground="{ThemeResource PageIconForegroundBrush}" AutomationProperties.AccessibilityView="Raw"/>
-                            </Border>
-                        </Grid>
-                    </Border>
-                    <Border x:Name="ScanOverviewStatus" Style="{StaticResource ScanStatusCardStyle}">
-                        <StackPanel Spacing="6" VerticalAlignment="Center">
-                            <TextBlock Text="{x:Bind ViewModel.ScanCoverageLabel, Mode=OneWay}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <Border x:Name="ScanHero" Style="{StaticResource ScanIllustratedHeroStyle}">
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+                        <StackPanel Spacing="9" VerticalAlignment="Center">
+                            <TextBlock Text="{x:Bind ViewModel.ReadyTitle, Mode=OneWay}" Style="{StaticResource ScanHeroTitleStyle}"
+                                       TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
                             <TextBlock Text="{x:Bind ViewModel.ThreatCoverageNote, Mode=OneWay}" Style="{StaticResource ScanSecondaryTextStyle}"/>
+                            <toolkit:WrapPanel x:Name="IntroActions" HorizontalSpacing="8" VerticalSpacing="8">
+                                <Button x:Name="ScanButton" Content="{x:Bind ViewModel.ScanLabel, Mode=OneWay}" Command="{x:Bind ViewModel.ScanCommand}"
+                                        Style="{StaticResource ScanHeroActionStyle}"/>
+                                <Button x:Name="DeepScanButton" Content="{x:Bind ViewModel.DeepScanLabel, Mode=OneWay}"
+                                        Command="{x:Bind ViewModel.DeepScanCommand}" Padding="18,7" MinHeight="36" CornerRadius="18"/>
+                            </toolkit:WrapPanel>
                         </StackPanel>
-                    </Border>
-                </common:ScanOverviewPanel>
+                        <Image x:Name="ScanArtwork" Grid.Column="1" Style="{StaticResource ScanHeroArtworkStyle}"
+                               Source="ms-appx:///Assets/Scan/security.png"/>
+                    </Grid>
+                </Border>
                 <StackPanel x:Name="ScanOptions" Spacing="{StaticResource PageCardSpacing}">
                     <TextBlock Text="{x:Bind ViewModel.CategoriesLabel, Mode=OneWay}" FontSize="18" FontWeight="SemiBold"
                                TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
@@ -329,29 +314,7 @@
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                     </ItemsControl>
-                    <Expander Header="{x:Bind ViewModel.DeepScanOptionsLabel, Mode=OneWay}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                        <StackPanel Spacing="8">
-                            <TextBlock Text="{x:Bind ViewModel.DeepScanOptionsDescription, Mode=OneWay}" Style="{StaticResource ScanSecondaryTextStyle}"/>
-                            <ItemsControl ItemsSource="{x:Bind ViewModel.DeepCheckNames, Mode=OneWay}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate><TextBlock Text="{Binding}" Margin="0,3" TextWrapping="Wrap"/></DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </Expander>
                 </StackPanel>
-                <Border x:Name="ScanStatistics" Style="{StaticResource ScanStatusCardStyle}">
-                    <common:UniformWrapPanel ItemWidth="156" ColumnSpacing="16" RowSpacing="12" StretchItems="True" MaxColumns="2">
-                        <StackPanel Spacing="3">
-                            <TextBlock Text="{x:Bind ViewModel.ScanCoverage.Count}" Style="{StaticResource ScanMetricValueStyle}"/>
-                            <TextBlock Text="{x:Bind ViewModel.CategoriesLabel, Mode=OneWay}" Style="{StaticResource ScanSecondaryTextStyle}"/>
-                        </StackPanel>
-                        <StackPanel Spacing="3">
-                            <TextBlock Text="{x:Bind ViewModel.DeepCheckCount}" Style="{StaticResource ScanMetricValueStyle}"/>
-                            <TextBlock Text="{x:Bind ViewModel.DeepScanOptionsLabel, Mode=OneWay}" Style="{StaticResource ScanSecondaryTextStyle}"/>
-                        </StackPanel>
-                    </common:UniformWrapPanel>
-                </Border>
             </StackPanel>
         </ScrollViewer>
         <ScrollViewer x:Name="ScanProgressView" Grid.Row="1" Style="{StaticResource PageScrollViewerStyle}"
@@ -457,36 +420,6 @@
                                    VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     </Grid>
                 </StackPanel>
-                <Button x:Name="DeepScanOptionsButton" popups:PopupHandler.Placement="Top"
-                        Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                        Padding="15,10" CornerRadius="12" BorderThickness="1" BorderBrush="{ThemeResource AppSurfaceStrokeBrush}"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" AutomationProperties.Name="{x:Bind ViewModel.DeepScanOptionsLabel, Mode=OneWay}">
-                    <Grid ColumnSpacing="14">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <Border Width="40" Height="40" CornerRadius="11" Background="{ThemeResource PageIconBackgroundBrush}" VerticalAlignment="Center">
-                            <fluent:FluentIcon Icon="Layer" IconVariant="Regular" FontSize="22" Foreground="{ThemeResource PageIconForegroundBrush}"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Text="{x:Bind ViewModel.DeepScanOptionsLabel, Mode=OneWay}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                            <TextBlock Text="{x:Bind ViewModel.DeepScanOptionsDescription, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                        </StackPanel>
-                        <fluent:FluentIcon Grid.Column="2" Icon="ChevronRight" IconVariant="Regular" FontSize="14" VerticalAlignment="Center"/>
-                    </Grid>
-                    <popups:PopupHandler.Content>
-                        <StackPanel Spacing="8" MaxWidth="340">
-                            <TextBlock Text="{x:Bind ViewModel.DeepScanOptionsLabel, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                            <ItemsControl ItemsSource="{x:Bind ViewModel.DeepCheckNames, Mode=OneWay}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding}" Margin="0,3" TextWrapping="Wrap"/>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </popups:PopupHandler.Content>
-                </Button>
             </StackPanel>
         </ScrollViewer>
         <Grid x:Name="ResultsLayout" Grid.Row="1" Visibility="{x:Bind ViewModel.HasReport, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" RowSpacing="{StaticResource PageCardSpacing}">

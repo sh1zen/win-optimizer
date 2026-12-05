@@ -406,7 +406,7 @@ public sealed partial class DiskRecoveryPage : Page
 
     private void UpdateControls()
     {
-        if (SourceTitle is null || Qualities is null || OpenOutput is null) return;
+        if (ScanHeading is null || Qualities is null || OpenOutput is null) return;
         var scan = _browser is not null;
         var busy = Operation.IsBusy;
         VolumeChooser.Visibility = Visible(!scan);
@@ -419,12 +419,14 @@ public sealed partial class DiskRecoveryPage : Page
             Search.IsEnabled = FileTypes.IsEnabled = Qualities.IsEnabled = FolderBreadcrumb.IsEnabled =
             FolderLocations.IsEnabled = !busy && !_choosingDestination;
         CancelOperation.Visibility = Visible(Operation.CanCancel);
-        Progress.Visibility = Visible(busy);
+        ProgressTrack.Visibility = Visible(busy);
         Progress.IsIndeterminate = _activity is null;
         OpenOutput.Visibility = Visible(_output?.Folder is not null);
         OutputDetails.Visibility = Visible(_output is { Failed.Count: > 0 });
         OpenOutput.IsEnabled = OutputDetails.IsEnabled = !busy;
-        SourceTitle.Text = _browser?.Scan.Source ?? T("Disks_Source");
+        ScanHeading.Text = T(scan ? "Cleaner_Results" : "Scan_ReadyTitle");
+        SourceTitle.Text = _browser?.Scan.Source ?? (Volumes.SelectedItem as RecoveryVolumeRow)?.Name ?? "";
+        SourceTitle.Visibility = Visible((scan || _activity is not null) && SourceTitle.Text.Length > 0);
         UpdateStatus();
         UpdateSelection();
     }

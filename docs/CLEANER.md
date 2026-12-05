@@ -104,8 +104,9 @@ contain the backups and SHA-256 manifests.
 
 1. Open **Cleaner → Events cleanup**.
 2. Select the event channels to clear.
-3. Confirm cleanup.
-4. Examine the results for each channel.
+3. Check the selection count and file size above the list.
+4. Select **Clear selected logs** and confirm.
+5. Examine the result below each affected channel.
 
 Windows creates EVTX backups. The results show failures and archive
 verification errors for each channel. Partial cleanup shows a summary.

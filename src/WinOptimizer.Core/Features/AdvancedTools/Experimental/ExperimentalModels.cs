@@ -75,7 +75,10 @@ public sealed record ExperimentalFeature(string Key, string CategoryKey, Immutab
 
 public sealed record ExperimentalAvailability(ExperimentalCompatibility Compatibility, string ReasonKey);
 public sealed record ExperimentalFeatureStatus(ExperimentalFeature Feature, ExperimentalAvailability Availability,
-    uint[] SharedIds, string? EnableBlocked, string? DisableBlocked, string? RestoreBlocked);
+    uint[] SharedIds, string? EnableBlocked, string? DisableBlocked, string? RestoreBlocked)
+{
+    public ExperimentalAction? ConfiguredAction { get; init; }
+}
 public sealed record ExperimentalDiscovery(ExperimentalWindows Windows, IReadOnlyList<ExperimentalFeatureStatus> Features,
     IReadOnlyDictionary<uint, ExperimentalObservation> Observations, IReadOnlyDictionary<uint, ExperimentalRestart> Restarts,
     string? UndoFeature, string? UndoBlocked, bool RecoveryRequired)

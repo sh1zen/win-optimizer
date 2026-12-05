@@ -6,4 +6,5 @@ namespace WinOptimizer.UI.Features.Customize.Interfaces;
 public interface IProgramIconSource
 {
     Task<ImageSource?> LoadAsync(string path);
+    Task<ImageSource?> LoadPackageAsync(string packageFullName);
 }

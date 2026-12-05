@@ -13,6 +13,7 @@ using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Customize.Interfaces;
 using WinOptimizer.Infrastructure.Features.SoftwareApps.Services;
+using WinOptimizer.UI.Features.Common.Controls;
 using WinOptimizer.UI.Features.Common.Services;
 using WinOptimizer.UI.Features.Customize.Interfaces;
 using WinOptimizer.UI.Features.Customize.Pages;
@@ -95,6 +96,10 @@ public sealed partial class ContextMenuApplication : Microsoft.UI.Xaml.Applicati
         var page = new ContextMenuCustomizePage(vm) { Margin = new Thickness(24, 0, 24, 0) };
         shell.Children.Add(page);
         while (!vm.Programs.Any() || vm.IsBusy) await Task.Delay(20);
+        var heading = Assert.Single(Tree<PageHeader>(page));
+        Assert.Equal(vm.Title, heading.Title);
+        Assert.Equal(vm.Description, heading.Description);
+        Assert.DoesNotContain(Tree<TextBlock>(page), text => text.Text == vm.SectionTitle && text.Visibility == Visibility.Visible);
         Require(vm.Programs.Count == 4 && vm.Programs.Count(program => program.HasIcon) == 3, "Program artwork or grouping missing.");
         var archive = vm.Programs.Single(program => program.Name == "Blue Archive");
         while (!Tree<ToggleSwitch>(page).Any(toggle => ReferenceEquals(toggle.Tag, archive) && toggle.IsLoaded)) await Task.Delay(20);

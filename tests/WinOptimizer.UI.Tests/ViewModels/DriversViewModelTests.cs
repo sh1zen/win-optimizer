@@ -570,8 +570,9 @@ public sealed class DriversViewModelTests : IDisposable
             Assert.Equal(_vm.ScanLabel, start.Content);
             Assert.InRange(start.ActualHeight, 36, 60);
             var hero = Assert.IsType<Border>(page.FindName("ScanHero"));
-            var overviewStatus = Assert.IsType<Border>(page.FindName("ScanOverviewStatus"));
-            Assert.True(overviewStatus.TransformToVisual(hero).TransformPoint(default).X >= hero.ActualWidth);
+            var categories = Assert.IsAssignableFrom<Panel>(page.FindName("ScanCategories"));
+            Assert.InRange(Math.Abs(hero.ActualWidth - categories.ActualWidth), 0, 1);
+            Assert.Contains(VisibleLabels(hero), label => label.Text == _vm.FilterSummary);
             Assert.Equal(Visibility.Collapsed, Assert.IsType<Border>(page.FindName("ScanStatistics")).Visibility);
             scan = Assert.IsAssignableFrom<CommunityToolkit.Mvvm.Input.IAsyncRelayCommand>(
                 start.Command).ExecuteAsync(null);

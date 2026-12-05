@@ -67,7 +67,25 @@ try {
     Assert-Equal 1 $rows.Count; Assert-Equal 1 $task.XmlReads; Assert-Equal 1 $task.EnabledReads
     $identity = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($rows[0].Id)) | ConvertFrom-Json
     Assert-Equal (Get-Hash $fixtureXml) $identity.Hash; Assert-Equal 'fixture.exe --start' $rows[0].Command
+    Assert-Equal 'fixture.exe' $rows[0].ImagePath
     Assert-Equal $identity.Enabled $rows[0].Enabled; $passed++
+    Assert-Equal $false $rows[0].ManagedInWindowsStartupSettings
+    Add-Row @{Type='Package'; Family='Fixture'; Task='Startup'} 'Fixture' 'Windows apps' 'Fixture' '' '' '' 'Current user' $false $false 'Windows-managed' `
+        -managedInWindowsStartupSettings $true
+    Assert-Equal $false $rows[1].CanToggle
+    Assert-Equal $true $rows[1].ManagedInWindowsStartupSettings; $passed++
+    Assert-Equal $true $rows[0].CanDelete
+    Assert-Equal $false $rows[1].CanDelete
+    $folder=[pscustomobject]@{ DeletedName=''; Flags=-1 }
+    $folder | Add-Member ScriptMethod DeleteTask { param($name,$flags) $this.DeletedName=$name; $this.Flags=$flags }
+    $changedTask=[pscustomobject]@{ Name='Fixture'; Path='\Fixture'; Xml=$fixtureXml; Enabled=$false }
+    Assert-Fails { Apply-TaskChange $folder $changedTask $identity $false $true }
+    Assert-Equal '' $folder.DeletedName
+    Apply-TaskChange $folder $task $identity $false $true
+    Assert-Equal 'Fixture' $folder.DeletedName; Assert-Equal 0 $folder.Flags; $passed++
+    Assert-Equal 'C:\Program Files\Example.exe' (Get-StartupCommandImage '"C:\Program Files\Example.exe" --start')
+    Assert-Equal '%LOCALAPPDATA%\OneDrive\OneDrive.exe' (Get-StartupCommandImage '%LOCALAPPDATA%\OneDrive\OneDrive.exe /background')
+    Assert-Equal '' (Get-StartupCommandImage '"C:\Program Files\Example.exe --start'); $passed++
 
     $id=New-Identity; $active=New-Active $id
     $path=Join-Path $testRoot 'normal.json'
@@ -76,6 +94,26 @@ try {
     Assert-Equal 0 $active.Values.Count; Assert-Equal $id.Value $saved.Value; Assert-Equal 'ExpandString' $saved.Kind; $passed++
     Restore-DisabledRegistryValue $active $id $path
     Assert-Equal $id.Value $active.Values['Example']; Assert-Equal 'ExpandString' $active.Kinds['Example']; Assert-Equal $false ([IO.File]::Exists($path)); $passed++
+
+    $id=New-Identity; $active=New-Active $id
+    $active.Values['Unrelated']='keep'
+    $path=Join-Path $testRoot 'delete-registry.json'
+    $active.Values[$id.Name]='changed after scan'
+    Assert-Fails { Remove-StartupRegistryValue $active $id $path }
+    Assert-Equal 'changed after scan' $active.Values[$id.Name]
+    $active.Values[$id.Name]=$id.Value
+    Remove-StartupRegistryValue $active $id $path
+    Assert-Equal $false $active.Values.ContainsKey($id.Name)
+    Assert-Equal 'keep' $active.Values['Unrelated']; $passed++
+
+    $active=New-Active $id
+    Save-DisabledRegistryValue $active $id $path
+    $saved=Read-WinOptimizerJson $path
+    $active.Values[$id.Name]='new active entry'
+    Assert-Fails { Remove-StartupRegistryValue $active $saved $path }
+    Assert-Equal $true ([IO.File]::Exists($path))
+    Remove-StartupRegistryValue $null $saved $path
+    Assert-Equal $false ([IO.File]::Exists($path)); $passed++
 
     foreach ($scenario in @('changedValue','changedType','existingBackup','saveDenied','deleteDenied','changedDuringSave')) {
         $id=New-Identity; $active=New-Active $id; $path=Join-Path $testRoot ($scenario + '.json')
@@ -157,6 +195,28 @@ try {
     [IO.File]::WriteAllText($file,'New active file')
     Assert-Fails { Restore-DisabledStartupFile $id $paths }
     Assert-Equal 'New active file' ([IO.File]::ReadAllText($file)); Assert-Equal $true ([IO.File]::Exists($paths.Record)); $passed++
+
+    $savedFile=Read-WinOptimizerJson $paths.Record
+    Assert-Fails { Remove-StartupFileEntry $savedFile $paths }
+    Assert-Equal 'New active file' ([IO.File]::ReadAllText($file))
+    Assert-Equal $true ([IO.File]::Exists($paths.Payload))
+    [IO.File]::Delete($file)
+    Remove-StartupFileEntry $savedFile $paths
+    Assert-Equal $false ([IO.File]::Exists($paths.Payload)); Assert-Equal $false ([IO.File]::Exists($paths.Record)); $passed++
+
+    [IO.File]::WriteAllText($file,'Save for a partial deletion')
+    $id.Hash=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+    Save-DisabledStartupFile $id $paths
+    $savedFile=Read-WinOptimizerJson $paths.Record
+    [IO.File]::Delete($paths.Payload)
+    Remove-StartupFileEntry $savedFile $paths
+    Assert-Equal $false ([IO.File]::Exists($paths.Record)); $passed++
+
+    [IO.File]::WriteAllText($file,'Delete only the startup file')
+    Assert-Fails { Remove-StartupFileEntry $id $paths }
+    $id.Hash=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+    Remove-StartupFileEntry $id $paths
+    Assert-Equal $false ([IO.File]::Exists($file)); $passed++
 } finally {
     $absolute=[IO.Path]::GetFullPath($testRoot)
     if (-not $absolute.StartsWith($testParent.TrimEnd('\') + '\',[StringComparison]::OrdinalIgnoreCase) -or

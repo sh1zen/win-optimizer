@@ -374,8 +374,6 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
             await WaitForLoadedAsync(page);
             primary = PrimaryButton(page, strings);
             var hero = Assert.IsType<Border>(page.FindName("ScanHero"));
-            var overview = Assert.IsAssignableFrom<Panel>(page.FindName("ScanOverview"));
-            var overviewStatus = Assert.IsType<Border>(page.FindName("ScanOverviewStatus"));
             var card = Assert.IsType<Border>(page.FindName("CleanupCard"));
             var refresh = Assert.IsType<Button>(page.FindName("RefreshComponentStoreButton"));
             var cleanup = Assert.IsType<Button>(page.FindName("CleanupWindowsButton"));
@@ -397,15 +395,10 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
                 _window!.AppWindow.ResizeClient(new SizeInt32(width, 1000));
                 await Task.Delay(100);
                 shell.UpdateLayout();
-                AssertFillsViewport(overview, body, 16);
+                AssertFillsViewport(hero, body, 16);
                 AssertFillsViewport(card, body, 16);
                 AssertControlInside(primary, hero);
-                var statusPosition = overviewStatus.TransformToVisual(hero).TransformPoint(default);
-                if (overview.ActualWidth >= 720)
-                    Assert.True(statusPosition.X >= hero.ActualWidth);
-                else
-                    Assert.True(statusPosition.Y >= hero.ActualHeight);
-                Assert.True(card.TransformToVisual(overview).TransformPoint(default).Y >= overview.ActualHeight);
+                Assert.True(card.TransformToVisual(hero).TransformPoint(default).Y >= hero.ActualHeight);
                 Assert.InRange(primary.ActualHeight, 36, 60);
                 AssertControlInside(refresh, card);
                 Assert.Equal(36, refresh.ActualWidth);

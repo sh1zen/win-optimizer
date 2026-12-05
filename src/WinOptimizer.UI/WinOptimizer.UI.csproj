@@ -117,6 +117,7 @@
 
   <!-- Content files (localization) - uses local UI project files -->
   <ItemGroup>
+    <Content Include="Assets\Scan\*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Features\Common\Localization\*.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Link>Localization\%(Filename)%(Extension)</Link>

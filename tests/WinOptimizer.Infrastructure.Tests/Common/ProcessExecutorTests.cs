@@ -8,6 +8,7 @@ using Xunit;
 namespace WinOptimizer.Infrastructure.Tests.Common;
 
 /// <summary>Verifies the real process boundary using isolated PowerShell workers, without running system tools.</summary>
+[Collection(nameof(ProcessExecutorCollection))]
 public sealed class ProcessExecutorTests
 {
     private static readonly string PowerShell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
@@ -123,35 +124,42 @@ public sealed class ProcessExecutorTests
             """;
 
         using var cancellation = new CancellationTokenSource();
-        var ready = new TaskCompletionSource<Process>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ready = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var interrupted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var command = script + "\n[ConsoleWorker]::Run(" + (exitsAfterCtrlC ? "$true" : "$false") + ")";
         var pending = new ProcessExecutor().ExecuteWithConsoleInterruptAsync(PowerShell, Arguments(command), line =>
         {
-            if (line.StartsWith("READY:", StringComparison.Ordinal))
-            {
-                var worker = Process.GetProcessById(int.Parse(line.AsSpan(6), CultureInfo.InvariantCulture));
-                _ = worker.Handle;
-                ready.TrySetResult(worker);
-            }
+            if (line.StartsWith("READY:", StringComparison.Ordinal)) ready.TrySetResult(line[6..]);
             else if (line == "INTERRUPTED") interrupted.TrySetResult();
         }, cancellation.Token);
+        Process? worker = null;
         try
         {
-            Assert.Same(ready.Task, await Task.WhenAny(ready.Task, pending).WaitAsync(TimeSpan.FromSeconds(15)));
+            // Cold PowerShell startup and Add-Type compilation have their own deadline.
+            if (await Task.WhenAny(ready.Task, pending).WaitAsync(TimeSpan.FromMinutes(2)) == pending)
+            {
+                var result = await pending;
+                Assert.Fail($"The console worker exited before reporting readiness (exit code {result.ExitCode}).\n"
+                    + $"Standard output:\n{result.StandardOutput}\nStandard error:\n{result.StandardError}");
+            }
+
+            worker = Process.GetProcessById(int.Parse(await ready.Task, CultureInfo.InvariantCulture));
+            _ = worker.Handle;
             cancellation.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending.WaitAsync(TimeSpan.FromSeconds(12)));
             Assert.True(interrupted.Task.IsCompletedSuccessfully);
-            Assert.True((await ready.Task).HasExited);
+            Assert.True(worker.HasExited);
         }
         finally
         {
             cancellation.Cancel();
-            if (ready.Task.IsCompletedSuccessfully)
+            using (worker)
             {
-                using var worker = await ready.Task;
-                if (!worker.HasExited) worker.Kill(entireProcessTree: true);
-                await worker.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                if (worker is not null)
+                {
+                    if (!worker.HasExited) worker.Kill(entireProcessTree: true);
+                    await worker.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                }
             }
             try { await pending.WaitAsync(TimeSpan.FromSeconds(18)); }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
@@ -223,3 +231,7 @@ public sealed class ProcessExecutorTests
     /// <summary>Encodes fixed fixture scripts as Unicode, matching Windows PowerShell's command contract.</summary>
     private static string Arguments(string script) => "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
 }
+
+/// <summary>Runs the timed process fixtures without competing with other test collections.</summary>
+[CollectionDefinition(nameof(ProcessExecutorCollection), DisableParallelization = true)]
+public sealed class ProcessExecutorCollection { }

@@ -39,6 +39,23 @@ internal sealed class ExperimentalFeaturePolicy(IReadOnlyList<ExperimentalFeatur
             other.Requirements.Any(shared => shared.Id == requirement.Id)))
         .Select(requirement => requirement.Id).Distinct().ToArray();
 
+    public static ExperimentalAction? ConfiguredAction(ExperimentalFeature feature,
+        IReadOnlyDictionary<uint, ExperimentalObservation> observations)
+    {
+        var matchesEnable = true;
+        var matchesDisable = true;
+        foreach (var requirement in feature.Requirements)
+        {
+            var observed = observations[requirement.Id];
+            matchesEnable &= observed.PersistenceError is null && observed.Persistent == requirement.Enable;
+            if (requirement.Disable is { } disable)
+                matchesDisable &= observed.PersistenceError is null && observed.Persistent == disable;
+        }
+
+        if (matchesEnable == matchesDisable) return null;
+        return matchesEnable ? ExperimentalAction.Enable : ExperimentalAction.Disable;
+    }
+
     public string? Plan(ExperimentalFeature feature, ExperimentalAction action,
         IReadOnlyDictionary<uint, ExperimentalObservation> observations, out Dictionary<uint, FeatureOverride?> changes)
     {

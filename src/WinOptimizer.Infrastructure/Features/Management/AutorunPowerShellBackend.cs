@@ -44,9 +44,14 @@ internal sealed class AutorunPowerShellBackend(IProcessExecutor processes, strin
         catch (JsonException ex) { throw new UtilityOperationException("Windows returned an invalid startup inventory.", ex); }
     }
 
-    public async Task SetEnabledAsync(AutorunEntry entry, bool enabled)
+    public Task SetEnabledAsync(AutorunEntry entry, bool enabled) =>
+        ApplyChangeAsync(new { Action = "Write", Entry = entry, Enabled = enabled });
+
+    public Task DeleteAsync(AutorunEntry entry) => ApplyChangeAsync(new { Action = "Delete", Entry = entry });
+
+    private async Task ApplyChangeAsync(object request)
     {
-        var output = await _shell.RunAsync("Startup", new { Action = "Write", Entry = entry, Enabled = enabled }, CancellationToken.None).ConfigureAwait(false);
+        var output = await _shell.RunAsync("Startup", request, CancellationToken.None).ConfigureAwait(false);
         try
         {
             using var json = JsonDocument.Parse(output);

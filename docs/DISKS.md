@@ -28,9 +28,11 @@ tool.
 
 ## Recover deleted files
 
-1. Select the local NTFS, FAT or exFAT volume that contained the files. Select
-   **Scan for files**. The scan covers the selected volume. It reads surviving
-   filesystem records and the accessible Recycle Bin for your account.
+1. Select the local NTFS, FAT or exFAT volume that contained the files. The app
+   highlights the selected volume. Select **Scan for files** in the top banner.
+   Check the source volume and progress
+   in the same banner. The scan reads surviving filesystem records and the
+   accessible Recycle Bin for your account on the selected volume.
 2. Select a child folder to open it. Select a segment in the path above the
    results to return to a parent folder. Open the folder menu to choose the
    volume root, **Desktop**, or **Unknown location** when available. Select
@@ -43,8 +45,9 @@ tool.
    file that the scan can reconstruct. The quality filter shows complete,
    estimated, partial or unavailable files. Check complete or estimated files
    to recover them. Partial and unavailable files stay visible for review.
-   The selection stays active when you change folders or filters. Select
-   **Recover selected** and choose an existing folder.
+   The summary below the results shows the number selected and the number
+   shown out of the scan total. The selection stays active when you change
+   folders or filters. Select **Recover selected** and choose an existing folder.
 4. Open the output folder from the result. WinOptimizer creates a new
    `Recovered-…` folder, recreates known source folders and puts files with an
    unknown path in `_Unknown location`. Files with duplicate output names

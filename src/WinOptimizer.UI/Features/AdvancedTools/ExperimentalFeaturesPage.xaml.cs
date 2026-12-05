@@ -50,7 +50,10 @@ public sealed record ExperimentalFeatureIdDetails(string Id, string Role, Experi
 public sealed record ExperimentalDetailRow(string Label, string Value);
 
 /// <summary>Identifies the exact card and action represented by a button.</summary>
-public sealed record ExperimentalFeatureAction(string FeatureKey, ExperimentalAction Action, string Label, string HelpText);
+public sealed record ExperimentalFeatureAction(string FeatureKey, ExperimentalAction Action, string Label, string HelpText)
+{
+    public bool IsSelected { get; init; }
+}
 
 /// <summary>Presents the local catalog and explicit changes, with live per-store diagnostics.</summary>
 public sealed partial class ExperimentalFeaturesPage : Page
@@ -341,7 +344,7 @@ public sealed partial class ExperimentalFeaturesPage : Page
             var label = L(ExperimentalActionText.Key(action));
             var help = (modeReason ?? reason) is { } blocked ? L(blocked) : "";
             if (help.Length > 0) reasons.Add($"{label} · {help}");
-            return new(feature.Key, action, label, help);
+            return new(feature.Key, action, label, help) { IsSelected = status.ConfiguredAction == action };
         }
 
         var enable = Action(ExperimentalAction.Enable, status.EnableBlocked);

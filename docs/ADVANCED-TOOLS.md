@@ -56,7 +56,9 @@ configurations.
 
 Use an administrator account and Normal mode to make changes.
 
-- Select **Enable** or **Disable** to set User-priority overrides.
+- Select **Enable** or **Disable** to set User-priority overrides. The card
+  selects the choice that matches the saved overrides. Both choices stay
+  unselected if the saved overrides match neither action.
 - Open **Technical Details** to select **Restore Windows default**. This
   action removes the User-priority overrides for that feature.
 - In the same popup, select **Undo last change** to restore the saved runtime

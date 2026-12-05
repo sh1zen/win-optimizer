@@ -8,6 +8,9 @@
     xmlns:fluent="using:FluentIcons.WinUI">
     <Page.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Features/Common/Resources/TechnicalDetailsStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
             <CollectionViewSource x:Name="GroupedEntries" Source="{x:Bind ViewModel.Groups, Mode=OneTime}" IsSourceGrouped="True" ItemsPath="Rows"/>
             <Style x:Key="AutorunToolButtonStyle" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
                 <Setter Property="MinWidth" Value="32"/>
@@ -45,17 +48,21 @@
                         <Setter Target="AdvancedArea.(Grid.Column)" Value="0"/>
                         <Setter Target="AdvancedArea.(Grid.ColumnSpan)" Value="3"/>
                         <Setter Target="AdvancedDivider.Visibility" Value="Collapsed"/>
+                        <Setter Target="Workspace.RowSpacing" Value="12"/>
                         <Setter Target="EntriesPanel.(Grid.ColumnSpan)" Value="2"/>
+                        <Setter Target="EntriesList.MinHeight" Value="240"/>
+                        <Setter Target="EntriesList.MaxHeight" Value="520"/>
                         <Setter Target="DetailsPanel.(Grid.Row)" Value="1"/>
                         <Setter Target="DetailsPanel.(Grid.Column)" Value="0"/>
                         <Setter Target="DetailsPanel.(Grid.ColumnSpan)" Value="2"/>
+                        <Setter Target="DetailsPanel.MaxHeight" Value="680"/>
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="Wide"/>
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
-        <Grid Style="{StaticResource PageGridStyle}">
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Grid x:Name="PageRoot" Style="{StaticResource PageGridStyle}">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
             <common:PageHeader Title="{x:Bind ViewModel.Title, Mode=OneWay}" Description="{x:Bind ViewModel.Description, Mode=OneWay}" Icon="PlayCircle"/>
             <StackPanel Grid.Row="1" Spacing="8">
                 <Grid x:Name="Toolbar" ColumnSpacing="12">
@@ -106,9 +113,9 @@
                 <InfoBar IsOpen="{x:Bind ViewModel.HasStatus, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasStatus, Mode=OneWay}" Message="{x:Bind ViewModel.Status, Mode=OneWay}" Severity="{x:Bind ViewModel.StatusSeverity, Mode=OneWay}" IsClosable="False"/>
                 <InfoBar IsOpen="{x:Bind ViewModel.HasWarnings, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasWarnings, Mode=OneWay}" Message="{x:Bind ViewModel.WarningLabel, Mode=OneWay}" Severity="Warning" IsClosable="False"/>
             </StackPanel>
-            <Grid Grid.Row="2" ColumnSpacing="12" RowSpacing="12">
+            <Grid x:Name="Workspace" Grid.Row="2" ColumnSpacing="12">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="17*"/><ColumnDefinition Width="10*"/></Grid.ColumnDefinitions>
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <Border x:Name="EntriesPanel" Style="{StaticResource PageSurfaceStyle}" Padding="10" Background="{ThemeResource AppCanvasBrush}">
                     <Grid RowSpacing="6">
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -140,8 +147,9 @@
                             <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.CategoryLabel, Mode=OneWay}" TextTrimming="CharacterEllipsis"/>
                             <TextBlock Grid.Column="2" Text="{x:Bind ViewModel.StateLabel, Mode=OneWay}" TextTrimming="CharacterEllipsis"/>
                         </Grid>
-                        <ListView x:Name="EntriesList" Grid.Row="2" MinHeight="240" MaxHeight="520" Padding="0,0,14,0"
+                        <ListView x:Name="EntriesList" Grid.Row="2" Padding="0,0,14,0"
                                   ItemsSource="{x:Bind GroupedEntries.View, Mode=OneTime}" SelectedItem="{x:Bind ViewModel.SelectedRow, Mode=TwoWay}"
+                                  ContainerContentChanging="EntriesList_ContainerContentChanging" SelectionChanged="EntriesList_SelectionChanged"
                                   SelectionMode="Single" HorizontalContentAlignment="Stretch" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
                                   AutomationProperties.Name="{x:Bind ViewModel.EntriesLabel, Mode=OneWay}">
                             <ListView.ItemContainerStyle>
@@ -172,10 +180,14 @@
                                                 <fluent:FluentIcon Icon="Checkmark" FontSize="11" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                                                    Visibility="{x:Bind IsSelected, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw"/>
                                             </Border>
-                                            <Border Grid.Column="1" Style="{StaticResource AutorunIconTileStyle}">
-                                                <fluent:FluentIcon Icon="{x:Bind Icon}" FontSize="18" IconVariant="Regular" Foreground="{ThemeResource PageIconForegroundBrush}"
-                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
-                                            </Border>
+                                            <Grid Grid.Column="1" Width="32" Height="32" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+                                                <Border x:Name="EntryFallbackIcon" Style="{StaticResource AutorunIconTileStyle}"
+                                                        Visibility="{Binding Source, ElementName=EntryAppIcon, Converter={StaticResource NullToVisibilityConverter}}">
+                                                    <fluent:FluentIcon Icon="{x:Bind Icon}" FontSize="18" IconVariant="Regular" Foreground="{ThemeResource PageIconForegroundBrush}"
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <Image x:Name="EntryAppIcon" Width="28" Height="28" Stretch="Uniform" Source="{x:Bind AppIcon, Mode=OneWay}"/>
+                                            </Grid>
                                             <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
                                                 <TextBlock Text="{x:Bind Entry.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Entry.Name}"/>
                                                 <TextBlock Text="{x:Bind Entry.Profile}" Style="{StaticResource AutorunSecondaryTextStyle}" FontSize="12" TextTrimming="CharacterEllipsis"/>
@@ -183,11 +195,20 @@
                                         </Grid>
                                         <TextBlock Grid.Column="1" Text="{x:Bind Entry.Category}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind Entry.Category}"/>
                                         <Grid Grid.Column="2" ColumnSpacing="7" VerticalAlignment="Center">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                            <Border Width="16" Height="16" CornerRadius="8" Background="{ThemeResource AccentFillColorDefaultBrush}" AutomationProperties.AccessibilityView="Raw">
-                                                <TextBlock Text="{x:Bind StateGlyph}" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"/>
-                                            </Border>
-                                            <TextBlock Grid.Column="1" Text="{x:Bind State, Mode=OneWay}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind State, Mode=OneWay}"/>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <Grid AutomationProperties.AccessibilityView="Raw">
+                                                <fluent:FluentIcon x:Name="EnabledStateIcon" Icon="CheckmarkCircle" IconVariant="Color" FontSize="18"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                   Visibility="{x:Bind Entry.Enabled, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                                                <Border x:Name="NeutralStateIcon" Width="16" Height="16" CornerRadius="8" BorderThickness="1"
+                                                        HorizontalAlignment="Center" VerticalAlignment="Center" BorderBrush="{ThemeResource TextFillColorSecondaryBrush}"
+                                                        Visibility="{x:Bind Entry.Enabled, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                                                    <TextBlock Text="{x:Bind StateGlyph}" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                </Border>
+                                            </Grid>
+                                            <TextBlock x:Name="EntryStateLabel" Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind State, Mode=OneWay}"
+                                                       TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind State, Mode=OneWay}"/>
                                         </Grid>
                                     </Grid>
                                 </DataTemplate>
@@ -206,15 +227,20 @@
                         </Expander>
                     </Grid>
                 </Border>
-                <Border x:Name="DetailsPanel" Grid.Column="1" MaxHeight="680" Style="{StaticResource PageSurfaceStyle}" Padding="16"
+                <Border x:Name="DetailsPanel" Grid.Column="1" Style="{StaticResource PageSurfaceStyle}" Padding="16"
                         Background="{ThemeResource AppSurfaceBrush}">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
                         <StackPanel Spacing="12">
                             <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <Border Style="{StaticResource AutorunIconTileStyle}" Width="44" Height="44" CornerRadius="10">
-                                    <fluent:FluentIcon Icon="{x:Bind ViewModel.SelectedIcon, Mode=OneWay}" IconVariant="Regular" FontSize="24" Foreground="{ThemeResource PageIconForegroundBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
+                                <Grid Width="44" Height="44" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+                                    <Border x:Name="DetailsFallbackIcon" Style="{StaticResource AutorunIconTileStyle}" Width="44" Height="44" CornerRadius="10"
+                                            Visibility="{Binding Source, ElementName=DetailsAppIcon, Converter={StaticResource NullToVisibilityConverter}}">
+                                        <fluent:FluentIcon Icon="{x:Bind ViewModel.SelectedIcon, Mode=OneWay}" IconVariant="Regular" FontSize="24"
+                                                           Foreground="{ThemeResource PageIconForegroundBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <Image x:Name="DetailsAppIcon" Width="40" Height="40" Stretch="Uniform" Source="{x:Bind ViewModel.SelectedRow.AppIcon, Mode=OneWay}"/>
+                                </Grid>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
                                     <TextBlock Text="{x:Bind ViewModel.SelectedName, Mode=OneWay}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" IsTextSelectionEnabled="True" AutomationProperties.HeadingLevel="Level2"/>
                                     <TextBlock Text="{x:Bind ViewModel.DetailsLabel, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}" Style="{StaticResource AutorunSecondaryTextStyle}"/>
@@ -227,42 +253,54 @@
                                     <TextBlock Text="{x:Bind ViewModel.StateLabel, Mode=OneWay}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                     <ToggleSwitch x:Name="StartupToggle" Grid.Column="1" MinWidth="0" OnContent="" OffContent=""
                                                   IsOn="{x:Bind ViewModel.SelectedEnabled, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.CanChangeSelected, Mode=OneWay}"
+                                                  Visibility="{x:Bind ViewModel.ShowStartupToggle, Mode=OneWay}"
                                                   Toggled="StartupToggle_Toggled" AutomationProperties.Name="{x:Bind ViewModel.StateLabel, Mode=OneWay}"
                                                   AutomationProperties.HelpText="{x:Bind ViewModel.ControlHint, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind ViewModel.ControlHint, Mode=OneWay}"/>
                                     <TextBlock x:Name="SelectedState" Grid.Column="2" Text="{x:Bind ViewModel.SelectedState, Mode=OneWay}" VerticalAlignment="Center"/>
                                 </Grid>
-                                <Border Style="{StaticResource AutorunSeparatorStyle}"/>
-                                <Grid ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="4*"/><ColumnDefinition Width="7*"/></Grid.ColumnDefinitions>
-                                    <TextBlock Text="{x:Bind ViewModel.CategoryLabel, Mode=OneWay}" Style="{StaticResource AutorunSecondaryTextStyle}" TextWrapping="Wrap"/>
-                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.SelectedEntryCategory, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                                </Grid>
-                                <Border Style="{StaticResource AutorunSeparatorStyle}"/>
-                                <Grid ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="4*"/><ColumnDefinition Width="7*"/></Grid.ColumnDefinitions>
-                                    <TextBlock Text="{x:Bind ViewModel.ProfileLabel, Mode=OneWay}" Style="{StaticResource AutorunSecondaryTextStyle}" TextWrapping="Wrap"/>
-                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.SelectedProfile, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                                </Grid>
-                                <Border Style="{StaticResource AutorunSeparatorStyle}"/>
-                                <TextBlock Text="{x:Bind ViewModel.CommandLabel, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                <Border Padding="10,8" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource AppSurfaceStrokeBrush}"
-                                        Background="{ThemeResource SubtleFillColorSecondaryBrush}">
-                                    <TextBlock x:Name="SelectedCommand" Text="{x:Bind ViewModel.SelectedCommand, Mode=OneWay}" FontFamily="Consolas" FontSize="12"
-                                               TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                                </Border>
-                                <Expander Header="{x:Bind ViewModel.TechnicalDetailsLabel, Mode=OneWay}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                                    <StackPanel Spacing="6">
-                                        <TextBlock Text="{x:Bind ViewModel.ControlHint, Mode=OneWay}" Style="{StaticResource AutorunSecondaryTextStyle}" TextWrapping="Wrap"/>
-                                        <TextBlock Text="{x:Bind ViewModel.LocationLabel, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                        <TextBlock Text="{x:Bind ViewModel.SelectedLocation, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                                        <TextBlock Text="{x:Bind ViewModel.SelectedImage, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                                        <TextBlock Text="{x:Bind ViewModel.PublisherLabel, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                        <TextBlock Text="{x:Bind ViewModel.SelectedPublisher, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                                        <TextBlock Text="{x:Bind ViewModel.SignerLabel, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                        <TextBlock Text="{x:Bind ViewModel.SelectedSigner, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                                        <TextBlock Text="{x:Bind ViewModel.SelectedDetails, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                                <Button x:Name="SelectedWindowsStartupSettings" HorizontalAlignment="Left"
+                                        Command="{x:Bind ViewModel.OpenWindowsSettingsCommand}"
+                                        Visibility="{x:Bind ViewModel.ShowWindowsStartupSettings, Mode=OneWay}">
+                                    <TextBlock Text="{x:Bind ViewModel.WindowsSettingsLabel, Mode=OneWay}" TextWrapping="Wrap"/>
+                                </Button>
+                                <Button x:Name="DeleteEntryButton" HorizontalAlignment="Left" Command="{x:Bind ViewModel.DeleteCommand}"
+                                        Visibility="{x:Bind ViewModel.ShowDelete, Mode=OneWay}" AutomationProperties.Name="{x:Bind ViewModel.DeleteLabel, Mode=OneWay}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <fluent:FluentIcon Icon="Delete" IconVariant="Regular" FontSize="16" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{x:Bind ViewModel.DeleteLabel, Mode=OneWay}" VerticalAlignment="Center"/>
                                     </StackPanel>
-                                </Expander>
+                                </Button>
+                                <TextBlock x:Name="SelectedReadOnlyHint" Text="{x:Bind ViewModel.ControlHint, Mode=OneWay}"
+                                           Visibility="{x:Bind ViewModel.ShowReadOnlyHint, Mode=OneWay}" Style="{StaticResource AutorunSecondaryTextStyle}" TextWrapping="Wrap"/>
+                                <StackPanel x:Name="LaunchInfo" Spacing="6" Visibility="{x:Bind ViewModel.HasSelectedLaunchInfo, Mode=OneWay}">
+                                    <TextBlock Text="{x:Bind ViewModel.CommandLabel, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <Border Style="{StaticResource TechDetail.Comparison}">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock x:Name="SelectedCommand" Text="{x:Bind ViewModel.SelectedCommand, Mode=OneWay}" Style="{StaticResource TechDetail.Value}"
+                                                       Visibility="{x:Bind ViewModel.HasSelectedCommand, Mode=OneWay}"/>
+                                            <TextBlock x:Name="SelectedExecutable" Text="{x:Bind ViewModel.SelectedImage, Mode=OneWay}" Style="{StaticResource TechDetail.Value}"
+                                                       Visibility="{x:Bind ViewModel.HasDistinctSelectedImage, Mode=OneWay}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                                <ItemsControl x:Name="RegistrationFields" ItemsSource="{x:Bind ViewModel.SelectedMetadata, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:AutorunDetailField">
+                                            <Border BorderBrush="{ThemeResource AppSurfaceStrokeBrush}" BorderThickness="0,1,0,0" Padding="0,8">
+                                                <Grid ColumnSpacing="12">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{x:Bind Label}" Style="{StaticResource TechDetail.Label}"/>
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind Value}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock x:Name="SelectedRegistrationNote" Text="{x:Bind ViewModel.SelectedDetails, Mode=OneWay}"
+                                           Visibility="{x:Bind ViewModel.HasSelectedDetails, Mode=OneWay}" Style="{StaticResource AutorunSecondaryTextStyle}"
+                                           TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                                <TextBlock Text="{x:Bind ViewModel.ControlHint, Mode=OneWay}" Visibility="{x:Bind ViewModel.ShowStartupToggle, Mode=OneWay}"
+                                           Style="{StaticResource AutorunSecondaryTextStyle}" TextWrapping="Wrap"/>
                             </StackPanel>
                         </StackPanel>
                     </ScrollViewer>

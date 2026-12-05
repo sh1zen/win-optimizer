@@ -732,7 +732,14 @@ public sealed class StartupPresentationTests
                 var first = Assert.IsAssignableFrom<FrameworkElement>(cards.ContainerFromIndex(0));
                 var second = Assert.IsAssignableFrom<FrameworkElement>(cards.ContainerFromIndex(1));
                 var top = second.TransformToVisual(first).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
-                if (width == 850) Assert.InRange(Math.Abs(top), 0, 1);
+                if (width == 850)
+                {
+                    Assert.InRange(Math.Abs(top), 0, 1);
+                    var firstAction = Assert.IsAssignableFrom<FrameworkElement>(actions.ContainerFromIndex(0));
+                    var fifthAction = Assert.IsAssignableFrom<FrameworkElement>(actions.ContainerFromIndex(4));
+                    var fifthActionTop = fifthAction.TransformToVisual(firstAction).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+                    Assert.InRange(Math.Abs(fifthActionTop), 0, 1);
+                }
                 else Assert.InRange(top - first.ActualHeight, 15, 17);
             }
 
@@ -765,10 +772,9 @@ public sealed class StartupPresentationTests
 
             dashboardClock.Setup(clock => clock.GetTimestamp()).Returns(TimeSpan.FromSeconds(31).Ticks);
             frame.GoForward();
-            await StartupUiCoordinator.RunAfterFirstRenderAsync(frame, () => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(5));
+            await WaitUntilAsync(() => !page.IsLoaded);
             frame.GoBack();
-            for (var attempt = 0; attempt < 3; attempt++)
-                await StartupUiCoordinator.RunAfterFirstRenderAsync(frame, () => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(5));
+            await WaitUntilAsync(() => inventory.Invocations.Count >= 4);
             inventory.Verify(service => service.ReadSectionsAsync(It.Is<IReadOnlyCollection<SystemInformationCategory>>(
                 categories => categories.Count == 6), It.IsAny<CancellationToken>()), Times.Exactly(3));
         }
@@ -1367,7 +1373,8 @@ public sealed class StartupPresentationTests
         var dialogs = Mock.Get(services.GetRequiredService<IDialogService>());
         var tasks = Mock.Get(services.GetRequiredService<ITaskProgressService>());
         tools.Setup(service => service.GetRecoveryVolumesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync([new DiskRecoveryVolume(source, "Test drive", "NTFS", 100, 25)]);
+            .ReturnsAsync([new DiskRecoveryVolume(@"W:\", "Other drive", "FAT32", 100, 50),
+                new DiskRecoveryVolume(source, "Test drive", "NTFS", 100, 25)]);
         picker.Setup(service => service.PickFolder("Disks_RestoreDestination")).Returns(destination);
         dialogs.SetupSequence(service => service.ShowConfirmationAsync(It.Is<ConfirmationRequest>(request =>
             request.Title == "Recovery_SameVolume" && request.Items != null && request.Items.Contains(destination))))
@@ -1403,7 +1410,12 @@ public sealed class StartupPresentationTests
             await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(5));
             var start = Assert.IsType<Button>(page.FindName("StartScan"));
             var recover = Assert.IsType<Button>(page.FindName("Recover"));
+            var hero = Assert.IsType<Border>(page.FindName("ScanHero"));
+            var progress = Assert.IsType<Border>(page.FindName("ProgressTrack"));
+            var artwork = Assert.IsType<Image>(page.FindName("ScanArtwork"));
+            var volumeChooser = Assert.IsType<Grid>(page.FindName("VolumeChooser"));
             var results = Assert.IsType<Border>(page.FindName("Results"));
+            var statistics = Assert.IsType<Border>(page.FindName("ScanStatistics"));
             var files = Assert.IsType<ListView>(page.FindName("FileList"));
             var folders = Assert.IsType<ListView>(page.FindName("Folders"));
             var input = Assert.IsType<TextBox>(page.FindName("Search"));
@@ -1412,27 +1424,50 @@ public sealed class StartupPresentationTests
 
             var sourceList = Assert.IsType<ListView>(page.FindName("Volumes"));
             await UntilAsync(() => start.IsEnabled);
-            await UntilAsync(() => sourceList.ContainerFromIndex(0) is ListViewItem
+            await UntilAsync(() => artwork.Source is BitmapImage { PixelWidth: > 0 } && artwork.ActualHeight > 0);
+            var startOffset = start.TransformToVisual(hero).TransformPoint(default);
+            Assert.InRange(startOffset.Y + start.ActualHeight, 1, hero.ActualHeight);
+            Assert.True(volumeChooser.TransformToVisual(hero).TransformPoint(default).Y >= hero.ActualHeight);
+            await UntilAsync(() => sourceList.ContainerFromIndex(1) is ListViewItem
             {
                 ContentTemplateRoot: Border { ActualHeight: > 0, ActualWidth: > 0, IsLoaded: true }
             });
-            var volumeItem = Assert.IsType<ListViewItem>(sourceList.ContainerFromIndex(0));
-            var volumePresenter = Assert.IsType<ListViewItemPresenter>(VisualTreeHelper.GetChild(volumeItem, 0));
-            Assert.True(volumeItem.IsSelected);
-            Assert.True(volumePresenter.SelectionIndicatorVisualEnabled);
-            Assert.All(new[]
-            {
-                volumePresenter.PointerOverBackground, volumePresenter.PressedBackground,
-                volumePresenter.SelectedBackground, volumePresenter.SelectedPointerOverBackground,
-                volumePresenter.SelectedPressedBackground
-            }, brush => Assert.Equal(0, Assert.IsType<SolidColorBrush>(brush).Color.A));
+            var otherVolume = Assert.IsType<ListViewItem>(sourceList.ContainerFromIndex(0));
+            var targetVolume = Assert.IsType<ListViewItem>(sourceList.ContainerFromIndex(1));
+            Assert.True(otherVolume.IsSelected);
+            Assert.False(targetVolume.IsSelected);
+            sourceList.SelectedIndex = 1;
+            Assert.False(otherVolume.IsSelected);
+            Assert.True(targetVolume.IsSelected);
+
+            var selectedBrush = Assert.IsType<SolidColorBrush>(sourceList.Resources["ListViewItemBackgroundSelected"]);
+            Assert.NotEqual(Assert.IsType<SolidColorBrush>(targetVolume.Background).Color, selectedBrush.Color);
+            var presenter = Assert.IsType<ListViewItemPresenter>(VisualTreeHelper.GetChild(targetVolume, 0));
+            Assert.True(presenter.SelectionIndicatorVisualEnabled);
+            Assert.All(new[] { presenter.SelectedBackground, presenter.SelectedPointerOverBackground, presenter.SelectedPressedBackground },
+                brush => Assert.Equal(selectedBrush.Color, Assert.IsType<SolidColorBrush>(brush).Color));
+            Assert.Equal(0, Assert.IsType<SolidColorBrush>(Assert.IsType<Border>(targetVolume.ContentTemplateRoot).Background).Color.A);
+
+            var beforeRefresh = sourceList.SelectedItem;
+            Invoke(Assert.IsType<Button>(page.FindName("RefreshVolumes")));
+            await UntilAsync(() => start.IsEnabled && !ReferenceEquals(beforeRefresh, sourceList.SelectedItem) &&
+                sourceList.ContainerFromIndex(1) is ListViewItem { IsSelected: true });
+            Assert.Equal(source, Assert.IsType<RecoveryVolumeRow>(sourceList.SelectedItem).Volume.Root);
             Invoke(start);
             await UntilAsync(() => page.Operation.IsBusy);
             Assert.Equal(Visibility.Collapsed, results.Visibility);
+            Assert.Equal(Visibility.Visible, progress.Visibility);
+            await UntilAsync(() => progress.ActualWidth > 0);
+            var progressOffset = progress.TransformToVisual(hero).TransformPoint(default);
+            Assert.InRange(progressOffset.Y + progress.ActualHeight, 1, hero.ActualHeight);
             Assert.False(recover.IsEnabled);
             picker.Verify(service => service.PickFolder(It.IsAny<string>()), Times.Never);
             scanned.SetResult(scan);
             await UntilAsync(() => files.Items.Count == 6 && results.ActualHeight > 0);
+            Assert.Equal(Visibility.Collapsed, volumeChooser.Visibility);
+            Assert.Equal(Visibility.Collapsed, progress.Visibility);
+            Assert.True(results.TransformToVisual(hero).TransformPoint(default).Y >= hero.ActualHeight);
+            Assert.True(statistics.ActualHeight > 0);
             Assert.False(recover.IsEnabled);
             Assert.Equal(["Photos", "Reports", "Users"], folders.Items.OfType<RecoveryFolderChoice>().Select(folder => folder.Path));
             var resultsLayout = Assert.IsType<Grid>(page.FindName("ResultsLayout"));
@@ -1449,6 +1484,7 @@ public sealed class StartupPresentationTests
                 page.Width = width;
                 await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(5));
                 page.UpdateLayout();
+                Assert.InRange(Math.Abs(hero.ActualWidth - results.ActualWidth), 0, 1);
                 if (width > 680)
                     Assert.True(filePane.TransformToVisual(folderPane).TransformPoint(default).X >= folderPane.ActualWidth);
                 else

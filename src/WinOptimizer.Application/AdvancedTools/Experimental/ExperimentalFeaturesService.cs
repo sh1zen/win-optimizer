@@ -99,7 +99,11 @@ internal sealed class ExperimentalFeaturesService(IExperimentalFeatureBackend ba
                     ? policy.Plan(feature, action, observations, out _) : compatibility.ReasonKey);
             return new ExperimentalFeatureStatus(feature, availability, policy.SharedIds(feature),
                 Block(ExperimentalAction.Enable, availability), Block(ExperimentalAction.Disable, mapping),
-                Block(ExperimentalAction.RestoreDefault, mapping));
+                Block(ExperimentalAction.RestoreDefault, mapping))
+            {
+                ConfiguredAction = mapping.Compatibility == ExperimentalCompatibility.Supported
+                    ? ExperimentalFeaturePolicy.ConfiguredAction(feature, observations) : null
+            };
         }).ToArray();
 
         var restarts = observations.ToDictionary(pair => pair.Key, pair =>

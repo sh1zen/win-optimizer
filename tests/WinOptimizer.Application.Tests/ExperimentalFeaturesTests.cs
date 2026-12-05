@@ -96,6 +96,35 @@ public sealed class ExperimentalFeaturesTests
         Assert.Empty(_backend.Writes);
     }
 
+    [Fact]
+    public async Task DiscoverySelectsOnlyTheActionThatMatchesTheSavedBundle()
+    {
+        var service = CreateService();
+        var run = (await service.DiscoverAsync()).Features.Single(item => item.Feature.Key == "Run").Feature;
+        async Task<ExperimentalAction?> Selection() =>
+            (await service.DiscoverAsync()).Features.Single(item => item.Feature.Key == run.Key).ConfiguredAction;
+
+        Assert.Null(await Selection());
+        foreach (var requirement in run.Requirements)
+            _backend.Seed(requirement.Id, Off, requirement.Enable);
+        Assert.Equal(ExperimentalAction.Enable, await Selection());
+
+        _backend.Seed(FirstRun, On, Off);
+        Assert.Null(await Selection());
+        foreach (var requirement in run.Requirements)
+            if (requirement.Disable is { } disabled)
+                _backend.Seed(requirement.Id, On, disabled);
+        Assert.Equal(ExperimentalAction.Disable, await Selection());
+
+        var observed = _backend.Read(FirstRun);
+        _backend.Observations[FirstRun] = observed with { PersistenceError = "Read failed" };
+        Assert.Null(await Selection());
+        _backend.Observations[FirstRun] = observed;
+        _backend.Windows = _backend.Windows with { Revision = 10076 };
+        Assert.Null(await Selection());
+        Assert.Empty(_backend.Writes);
+    }
+
     [Theory]
     [InlineData(26200, 10066, "Run")]
     [InlineData(26300, 10066, "Search")]

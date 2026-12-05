@@ -184,7 +184,8 @@ public sealed partial class StartupTestApplication(string resultPath) : WinOptim
                 count += await NativeTestCases.RunAsync(typeof(SidebarPreferencesViewModelTests), typeof(AppColorPreferencesViewModelTests),
                     typeof(SettingsViewModelTests), typeof(SettingApplicationViewModelTests), typeof(SettingItemViewModelTests),
                     typeof(HostsEditorViewModelTests), typeof(UtilityViewModelTests), typeof(ExtensionApplicationLifetimeTests),
-                    typeof(SystemMonitorWidgetHostTests), typeof(ExperimentalFeaturesPageTests), typeof(SystemInformationViewModelTests));
+                    typeof(SystemMonitorWidgetHostTests), typeof(ExperimentalFeaturesPageTests), typeof(SystemInformationViewModelTests),
+                    typeof(EventsCleanupViewModelTests));
                 Finish($"PASS: {count} startup, native first-frame and navigation cases. Fake OS boundaries only.", true);
             }
             catch (Exception ex) { Finish(ex.ToString()); }

@@ -153,12 +153,16 @@
                                 <controls:WrapPanel x:Name="PrimaryActions" Grid.Row="1" Grid.ColumnSpan="2"
                                                     Margin="0,8,0,0" VerticalAlignment="Center"
                                                     HorizontalSpacing="6" VerticalSpacing="6">
-                                    <Button Content="{x:Bind Presentation.Enable.Label}" Command="{x:Bind Change, Mode=OneTime}"
-                                            CommandParameter="{x:Bind Presentation.Enable}"
-                                            AutomationProperties.HelpText="{x:Bind Presentation.Enable.HelpText}"/>
-                                    <Button Content="{x:Bind Presentation.Disable.Label}" Command="{x:Bind Change, Mode=OneTime}"
-                                            CommandParameter="{x:Bind Presentation.Disable}"
-                                            AutomationProperties.HelpText="{x:Bind Presentation.Disable.HelpText}"/>
+                                    <RadioButton MinWidth="0" Content="{x:Bind Presentation.Enable.Label}"
+                                                 IsChecked="{x:Bind Presentation.Enable.IsSelected}"
+                                                 Command="{x:Bind Change, Mode=OneTime}"
+                                                 CommandParameter="{x:Bind Presentation.Enable}"
+                                                 AutomationProperties.HelpText="{x:Bind Presentation.Enable.HelpText}"/>
+                                    <RadioButton MinWidth="0" Content="{x:Bind Presentation.Disable.Label}"
+                                                 IsChecked="{x:Bind Presentation.Disable.IsSelected}"
+                                                 Command="{x:Bind Change, Mode=OneTime}"
+                                                 CommandParameter="{x:Bind Presentation.Disable}"
+                                                 AutomationProperties.HelpText="{x:Bind Presentation.Disable.HelpText}"/>
                                     <Button x:Name="DetailsButton" Content="{x:Bind Presentation.DetailsLabel}"
                                             CommandParameter="{x:Bind Mode=OneTime}" Click="DetailsClicked"/>
                                 </controls:WrapPanel>

@@ -102,7 +102,6 @@ public partial class WindowsStatusViewModel : UtilityViewModel
     public string LogsHint => Text("WindowsStatus_Logs");
     public string DocsLabel => Text("WindowsStatus_Docs");
     public string ResultsLabel => Text("WindowsStatus_Results");
-    public string UnverifiedHealthLabel => Text("WindowsStatus_HealthUnknown");
     public string MaintenanceLabel => Text("WindowsStatus_Maintenance");
     public bool NeedsRepair => !RepairVerificationPending && Report is { Request.Action: WindowsServicingAction.Diagnosis,
         State: WindowsServicingState.NeedsAttention or WindowsServicingState.Failed,

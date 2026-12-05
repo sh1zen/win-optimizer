@@ -99,9 +99,12 @@ public sealed class AutorunTests : IDisposable
     [Fact]
     public async Task AdvancedInventoryCannotAuthorizeWritesEvenWhenAnEntryClaimsItCan()
     {
+        _backend.Entries = [Entry with { CanDelete = true }];
         var service = Create(); await service.ReadAsync(AutorunView.Advanced, true, default);
         await Assert.ThrowsAsync<UtilityOperationException>(() => service.SetEnabledAsync(Entry.Id, false, default));
+        await Assert.ThrowsAsync<UtilityOperationException>(() => service.DeleteAsync(Entry.Id, default));
         Assert.Empty(_backend.Writes);
+        Assert.Empty(_backend.Deletions);
     }
 
     [Fact]
@@ -123,12 +126,13 @@ public sealed class AutorunTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, true)] [InlineData(true, null)]
-    public async Task ReadOnlyOrUnknownStateCannotBeChanged(bool canToggle, bool? enabled)
+    [InlineData(false, true, false)] [InlineData(true, null, false)] [InlineData(false, false, true)]
+    public async Task ReadOnlyOrUnknownStateCannotBeChanged(bool canToggle, bool? enabled, bool windowsManaged)
     {
-        _backend.Entries = [Entry with { CanToggle = canToggle, Enabled = enabled }];
+        _backend.Entries = [Entry with { CanToggle = canToggle, Enabled = enabled, ManagedInWindowsStartupSettings = windowsManaged }];
         var service = Create(); await service.ReadAsync(AutorunView.Startup, false, default);
-        await Assert.ThrowsAsync<UtilityOperationException>(() => service.SetEnabledAsync(Entry.Id, false, default));
+        await Assert.ThrowsAsync<UtilityOperationException>(() => service.SetEnabledAsync(Entry.Id, enabled == false, default));
+        Assert.Empty(_backend.Writes);
     }
 
     [Theory]
@@ -136,9 +140,44 @@ public sealed class AutorunTests : IDisposable
     public async Task NonNormalModesAllowInventoryButRejectWrites(WinOptimizerMode mode)
     {
         _mode.SetupGet(value => value.CurrentMode).Returns(mode);
+        _backend.Entries = [Entry with { CanDelete = true }];
         var service = Create(); await service.ReadAsync(AutorunView.Startup, false, default);
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.SetEnabledAsync(Entry.Id, false, default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.DeleteAsync(Entry.Id, default));
         Assert.Empty(_backend.Writes);
+        Assert.Empty(_backend.Deletions);
+    }
+
+    [Theory]
+    [InlineData(true)] [InlineData(false)]
+    public async Task DeletingUsesTheExactSnapshotAndInvalidatesItsAuthorization(bool enabled)
+    {
+        var scanned = Entry with { Enabled = enabled, CanDelete = true };
+        _backend.Entries = [scanned];
+        var service = Create();
+        await service.ReadAsync(AutorunView.Startup, false, default);
+
+        await service.DeleteAsync(scanned.Id, default);
+
+        Assert.Same(scanned, Assert.Single(_backend.Deletions));
+        Assert.Empty(_backend.Writes);
+        await Assert.ThrowsAsync<UtilityOperationException>(() => service.DeleteAsync(scanned.Id, default));
+    }
+
+    [Fact]
+    public async Task DeleteAuthorityDoesNotPermitEnablingOrChangingOtherEntries()
+    {
+        var orphaned = Entry with { Enabled = false, CanToggle = false, CanDelete = true };
+        var windowsManaged = Entry with { Id = "package:managed", Enabled = false, CanToggle = false, ManagedInWindowsStartupSettings = true };
+        _backend.Entries = [orphaned, windowsManaged];
+        var service = Create();
+        await service.ReadAsync(AutorunView.Startup, false, default);
+
+        await Assert.ThrowsAsync<UtilityOperationException>(() => service.SetEnabledAsync(orphaned.Id, true, default));
+        await Assert.ThrowsAsync<UtilityOperationException>(() => service.DeleteAsync(windowsManaged.Id, default));
+        await Assert.ThrowsAsync<UtilityOperationException>(() => service.DeleteAsync("unscanned", default));
+        await service.DeleteAsync(orphaned.Id, default);
+        Assert.Same(orphaned, Assert.Single(_backend.Deletions));
     }
 
     [Fact]
@@ -182,8 +221,9 @@ public sealed class AutorunTests : IDisposable
         Assert.Empty(_backend.Writes);
     }
 
-    [Fact]
-    public async Task TransportUsesAnEmbeddedScriptAndEncodedDataThenDeletesTheScript()
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task TransportUsesAnEmbeddedScriptAndEncodedDataThenDeletesTheScript(bool delete)
     {
         var processes = new Mock<IProcessExecutor>(); string? scriptPath = null;
         var supplied = Entry with { Id = "quote\"; $(not executable)\nvalue" };
@@ -201,10 +241,13 @@ public sealed class AutorunTests : IDisposable
                 Assert.Contains("ComputeHash($b)", loader); Assert.Contains("scriptblock]::Create", loader);
                 using var data = JsonDocument.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(match.Groups[1].Value)));
                 Assert.Equal(supplied.Id, data.RootElement.GetProperty("Entry").GetProperty("Id").GetString());
-                Assert.False(data.RootElement.GetProperty("Enabled").GetBoolean());
+                Assert.Equal(delete ? "Delete" : "Write", data.RootElement.GetProperty("Action").GetString());
+                if (!delete) Assert.False(data.RootElement.GetProperty("Enabled").GetBoolean());
                 return new ProcessExecutionResult { StandardOutput = "{\"Applied\":true}" };
             });
-        await new AutorunPowerShellBackend(processes.Object, _temporaryDirectory).SetEnabledAsync(supplied, false);
+        var backend = new AutorunPowerShellBackend(processes.Object, _temporaryDirectory);
+        if (delete) await backend.DeleteAsync(supplied);
+        else await backend.SetEnabledAsync(supplied, false);
         Assert.NotNull(scriptPath); Assert.False(File.Exists(scriptPath));
     }
 
@@ -219,11 +262,12 @@ public sealed class AutorunTests : IDisposable
     [Fact]
     public async Task TransportRetainsAccessWarningsAndUnknownStates()
     {
-        var entry = Entry with { Enabled = null, CanToggle = false };
+        var entry = Entry with { Enabled = null, CanToggle = false, ManagedInWindowsStartupSettings = true };
         var processes = Processes(JsonSerializer.Serialize(new { Entries = new[] { entry }, Warnings = new[] { "Access denied: source" }, Coverage = "Current account" }));
         var inventory = await new AutorunPowerShellBackend(processes.Object, _temporaryDirectory).ReadAsync(AutorunView.Startup, false, default);
         Assert.Equal("Access denied: source", Assert.Single(inventory.Warnings));
         Assert.Null(Assert.Single(inventory.Entries).Enabled);
+        Assert.True(inventory.Entries[0].ManagedInWindowsStartupSettings);
     }
 
     [Fact]
@@ -246,9 +290,11 @@ public sealed class AutorunTests : IDisposable
     {
         public AutorunEntry[] Entries = [Entry]; public int Reads; public bool FailRead;
         public List<(AutorunEntry Entry, bool Enabled)> Writes { get; } = [];
+        public List<AutorunEntry> Deletions { get; } = [];
         public Task<AutorunInventory> ReadAsync(AutorunView view, bool acceptLicense, CancellationToken cancellationToken)
         { Reads++; if (FailRead) throw new IOException("Source unavailable"); return Task.FromResult(new AutorunInventory(view, DateTimeOffset.Now, Entries, [], "Fake boundary")); }
         public Task SetEnabledAsync(AutorunEntry entry, bool enabled) { Writes.Add((entry, enabled)); return Task.CompletedTask; }
+        public Task DeleteAsync(AutorunEntry entry) { Deletions.Add(entry); return Task.CompletedTask; }
         public Task OpenStartupSettingsAsync() => Task.CompletedTask;
     }
 }

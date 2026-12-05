@@ -53,9 +53,6 @@ public partial class SecurityViewModel : UtilityViewModel
     public string ApplyStepLabel => Text("Security_ApplyStepLabel");
     public string ScanCoverageLabel => Text("Security_ScanCoverage");
     public string ThreatCoverageNote => Text("Security_ThreatCoverageNote");
-    public string DeepScanOptionsLabel => Text("Security_DeepScanOptions");
-    public string DeepScanOptionsDescription => Text("Security_DeepScanOptionsDescription");
-    public int DeepCheckCount => SecurityCheck.All.Count(check => check.DeepOnly);
     public IReadOnlyList<string> DeepCheckNames => SecurityCheck.All.Where(check => check.DeepOnly)
         .Select(check => Text("Security_Check_" + check.Id)).ToArray();
     public string FixLabel => Text("Security_Fix");
@@ -63,7 +60,6 @@ public partial class SecurityViewModel : UtilityViewModel
     public string CategoriesLabel => Text("SystemInfo_Categories");
     public string EmptyCategoryLabel => Text("Security_NoCategoryChecks");
     public bool ShowEmptyCategory => HasReport && SelectedCategory is { Rows.Count: 0 };
-    public string Intro => Text("Security_Intro");
     public string SelectAllLabel => Text("Security_SelectAll");
     public string Selection => string.Format(Text("Security_Selection"), _allRows.Count(row => row.IsSelected));
     public bool CanFix => CanWrite && _allRows.Any(row => row.IsSelected && row.CanSelect);

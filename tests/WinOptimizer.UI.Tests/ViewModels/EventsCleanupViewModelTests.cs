@@ -1,11 +1,14 @@
 using Moq;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.Core.Features.Management;
 using WinOptimizer.Core.Features.Utilities;
+using WinOptimizer.UI.Features.Management;
 using WinOptimizer.UI.Features.Management.ViewModels;
+using WinOptimizer.UI.Helpers;
 using WinOptimizer.UI.Tests.Helpers;
 using Xunit;
 
@@ -44,6 +47,62 @@ public sealed class EventsCleanupViewModelTests : IDisposable
 
     private EventsCleanupViewModel Create() => new(_service.Object, _dialogs.Object, _localization.Object,
         _mode.Object, new ExtensionTestDispatcher(), _tasks.Object);
+
+    [Fact]
+    public async Task PageAlignsBothColumnsAndGivesDiagnosticsTheirOwnSpace()
+    {
+        using var vm = Create();
+        var page = new EventsCleanupPage(vm);
+        var window = new Window { Content = page };
+        try
+        {
+            window.AppWindow.ResizeClient(new(1200, 800));
+            window.Activate();
+            await vm.LoadAsync();
+            var list = Assert.IsType<ListView>(page.FindName("EventChannelsList"));
+            var commands = Assert.IsAssignableFrom<Panel>(page.FindName("EventCommands"));
+            var countHeader = Assert.IsType<TextBlock>(page.FindName("EventCountHeader"));
+            var sizeHeader = Assert.IsType<TextBlock>(page.FindName("EventSizeHeader"));
+            var selectedSize = Assert.IsType<TextBlock>(page.FindName("SelectedLogSizeText"));
+            Grid Row(int index) => Assert.IsType<Grid>(Assert.IsType<ListViewItem>(list.ContainerFromIndex(index)).ContentTemplateRoot);
+            Windows.Foundation.Rect Bounds(FrameworkElement element) => element.TransformToVisual(page)
+                .TransformBounds(new Windows.Foundation.Rect(0, 0, element.ActualWidth, element.ActualHeight));
+
+            foreach (var width in new[] { 1100d, 480d })
+            {
+                page.Width = width;
+                await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask);
+                page.UpdateLayout();
+
+                var regularRow = Row(0);
+                var diagnosticRow = Row(2);
+                var count = Assert.IsType<TextBlock>(regularRow.FindName("EventCount"));
+                var size = Assert.IsType<TextBlock>(regularRow.FindName("EventSize"));
+                var result = Assert.IsType<TextBlock>(regularRow.FindName("EventResult"));
+                var diagnostic = Assert.IsType<TextBlock>(diagnosticRow.FindName("EventResult"));
+                Assert.True(Math.Abs(Bounds(count).Right - Bounds(countHeader).Right) <= 1,
+                    $"Count column at {width} DIP: value ends at {Bounds(count).Right}, header at {Bounds(countHeader).Right}.");
+                Assert.True(Math.Abs(Bounds(size).Right - Bounds(sizeHeader).Right) <= 1,
+                    $"Size column at {width} DIP: value ends at {Bounds(size).Right}, header at {Bounds(sizeHeader).Right}.");
+                Assert.InRange(regularRow.ActualHeight, 32, 48);
+                Assert.Equal(Visibility.Collapsed, result.Visibility);
+                Assert.Equal(Visibility.Visible, diagnostic.Visibility);
+                Assert.Equal("Access denied", diagnostic.Text);
+                Assert.True(diagnosticRow.ActualHeight > regularRow.ActualHeight);
+                Assert.All(commands.Children.OfType<Button>(), button =>
+                    Assert.InRange(Bounds(button).Right, Bounds(commands).Left, Bounds(commands).Right + 1));
+            }
+
+            var firstRow = Row(0);
+            Assert.IsType<CheckBox>(firstRow.Children[0]).IsChecked = true;
+            Assert.Equal($"size={4:N2} KiB", selectedSize.Text);
+            vm.Channels[0].Apply(new("Application", true, "archive/application.evtx", ""), "Cleared");
+            var receipt = Assert.IsType<TextBlock>(firstRow.FindName("EventResult"));
+            Assert.Equal(Visibility.Visible, receipt.Visibility);
+            Assert.Contains("archive/application.evtx", receipt.Text);
+        }
+        finally { window.Close(); }
+    }
 
     [Fact]
     public async Task SelectedSizeTracksIndividualBulkAndReloadedSelection()

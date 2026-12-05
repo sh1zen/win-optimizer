@@ -7,9 +7,8 @@ firewall profiles, known active Defender threats, and User Account Control
 (UAC). It also checks for pending security and critical updates in the local
 Windows Update cache.
 
-While the scan runs, the page shows its coverage. Select **View details** for
-live output or **Cancel scan** to stop. **Deep scan options** lists the
-additional checks.
+While a scan runs, select **View details** for live output or **Cancel scan**
+to stop.
 
 If the cache has no results, check for updates online in Windows Update.
 For a new malware scan, use Windows Security. To check a third-party antivirus

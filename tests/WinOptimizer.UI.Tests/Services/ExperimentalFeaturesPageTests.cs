@@ -103,7 +103,7 @@ public sealed class ExperimentalFeaturesPageTests
             Invoke(Assert.Single(DetailsButtons(catalog)));
             var restore = await WaitForPopupElementAsync<Button>(frame, button =>
                 button.CommandParameter is ExperimentalFeatureAction { Action: ExperimentalAction.RestoreDefault });
-            var enable = Assert.Single(Descendants<Button>(catalog), button =>
+            var enable = Assert.Single(Descendants<RadioButton>(catalog), button =>
                 button.CommandParameter is ExperimentalFeatureAction { Action: ExperimentalAction.Enable });
             Assert.True(enable.IsEnabled);
             Invoke(restore);
@@ -130,6 +130,68 @@ public sealed class ExperimentalFeaturesPageTests
         finally
         {
             completion.TrySetCanceled();
+            window.Close();
+        }
+    }
+
+    [Fact]
+    public async Task FeatureChoicesStayExclusiveAndReflectRediscoveredOverrides()
+    {
+        var service = App.Services.GetRequiredService<Mock<IExperimentalFeatures>>();
+        service.Invocations.Clear();
+        var snapshot = CreateSnapshot();
+        var search = snapshot.Features[0] with { ConfiguredAction = ExperimentalAction.Enable };
+        var pointer = snapshot.Features[1];
+        snapshot = snapshot with { Features = [search, pointer] };
+        service.Setup(features => features.DiscoverAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => snapshot);
+        service.Setup(features => features.ChangeAsync("Pointer", ExperimentalAction.Disable, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                snapshot = snapshot with { Features = [search, pointer with { ConfiguredAction = ExperimentalAction.Disable }] };
+                return new([], false, false);
+            });
+        service.Setup(features => features.ChangeAsync("Pointer", ExperimentalAction.Enable, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ExperimentalChangeResult([], false, false, "Experimental_ExternalChange"));
+
+        var page = new ExperimentalFeaturesPage();
+        var window = new Window { Content = page };
+        try
+        {
+            window.Activate();
+            await RenderAsync(page);
+            var catalog = Assert.IsType<ItemsControl>(page.FindName("Catalog"));
+            RadioButton Choice(string key, ExperimentalAction action) =>
+                Assert.Single(Descendants<RadioButton>(catalog), radio =>
+                    radio.CommandParameter is ExperimentalFeatureAction option && option.FeatureKey == key && option.Action == action);
+
+            var searchEnable = Choice("Search", ExperimentalAction.Enable);
+            var pointerEnable = Choice("Pointer", ExperimentalAction.Enable);
+            var pointerDisable = Choice("Pointer", ExperimentalAction.Disable);
+            var change = Assert.IsType<ExperimentalFeatureCard>(catalog.Items[1]).Change;
+            Assert.True(searchEnable.IsChecked);
+            Assert.False(pointerEnable.IsChecked);
+            Assert.False(pointerDisable.IsChecked);
+            service.Verify(features => features.ChangeAsync(It.IsAny<string>(), It.IsAny<ExperimentalAction>(),
+                It.IsAny<CancellationToken>()), Times.Never);
+
+            Select(pointerDisable);
+            await RenderAsync(page);
+            service.Verify(features => features.ChangeAsync("Pointer", ExperimentalAction.Disable, It.IsAny<CancellationToken>()), Times.Once);
+            await change.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(pointerDisable.IsChecked);
+            Assert.False(pointerEnable.IsChecked);
+            Assert.True(searchEnable.IsChecked);
+
+            Select(pointerEnable);
+            await RenderAsync(page);
+            service.Verify(features => features.ChangeAsync("Pointer", ExperimentalAction.Enable, It.IsAny<CancellationToken>()), Times.Once);
+            await change.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(pointerDisable.IsChecked);
+            Assert.False(pointerEnable.IsChecked);
+            Assert.True(searchEnable.IsChecked);
+        }
+        finally
+        {
             window.Close();
         }
     }
@@ -171,6 +233,9 @@ public sealed class ExperimentalFeaturesPageTests
 
     private static void Invoke(Button button) =>
         ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
+
+    private static void Select(RadioButton radio) =>
+        ((ISelectionItemProvider)new RadioButtonAutomationPeer(radio).GetPattern(PatternInterface.SelectionItem)).Select();
 
     private static Task RenderAsync(FrameworkElement root) => StartupUiCoordinator.RunAfterFirstRenderAsync(root, () =>
     {

@@ -7,9 +7,15 @@ Refresh replaces the dated snapshot. The list card's tools menu opens Windows
 startup settings or clears all filters. Expand the count below the list for scan
 coverage and warnings.
 
-Select an entry to see its state, category, account and copyable command in the
-details panel. Expand **Technical Details** to inspect the complete registration.
-The list and details sit side by side on wide windows and stack on narrow windows.
+Select an entry to see its state, copyable command and executable path in the
+details panel. The panel also shows the available category, account,
+registration location, publisher, verified signer and notes.
+The list marks enabled entries with a green check. It uses an outlined minus
+for disabled entries and an outlined question mark when the state is unknown.
+In wide windows, the list and details fill the height below the toolbar and
+scroll independently. In narrow windows, the panels stack and the page scrolls.
+The list and details show the installed package logo or the icon from the local
+startup executable when available. Other entries show an icon for their source.
 Entries are grouped under **User accounts**, **All users**, **System** and
 **Unspecified account**, with counts for the current filters. Reported machine-wide
 registrations are shared by all users; built-in system and service accounts have
@@ -27,23 +33,33 @@ when available, otherwise they stay unspecified.
 
 Windows StartupApproved state is read as evidence, using Explorer's native registry
 view; these undocumented values are never written. Windows-controlled disabled or
-unrecognized states are delegated to Windows settings. Packaged task registration
-without readable current state is shown as **State unavailable**, never inferred
-from the manifest's requested default. Publisher/author metadata in the ordinary
-view is not signature verification.
+unrecognized states show **Windows startup settings** in the entry details.
+Packaged startup entries show the same action. Refresh the list after changing
+an entry in Windows. The app uses the current state of packaged tasks and shows
+**State unavailable** when it cannot read that state. The ordinary view shows
+publisher and author metadata from the startup registration. For signature
+status, check the signer reported in Advanced mode.
 
-Use the state switch in the entry details, then review the name, location and
-command in the confirmation. Current processes are not stopped; changes affect
-future starts. Writes require normal application mode. Machine-wide resources and
-tasks may require administrator permissions. Under elevation with another user's
-credentials, ordinary controls report the account mismatch instead of changing
-that administrator's startup profile.
+For entries that Autoruns can change, use the state switch in the entry details.
+Review the name, location and command in the confirmation. Current processes
+continue to run. Changes apply at future starts. Writes require normal mode.
+Machine-wide resources and tasks may require administrator permissions.
+Under elevation with another user's credentials, ordinary controls report the
+account mismatch and leave that administrator's startup profile unchanged.
+
+Select **Delete** in the details panel to permanently remove an editable entry.
+Review the name, location and command before you confirm. Deletion removes the
+selected registry value, file in the Startup folder, or entire scheduled task
+including all its triggers. It also removes a disabled entry's saved copy.
+Autoruns refreshes the list after deletion.
 
 Each write checks the scanned source again. Changed registry values/types,
 changed task definitions/state, changed file content, redirected filesystem paths,
 and conflicting saved/live entries are rejected. Saved data is verified before
 removing its active registry value; files are moved without overwriting targets.
 Partial failures are reported and retained data remains visible on Refresh.
+If deletion removes a saved startup file but leaves its record, refresh the
+list and use **Delete** to remove the remaining record.
 Uninstalling win-optimizer does not automatically restore disabled registrations.
 Keep the saved application-data records and payloads until their entries have been re-enabled.
 Machine entries use `%ProgramData%\win-optimizer\State\Autoruns`; personal entries

@@ -47,11 +47,11 @@ Use the **Back** and **Forward** arrows or **Alt+Left** and **Alt+Right** to mov
 between pages. The same controls work in **Settings**. The app inventory has
 its own progress indicator.
 
-In **Cleaner**, **Drivers**, **Security**, and **Repair**, start a scan from
-the top card. Read its status beside the scan controls. In a narrow window
-the status appears below the controls. Review scan options or maintenance
-tools below that row, then check the available statistics. In Repair,
-**Component store** includes the refresh and cleanup actions.
+In **Cleaner**, **Drivers**, **Security**, **Repair**, and **File Recovery**,
+start a scan from the top banner. Review the options, tools, or results below
+it. In Repair, **Component store**
+includes the refresh and cleanup actions. In [File Recovery](DISKS.md#recover-deleted-files),
+results replace the volume picker when the scan completes.
 
 Use [Test mode](CONFIGURATION-RECOVERY.md#test-mode) to prepare supported settings
 before you apply them. Use [logs and history](CONFIGURATION-RECOVERY.md#logs-and-history)

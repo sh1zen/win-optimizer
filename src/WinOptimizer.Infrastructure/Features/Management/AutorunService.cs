@@ -38,14 +38,21 @@ internal sealed class AutorunService(IAutorunBackend backend, IApplicationModeSe
                 inventory.Entries.Select(entry => entry.Id).Distinct(StringComparer.Ordinal).Count() != inventory.Entries.Count)
                 throw new UtilityOperationException("The startup inventory contains invalid or duplicate identities.");
             if (view == AutorunView.Startup)
-                _editable = inventory.Entries.Where(entry => entry.CanToggle && entry.Enabled.HasValue)
+                _editable = inventory.Entries.Where(entry => (entry.CanToggle || entry.CanDelete) && entry.Enabled.HasValue)
                     .ToDictionary(entry => entry.Id, StringComparer.Ordinal);
             return inventory;
         }
         finally { _gate.Release(); }
     }
 
-    public async Task SetEnabledAsync(string entryId, bool enabled, CancellationToken cancellationToken)
+    public Task SetEnabledAsync(string entryId, bool enabled, CancellationToken cancellationToken) =>
+        ChangeEntryAsync(entryId, entry => backend.SetEnabledAsync(entry, enabled), cancellationToken, enabled);
+
+    public Task DeleteAsync(string entryId, CancellationToken cancellationToken) =>
+        ChangeEntryAsync(entryId, backend.DeleteAsync, cancellationToken);
+
+    private async Task ChangeEntryAsync(string entryId, Func<AutorunEntry, Task> change, CancellationToken cancellationToken,
+        bool? requestedState = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(entryId);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -54,12 +61,12 @@ internal sealed class AutorunService(IAutorunBackend backend, IApplicationModeSe
             using var reservation = mode.BeginSystemOperation();
             if (mode.CurrentMode != WinOptimizerMode.Normal || user.IsOtsElevation)
                 throw new InvalidOperationException("Startup changes require normal mode and the current user's own account.");
-            if (!_editable.TryGetValue(entryId, out var entry))
+            if (!_editable.TryGetValue(entryId, out var entry) || (requestedState.HasValue ? !entry.CanToggle : !entry.CanDelete))
                 throw new UtilityOperationException("Refresh the startup list before changing this entry.");
-            if (entry.Enabled == enabled) return;
+            if (requestedState.HasValue && entry.Enabled == requestedState) return;
             cancellationToken.ThrowIfCancellationRequested();
             // Native writes finish as one unit. Cancellation never kills a backup/restore halfway through.
-            await backend.SetEnabledAsync(entry, enabled).ConfigureAwait(false);
+            await change(entry).ConfigureAwait(false);
             _editable.Remove(entryId);
         }
         finally { _gate.Release(); }
@@ -99,5 +106,6 @@ internal interface IAutorunBackend
 {
     Task<AutorunInventory> ReadAsync(AutorunView view, bool acceptLicense, CancellationToken cancellationToken);
     Task SetEnabledAsync(AutorunEntry entry, bool enabled);
+    Task DeleteAsync(AutorunEntry entry);
     Task OpenStartupSettingsAsync();
 }

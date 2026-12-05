@@ -61,39 +61,27 @@
                     </Button>
                 </Grid>
 
-                <common:ScanOverviewPanel x:Name="ScanOverview"
+                <Border x:Name="ScanHero" Style="{StaticResource ScanIllustratedHeroStyle}"
                         Visibility="{x:Bind ViewModel.IsOperationRunning, Mode=OneWay, Converter={StaticResource OverviewVisibilityConverter}}">
-                    <Border x:Name="ScanHero" Style="{StaticResource ScanHeroStyle}"
-                            Visibility="{x:Bind ViewModel.IsOperationRunning, Mode=OneWay, Converter={StaticResource OverviewVisibilityConverter}}">
-                        <Grid ColumnSpacing="16">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <StackPanel Spacing="10">
-                                <TextBlock Text="{x:Bind ViewModel.IntroTitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}"
-                                           TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
-                                <TextBlock Text="{x:Bind ViewModel.IntroDescription, Mode=OneWay}" MaxWidth="680" HorizontalAlignment="Left"
-                                           Style="{StaticResource ScanSecondaryTextStyle}"/>
-                                <Button x:Name="PrimaryActionButton" Content="{x:Bind ViewModel.DiagnosisLabel, Mode=OneWay}"
-                                        Command="{x:Bind ViewModel.RunCommand}" CommandParameter="Diagnosis" Style="{StaticResource ScanActionButtonStyle}"
-                                        AutomationProperties.Name="{x:Bind ViewModel.DiagnosisLabel, Mode=OneWay}"/>
-                            </StackPanel>
-                            <Border Grid.Column="1" Style="{StaticResource ScanHeroBadgeStyle}">
-                                <fluent:FluentIcon Icon="ShieldCheckmark" IconVariant="Regular" FontSize="32" HorizontalAlignment="Center"
-                                                   VerticalAlignment="Center" Foreground="{ThemeResource PageIconForegroundBrush}" AutomationProperties.AccessibilityView="Raw"/>
-                            </Border>
-                        </Grid>
-                    </Border>
-                    <Border x:Name="ScanOverviewStatus" Style="{StaticResource ScanStatusCardStyle}">
-                        <StackPanel Spacing="6" VerticalAlignment="Center">
-                            <TextBlock Text="{x:Bind ViewModel.ResultsLabel, Mode=OneWay}" Style="{StaticResource ScanSecondaryTextStyle}"/>
-                            <TextBlock Text="{x:Bind ViewModel.UnverifiedHealthLabel, Mode=OneWay}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"
-                                       Visibility="{x:Bind ViewModel.HasReport, Mode=OneWay, Converter={StaticResource OverviewVisibilityConverter}}"/>
-                            <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.HasReport, Mode=OneWay, Converter={StaticResource ReportVisibilityConverter}}">
-                                <TextBlock Text="{x:Bind ViewModel.ReportTitle, Mode=OneWay}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+                        <StackPanel Spacing="9" VerticalAlignment="Center">
+                            <TextBlock Text="{x:Bind ViewModel.IntroTitle, Mode=OneWay}" Style="{StaticResource ScanHeroTitleStyle}"
+                                       TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
+                            <TextBlock Text="{x:Bind ViewModel.IntroDescription, Mode=OneWay}" MaxWidth="680" HorizontalAlignment="Left"
+                                       Style="{StaticResource ScanSecondaryTextStyle}"/>
+                            <StackPanel Spacing="4"
+                                        Visibility="{x:Bind ViewModel.HasReport, Mode=OneWay, Converter={StaticResource ReportVisibilityConverter}}">
+                                <TextBlock Text="{x:Bind ViewModel.ReportTitle, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                 <TextBlock Text="{x:Bind ViewModel.ReportSummary, Mode=OneWay}" Style="{StaticResource ScanSecondaryTextStyle}"/>
                             </StackPanel>
+                            <Button x:Name="PrimaryActionButton" Content="{x:Bind ViewModel.DiagnosisLabel, Mode=OneWay}"
+                                    Command="{x:Bind ViewModel.RunCommand}" CommandParameter="Diagnosis" Style="{StaticResource ScanHeroActionStyle}"
+                                    AutomationProperties.Name="{x:Bind ViewModel.DiagnosisLabel, Mode=OneWay}"/>
                         </StackPanel>
-                    </Border>
-                </common:ScanOverviewPanel>
+                        <Image Grid.Column="1" Style="{StaticResource ScanHeroArtworkStyle}" Source="ms-appx:///Assets/Scan/repair.png"/>
+                    </Grid>
+                </Border>
 
                 <local:WindowsStatusProgressView x:Name="OperationProgress" ViewModel="{x:Bind ViewModel}"
                         Visibility="{x:Bind ViewModel.IsOperationRunning, Mode=OneWay, Converter={StaticResource ReportVisibilityConverter}}"/>

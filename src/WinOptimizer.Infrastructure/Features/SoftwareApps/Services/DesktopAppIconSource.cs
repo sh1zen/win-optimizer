@@ -29,6 +29,7 @@ public sealed class DesktopAppIconSource(IInteractiveUserService user) : IDeskto
         var location = ParseLocation(displayIcon, folder => user.IsOtsElevation
             ? user.GetInteractiveUserFolderPath(folder) : Environment.GetFolderPath(folder));
         if (location == null) return null;
+        if (new DriveInfo(location.Value.Path[..3]).DriveType == DriveType.Network) return null;
         Cleaner.CleanerPaths.ValidateDescendant(location.Value.Path[..3], location.Value.Path);
         var file = new FileInfo(location.Value.Path);
         return file.Exists ? new(file.FullName, location.Value.Index, file.Length, file.LastWriteTimeUtc) : null;

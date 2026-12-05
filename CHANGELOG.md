@@ -2,16 +2,21 @@
 
 ## [Unreleased]
 
+## [v26.12.05] - 2026-12-05
+
 ### Added
 
 - Check Acer's official driver catalog for supported Acer PCs.
+- Add a Refresh button to read the full device summary on the Dashboard.
+- Add confirmed deletion for editable startup entries in Autoruns.
 
 ### Changed
 
+- Remove the deep-scan checklist and summary counts from the Security overview.
+- Group the Events cleanup controls and selection summary above a compact log list.
 - Browse deleted files by folder or type and recover the selected files after scanning, including to the source volume.
 - Show combined DISM and SFC progress with an estimated time remaining during diagnosis.
 - Use compact scan controls in Cleaner, Drivers, Security, and Repair.
-- Show Dashboard resource readings with percentages and horizontal usage bars.
 - Use one Windows health check, offer repair from the findings, and ask before retrying with repair files from Windows Update.
 - Group component-store scanning and cleanup in one Repair card and show the reclaimable package count.
 - Use a solid, theme-aware background for the main window.
@@ -21,6 +26,12 @@
 
 ### Fixed
 
+- Make Enable and Disable mutually exclusive on each Experimental Features card.
+- Use distinct icons for enabled, disabled, and unknown states in Autoruns.
+- Show a Windows Startup settings action in Autoruns for entries managed by Windows.
+- Show Autoruns registration details inline and omit empty fields and duplicate paths.
+- Highlight the selected source volume in File Recovery.
+- Remove redundant section labels above page icons.
 - Align setting switches along the same right edge across regular cards, expandable cards, and child rows.
 - Read context-menu program icons from local executable resources.
 - Refresh the Windows drive reading on each Dashboard visit and show unavailable readings when a query fails.

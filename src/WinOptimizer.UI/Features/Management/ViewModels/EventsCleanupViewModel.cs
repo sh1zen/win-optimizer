@@ -26,7 +26,8 @@ public partial class EventsCleanupViewModel : UtilityViewModel
     public string Hint => Text("EventsCleanup_Hint");
     public string CountLabel => Text("EventsCleanup_Count");
     public string SizeLabel => Text("EventsCleanup_Size");
-    public string EmptyLabel => _loaded && Channels.Count == 0 ? Text("EventsCleanup_Empty") : "";
+    public bool ShowEmpty => _loaded && Channels.Count == 0;
+    public string EmptyLabel => ShowEmpty ? Text("EventsCleanup_Empty") : "";
     public string SelectionLabel => string.Format(Text("EventsCleanup_Selection"), Channels.Count(row => row.IsSelected), Channels.Count);
     /// <summary>Totals current selected file sizes, keeping unavailable measurements explicit.</summary>
     public string SelectionSizeLabel
@@ -77,6 +78,7 @@ public partial class EventsCleanupViewModel : UtilityViewModel
             Channels.Add(row);
         }
         _loaded = true;
+        OnPropertyChanged(nameof(ShowEmpty));
         OnPropertyChanged(nameof(EmptyLabel));
         NotifySelection();
     });
@@ -176,7 +178,9 @@ public partial class EventLogRow(EventLogChannel channel) : ObservableObject
     public string SizeText => _channel.FileSize is { } size ? $"{size / 1024d:N0} KiB" : "—";
     public bool CanSelect => _channel.Diagnostic.Length == 0;
     [ObservableProperty] public partial bool IsSelected { get; set; }
-    [ObservableProperty] public partial string ResultText { get; private set; } = channel.Diagnostic;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasResult))]
+    public partial string ResultText { get; private set; } = channel.Diagnostic;
+    public bool HasResult => ResultText.Length != 0;
 
     /// <summary>Keeps native failures and archive paths visible; new post-clear events retain their real counts.</summary>
     public void Apply(EventLogCleanupOutcome outcome, string label)

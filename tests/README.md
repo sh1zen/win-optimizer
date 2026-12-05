@@ -24,6 +24,10 @@ Failed test names, messages and stack traces from TRX are printed in the CI log.
 The network script fixture runs in a collection that does not overlap other
 Infrastructure tests. Its noninteractive Windows PowerShell worker has a two-minute
 deadline; a timeout terminates its process tree and reports captured output.
+Process executor tests also run in a collection that does not overlap other
+Infrastructure tests. The Ctrl+C fixture allows two minutes for PowerShell startup
+and worker compilation. After the worker reports readiness, the test requests
+cancellation and checks Ctrl+C delivery and process exit within 12 seconds.
 WinGet deadline tests advance a controlled clock to check inactivity renewal and
 expiration across output, error and progress channels without real-time delays.
 Abandoned MSI mutex checks wait for native thread termination before inspecting ownership.
@@ -39,10 +43,15 @@ and fixture disposal on the WinUI dispatcher.
 The application owns Windows App SDK runtime initialization for these hosts.
 The Startup host checks Dashboard drive readings on navigation and Refresh.
 It also verifies that a failed telemetry sample clears the reading and the next
-sample restores it. The Startup, Security, and Windows servicing hosts exercise
-scan commands and responsive status cards in Cleaner, Drivers, Security, and
-Repair. The Security and Windows servicing hosts also check the order of options
-and statistics.
+sample restores it. It checks exclusive Experimental Features selection,
+separate cards, and rediscovery after a rejected change.
+The Startup host checks column alignment, row density,
+and the display of event log results at desktop and compact widths.
+The Startup, Security, and Windows servicing hosts exercise
+scan commands and full-width banners in Cleaner, Drivers, Security, Repair,
+and File Recovery. The Security host checks the scan actions and category cards
+at compact and desktop widths. The Windows servicing host checks the order of
+options and statistics.
 The Popup host checks the right edge of switches in regular, expandable, and
 child setting rows. The context-menu host uses an embedded executable icon to
 check local extraction and the fallback for an unavailable icon.
@@ -69,7 +78,7 @@ Native UI hosts:
 | Security | `./tests/run-security-tests.ps1` |
 | Context menus | `./tests/run-context-menu-tests.ps1` |
 | Software & Apps, inventory updates and post-uninstall reconciliation | `./tests/run-software-apps-tests.ps1` |
-| Autoruns | `./tests/run-autoruns-tests.ps1` |
+| Autoruns inventory, inline registration details, startup controls and deletion, state indicators, app icons, and responsive layout | `./tests/run-autoruns-tests.ps1` |
 | Process monitor | `./tests/run-process-monitor-tests.ps1` |
 | SysMonitor preferences and widget scaling | `./tests/run-system-monitor-tests.ps1` |
 | Windows servicing | `./tests/run-windows-status-tests.ps1` |

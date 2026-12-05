@@ -15,10 +15,18 @@ function Get-Hash([string]$text) {
     try { [Convert]::ToBase64String($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($text))) } finally { $hash.Dispose() }
 }
 function Add-Row($identity, [string]$name, [string]$category, [string]$location, [string]$command,
-    [string]$image, [string]$publisher, [string]$profile, $enabled, [bool]$editable, [string]$details) {
+    [string]$image, [string]$publisher, [string]$profile, $enabled, [bool]$editable, [string]$details, [string]$packageFullName,
+    [bool]$managedInWindowsStartupSettings, [bool]$deleteOnly) {
     $rows.Add([pscustomobject]@{ Id=(Encode-Identity $identity); Name=$name; Category=$category; Location=$location;
         Command=$command; ImagePath=$image; Publisher=$publisher; Signer=''; Profile=$profile;
-        Enabled=$enabled; CanToggle=$editable; Details=$details })
+        Enabled=$enabled; CanToggle=$editable; Details=$details; PackageFullName=$packageFullName;
+        ManagedInWindowsStartupSettings=$managedInWindowsStartupSettings; CanDelete=($editable -or $deleteOnly) })
+}
+function Get-StartupCommandImage([string]$command) {
+    if ($command -match '^\s*(?:"(?<image>[^"\r\n]+?\.exe)"|(?<image>[^"\r\n]+?\.exe))(?=\s|$)') {
+        return $Matches.image
+    }
+    return ''
 }
 function Open-ApprovalKey($root, [string]$branch) {
     # StartupApproved belongs to the native Explorer registry view, including Run32 records.
@@ -96,6 +104,20 @@ function Restore-DisabledRegistryValue($destination,$id,[string]$path) {
     Assert-SavedRegistrySnapshot (Read-WinOptimizerJson $path) $id
     [IO.File]::Delete($path)
 }
+function Remove-StartupRegistryValue($active,$id,[string]$path) {
+    Assert-WinOptimizerStoragePath $path
+    if ($id.Stored) {
+        if ($active -and $active.GetValueNames() -contains $id.Name) { throw 'An active startup entry already exists. Refresh before deleting it.' }
+        $saved=Read-WinOptimizerJson $path
+        if ($null -eq $saved) { throw 'The saved startup entry is missing.' }
+        Assert-SavedRegistrySnapshot $saved $id
+        [IO.File]::Delete($path)
+    } else {
+        if ([IO.File]::Exists($path)) { throw 'A saved startup entry already exists. Refresh before deleting it.' }
+        Assert-RegistrySnapshot $active $id
+        $active.DeleteValue($id.Name,$true); $active.Flush()
+    }
+}
 # Validates each saved record once and groups it under its original registry key.
 function Read-SavedRegistryItems($hive,$view) {
     $saved=@{}
@@ -147,8 +169,10 @@ function Read-Registry($hive,$view) {
                         elseif ($id.Stored) { 'Disabled by win-optimizer; its original command and registry type are saved on disk.' }
                         else { 'Registry startup command. Disabling preserves its original command and registry type on disk.' }
                     $enabled=if ($id.Stored) { $false } else { $approval }
-                    Add-Row $id $id.Name 'Logon' ("{0} ({1})\{2}" -f $hive,$view,$path) ([string]$id.Value) '' '' ([string]$hive) $enabled `
-                        ($supported -and $id.Name.Length -gt 0 -and -not $conflict -and $approval -eq $true) $details
+                    $windowsManaged=$supported -and $id.Name.Length -gt 0 -and -not $id.Stored -and -not $conflict -and $approval -ne $true
+                    Add-Row $id $id.Name 'Logon' ("{0} ({1})\{2}" -f $hive,$view,$path) ([string]$id.Value) (Get-StartupCommandImage ([string]$id.Value)) '' ([string]$hive) $enabled `
+                        ($supported -and $id.Name.Length -gt 0 -and -not $conflict -and $approval -eq $true) $details `
+                        -managedInWindowsStartupSettings $windowsManaged
                 }
             } finally {
                 if ($approvalKey) { $approvalKey.Dispose() }
@@ -215,13 +239,18 @@ function Read-StartupFolder([string]$folder,[string]$scope) {
             }
             $approval=Read-Approval $approvalKey $id.Name
             $enabled=if ($id.Stored) { $false } else { $approval }
+            # A previous delete may have removed the payload before its record could be removed.
+            $deleteOnly=$id.Stored -and $id.Type -eq 'File' -and $id.Hash -match '^[0-9A-Fa-f]{64}$' -and
+                -not $conflict -and $approval -eq $true -and -not (Test-Path -LiteralPath $paths.Payload)
             $details=if ($conflict) { 'An active file and a saved file have the same source. Resolve the conflict before changing it.' }
+                elseif ($deleteOnly) { 'The saved startup file is missing. You can delete its remaining record.' }
                 elseif (-not $unchanged) { 'The startup file is missing, changed or redirected. Inspect the saved data.' }
                 elseif ($approval -ne $true) { 'Windows controls this startup state. Use Windows Startup settings.' }
                 elseif ($id.Stored) { 'The original startup file is preserved in application data.' }
                 else { 'Disabling preserves this file in application data.' }
+            $windowsManaged=-not $id.Stored -and $unchanged -and -not $conflict -and $approval -ne $true
             Add-Row $id $id.Name 'Startup folders' $folder $command $image '' $scope $enabled `
-                ($unchanged -and -not $conflict -and $approval -eq $true) $details
+                ($unchanged -and -not $conflict -and $approval -eq $true) $details -managedInWindowsStartupSettings $windowsManaged -deleteOnly $deleteOnly
         }
     } finally { if ($approvalKey) { $approvalKey.Dispose() } }
 }
@@ -230,13 +259,15 @@ function Read-TaskRegistration($task) {
     $xmlText = [string]$task.Xml
     $definition = [xml]$xmlText
     if ($null -eq $definition.SelectSingleNode("//*[local-name()='BootTrigger' or local-name()='LogonTrigger']")) { return }
-    $commands = @($definition.SelectNodes("//*[local-name()='Exec']") | ForEach-Object { ([string]$_.Command + ' ' + [string]$_.Arguments).Trim() })
+    $actions = $definition.SelectNodes("//*[local-name()='Exec']")
+    $commands = @($actions | ForEach-Object { ([string]$_.Command + ' ' + [string]$_.Arguments).Trim() })
+    $image = if ($actions.Count -gt 0) { ([string]$actions[0].Command).Trim().Trim('"') } else { '' }
     $command = $commands -join "`n"
     $path = [string]$task.Path
     $enabled = [bool]$task.Enabled
     $system = $path.StartsWith('\Microsoft\', [StringComparison]::OrdinalIgnoreCase)
     $identity = @{Type='Task'; Path=$path; Hash=(Get-Hash $xmlText); Enabled=$enabled}
-    Add-Row $identity $task.Name 'Scheduled tasks' $path $command '' ([string]$definition.Task.RegistrationInfo.Author) `
+    Add-Row $identity $task.Name 'Scheduled tasks' $path $command $image ([string]$definition.Task.RegistrationInfo.Author) `
         ([string]$definition.Task.Principals.Principal.UserId) $enabled (-not $system) `
         ($(if ($system) { 'System task: inspect only.' } else { 'Boot/logon task. Disabling changes the whole task, including any other triggers.' }))
 }
@@ -268,7 +299,8 @@ function Read-PackagedTasks {
                 $image = if ($exe) { Join-Path $package.InstallLocation $exe } else { '' }
                 Add-Row @{Type='Package'; Family=$package.PackageFamilyName; Task=[string]$node.TaskId} $name 'Windows apps' `
                     $package.PackageFamilyName $image $image ([string]$package.Publisher) $env:USERNAME $enabled $false `
-                    'Declared packaged startup task. The reported state may be unavailable; manage this app in Windows Startup settings.'
+                    'Declared packaged startup task. The reported state may be unavailable; manage this app in Windows Startup settings.' $package.PackageFullName `
+                    -managedInWindowsStartupSettings $true
             }
         } catch { $warnings.Add("Package $($package.Name): $($_.Exception.Message)") }
     }
@@ -278,35 +310,40 @@ function Assert-RegistryIdentity($id) {
         $id.Key -notin @('SOFTWARE\Microsoft\Windows\CurrentVersion\Run','SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce') -or
         $id.Kind -notin @('String','ExpandString') -or [string]::IsNullOrEmpty($id.Name)) { throw 'Invalid startup registry identity.' }
 }
-function Write-Registry($id,[bool]$enabled) {
+function Write-Registry($id,[bool]$enabled,[bool]$delete) {
     Assert-RegistryIdentity $id
-    if ($enabled -ne [bool]$id.Stored) { throw 'Refresh this entry before changing it.' }
+    if (-not $delete -and $enabled -ne [bool]$id.Stored) { throw 'Refresh this entry before changing it.' }
     $root=[Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]$id.Hive,[Microsoft.Win32.RegistryView]$id.View)
     $active=$null
     try {
         $branch=if ($id.View -eq 'Registry32' -and [Environment]::Is64BitOperatingSystem) { 'Run32' } else { 'Run' }
         if ($id.Key.EndsWith('\Run') -and (Get-Approval $root $branch $id.Name) -ne $true) { throw 'Windows startup approval changed. Refresh and use Windows Startup settings.' }
-        $active=if ($enabled) { $root.CreateSubKey($id.Key,$true) } else { $root.OpenSubKey($id.Key,$true) }
-        if (-not $active) { throw 'The startup key changed since the scan. Refresh before changing it.' }
+        $active=if ($enabled -and -not $delete) { $root.CreateSubKey($id.Key,$true) }
+            else { $root.OpenSubKey($id.Key,(-not $delete -or -not $id.Stored)) }
+        if (-not $active -and (-not $delete -or -not $id.Stored)) { throw 'The startup key changed since the scan. Refresh before changing it.' }
         $path=Get-RegistryStoragePath $id
-        if ($enabled) { Restore-DisabledRegistryValue $active $id $path }
+        if ($delete) { Remove-StartupRegistryValue $active $id $path }
+        elseif ($enabled) { Restore-DisabledRegistryValue $active $id $path }
         else { Save-DisabledRegistryValue $active $id $path }
     } finally { if ($active) { $active.Dispose() }; $root.Dispose() }
 }
+function Test-StartupFileSnapshot([string]$path,[string]$hash) {
+    [IO.File]::Exists($path) -and (Test-PlainPath $path) -and (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ceq $hash
+}
 function Move-PreservedStartupFile([string]$source, [string]$destination, [string]$savedFolder, [string]$hash) {
-    if (-not [IO.File]::Exists($source) -or -not (Test-PlainPath $source) -or
-        (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -cne $hash) { throw 'The startup file changed. Refresh before changing it.' }
+    if (-not (Test-StartupFileSnapshot $source $hash)) { throw 'The startup file changed. Refresh before changing it.' }
     [void][IO.Directory]::CreateDirectory($savedFolder)
     if (-not (Test-PlainPath $savedFolder)) { throw 'The disabled startup folder is redirected. No file was moved.' }
     [IO.File]::Move($source, $destination)
 }
-function Write-File($id,[bool]$enabled) {
+function Write-File($id,[bool]$enabled,[bool]$delete) {
     $paths=Get-StartupStoragePaths $id.Folder $id.Name
-    if ($id.Type -ne 'File' -or $enabled -ne [bool]$id.Stored -or $id.Hash -notmatch '^[0-9A-Fa-f]{64}$') { throw 'Invalid startup file identity.' }
+    if ($id.Type -ne 'File' -or (-not $delete -and $enabled -ne [bool]$id.Stored) -or $id.Hash -notmatch '^[0-9A-Fa-f]{64}$') { throw 'Invalid startup file identity.' }
     Assert-WinOptimizerStoragePath $paths.Record
     $root=if ($id.Folder -eq [Environment]::GetFolderPath('CommonStartup')) { [Microsoft.Win32.Registry]::LocalMachine } else { [Microsoft.Win32.Registry]::CurrentUser }
     if ((Get-Approval $root 'StartupFolder' $id.Name) -ne $true) { throw 'Windows startup approval changed. Use Windows Startup settings.' }
-    if ($enabled) { Restore-DisabledStartupFile $id $paths }
+    if ($delete) { Remove-StartupFileEntry $id $paths }
+    elseif ($enabled) { Restore-DisabledStartupFile $id $paths }
     else { Save-DisabledStartupFile $id $paths }
 }
 function Save-DisabledStartupFile($id,$paths) {
@@ -314,7 +351,7 @@ function Save-DisabledStartupFile($id,$paths) {
     Assert-WinOptimizerStoragePath $paths.Record
     Assert-WinOptimizerStoragePath $paths.Payload
     if ([IO.File]::Exists($paths.Record) -or [IO.File]::Exists($paths.Payload)) { throw 'A saved startup file already exists.' }
-    if (-not [IO.File]::Exists($original) -or -not (Test-PlainPath $original) -or (Get-FileHash -LiteralPath $original -Algorithm SHA256).Hash -cne $id.Hash) {
+    if (-not (Test-StartupFileSnapshot $original $id.Hash)) {
         throw 'The startup file changed since the scan. Refresh before changing it.'
     }
     Save-WinOptimizerJson $paths.Record @{Type='File'; Folder=$id.Folder; Name=$id.Name; Stored=$true; Hash=$id.Hash; Scope=$id.Scope}
@@ -324,35 +361,72 @@ function Save-DisabledStartupFile($id,$paths) {
         throw
     }
 }
+function Assert-SavedStartupFileSnapshot($id,[string]$path) {
+    $saved=Read-WinOptimizerJson $path
+    if ($null -eq $saved -or $saved.Hash -cne $id.Hash -or $saved.Folder -cne $id.Folder -or $saved.Name -cne $id.Name) { throw 'The saved startup file changed. Refresh the inventory.' }
+}
 function Restore-DisabledStartupFile($id,$paths) {
     Assert-WinOptimizerStoragePath $paths.Record
     Assert-WinOptimizerStoragePath $paths.Payload
-    $saved=Read-WinOptimizerJson $paths.Record
-    if ($null -eq $saved -or $saved.Hash -cne $id.Hash -or $saved.Folder -cne $id.Folder -or $saved.Name -cne $id.Name) { throw 'The saved startup file changed. Refresh the inventory.' }
+    Assert-SavedStartupFileSnapshot $id $paths.Record
     Move-PreservedStartupFile $paths.Payload (Join-Path $id.Folder $id.Name) $id.Folder $id.Hash
     [IO.File]::Delete($paths.Record)
 }
-function Write-Task($id, [bool]$enabled) {
-    if (-not ([string]$id.Path).StartsWith('\') -or ([string]$id.Path).StartsWith('\Microsoft\',[StringComparison]::OrdinalIgnoreCase)) { throw 'System tasks cannot be changed here.' }
-    $scheduler = New-Object -ComObject Schedule.Service; $folder=$null; $task=$null
-    try {
-        $scheduler.Connect(); $folder=$scheduler.GetFolder('\'); $task=$folder.GetTask($id.Path)
-        $definition=[xml]$task.Xml
-        if ((Get-Hash $task.Xml) -cne $id.Hash -or [bool]$task.Enabled -ne [bool]$id.Enabled) { throw 'The task changed. Refresh before changing it.' }
-        if ($null -eq $definition.SelectSingleNode("//*[local-name()='BootTrigger' or local-name()='LogonTrigger']")) { throw 'This task cannot be changed here.' }
+function Remove-StartupFileEntry($id,$paths) {
+    Assert-WinOptimizerStoragePath $paths.Record
+    Assert-WinOptimizerStoragePath $paths.Payload
+    $original=Join-Path $id.Folder $id.Name
+    if ($id.Stored) {
+        if (Test-Path -LiteralPath $original) { throw 'An active startup file already exists. Refresh before deleting it.' }
+        Assert-SavedStartupFileSnapshot $id $paths.Record
+        if (Test-Path -LiteralPath $paths.Payload) {
+            if (-not (Test-StartupFileSnapshot $paths.Payload $id.Hash)) { throw 'The saved startup file changed. Refresh before deleting it.' }
+            [IO.File]::Delete($paths.Payload)
+        }
+        [IO.File]::Delete($paths.Record)
+    } else {
+        if ((Test-Path -LiteralPath $paths.Record) -or (Test-Path -LiteralPath $paths.Payload)) {
+            throw 'A saved startup file already exists. Refresh before deleting it.'
+        }
+        if (-not (Test-StartupFileSnapshot $original $id.Hash)) { throw 'The startup file changed. Refresh before deleting it.' }
+        [IO.File]::Delete($original)
+    }
+}
+function Apply-TaskChange($folder,$task,$id,[bool]$enabled,[bool]$delete) {
+    $xmlText=[string]$task.Xml
+    if ($task.Path -ine $id.Path -or (Get-Hash $xmlText) -cne $id.Hash -or [bool]$task.Enabled -ne [bool]$id.Enabled) {
+        throw 'The task changed. Refresh before changing it.'
+    }
+    $definition=[xml]$xmlText
+    if ($null -eq $definition.SelectSingleNode("//*[local-name()='BootTrigger' or local-name()='LogonTrigger']")) { throw 'This task cannot be changed here.' }
+    if ($delete) { $folder.DeleteTask($task.Name,0) }
+    else {
         $task.Enabled=$enabled
         if ([bool]$task.Enabled -ne $enabled) { throw 'The scheduler did not retain the requested state.' }
+    }
+}
+function Write-Task($id,[bool]$enabled,[bool]$delete) {
+    $path=[string]$id.Path
+    if (-not $path.StartsWith('\') -or $path.StartsWith('\Microsoft\',[StringComparison]::OrdinalIgnoreCase)) { throw 'System tasks cannot be changed here.' }
+    $separator=$path.LastIndexOf('\')
+    $name=$path.Substring($separator+1)
+    $folderPath=$path.Substring(0,[Math]::Max(1,$separator))
+    $scheduler = New-Object -ComObject Schedule.Service; $folder=$null; $task=$null
+    try {
+        $scheduler.Connect(); $folder=$scheduler.GetFolder($folderPath); $task=$folder.GetTask($name)
+        Apply-TaskChange $folder $task $id $enabled $delete
     } finally {
         foreach ($com in @($task,$folder,$scheduler)) { if ($com) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($com) } }
     }
 }
 try {
-    if ($request.Action -eq 'Write') {
+    if ($request.Action -in @('Write','Delete')) {
         $id = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($request.Entry.Id)) | ConvertFrom-Json
+        $delete = $request.Action -eq 'Delete'
         switch ($id.Type) {
-            'Registry' { Write-Registry $id ([bool]$request.Enabled) }
-            'File' { Write-File $id ([bool]$request.Enabled) }
-            'Task' { Write-Task $id ([bool]$request.Enabled) }
+            'Registry' { Write-Registry $id ([bool]$request.Enabled) $delete }
+            'File' { Write-File $id ([bool]$request.Enabled) $delete }
+            'Task' { Write-Task $id ([bool]$request.Enabled) $delete }
             default { throw 'This entry must be managed in Windows.' }
         }
         @{Applied=$true} | ConvertTo-Json -Compress

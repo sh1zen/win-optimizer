@@ -378,11 +378,11 @@ parsing and progress formatting.
 
 ## Scan overviews
 
-Cleaner, Drivers, Security, and Repair share a responsive WinUI scan overview.
-It places scan actions before contextual status and stacks the two cards at
-compact widths. Options and maintenance tools follow the overview. Feature
-view models supply the selection, scan evidence, and statistics. The overview
-uses the application theme.
+Cleaner, Drivers, Security, Repair, and File Recovery use a full-width
+illustrated WinUI banner for scan actions. Options, maintenance tools, volumes,
+or results follow the banner. Each feature shows its status and statistics
+in the banner or with the controls and results they describe. Shared styles
+use the application theme. The UI project ships the illustrations with the app.
 
 ## Cleaner
 
@@ -505,7 +505,8 @@ Infrastructure's `WindowsSecurityBackend` owns encoded PowerShell requests,
 interactive-user targeting and atomic read/compare/write/readback units. Existing
 privacy checks use the settings owners. UI's singleton `SecurityViewModel` owns
 the report, result categories, selection and task presentation. `SecurityPage`
-displays scan coverage and uses the shared task output and cancellation token.
+shows the standard and deep scan commands above the scan categories. During a
+scan, it uses the shared task output and cancellation token.
 Results show counts, unavailable checks, and technical evidence from the report.
 Only completed scans publish applicable reports. Fixes require confirmation and
 normal mode, recheck evidence and verify readback; cancellation retains completed
@@ -583,6 +584,11 @@ Pending state survives refreshes and app restarts until a later boot confirms
 the expected User configuration. The page presents these three observations
 separately from feature availability.
 
+Discovery compares the saved User overrides with the targets for each action
+in the verified bundle. The page uses that match for the exclusive Enable or
+Disable selection. A missing, mixed, or unreadable configuration can leave
+both choices unselected.
+
 The application serializes changes under a Normal-mode system-operation
 reservation. Before changing either store it atomically persists the receipt
 in the protected machine-wide `State/ExperimentalFeatures.v1.json` file.
@@ -652,6 +658,17 @@ units and propagates to process work; active synchronous native calls finish cle
 `ApplicationStartupViewModel` presents the app's sign-in task in the Info section
 of Settings → General. It reads the scheduler state when General opens and after
 changes through `IAutorunService`.
+
+The ordinary Autoruns inventory identifies entries managed in Windows Startup
+settings. The details panel opens that page for those entries. Direct changes
+require write authority from the ordinary inventory. Deletion has its own
+capability and uses the same snapshot gate and Normal mode reservation.
+The native script rechecks the registration before removal.
+
+Autoruns requests artwork when it displays or selects a row. Its shared
+`ProgramIconSource` reads installed package logos or local executable resources
+and creates WinUI images on the dispatcher. The artwork does not affect the
+startup snapshot or its write authority.
 
 `ManagementPowerShellRunner` materializes embedded scripts into exclusive temporary
 files. An encoded loader hashes the bytes read from disk before executing that

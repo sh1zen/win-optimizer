@@ -60,8 +60,9 @@
                       Visibility="{x:Bind ViewModel.IsScanning, Mode=OneWay, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
             <StackPanel Spacing="{StaticResource PageCardSpacing}">
                 <controls:PageHeader Title="{x:Bind ViewModel.Heading, Mode=OneWay}" Description="{x:Bind ViewModel.IntroDescription, Mode=OneWay}" Icon="HardDrive"/>
-                <controls:ScanOverviewPanel Visibility="{x:Bind ViewModel.HasReport, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <Border Style="{StaticResource ScanHeroStyle}" Padding="16">
+                <Border Style="{StaticResource ScanHeroStyle}" Padding="16"
+                        Visibility="{x:Bind ViewModel.HasReport, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <toolkit:WrapPanel HorizontalSpacing="16" VerticalSpacing="8">
                         <Button Command="{x:Bind ViewModel.ScanCommand}" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" Style="{StaticResource AccentButtonStyle}"
                                 Padding="16,9" HorizontalAlignment="Left" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -69,14 +70,10 @@
                                 <TextBlock Text="{x:Bind ViewModel.ScanAgainLabel, Mode=OneWay}" FontWeight="SemiBold"/>
                             </StackPanel>
                         </Button>
-                    </Border>
-                    <Border Style="{StaticResource ScanStatusCardStyle}">
-                        <StackPanel Spacing="4" VerticalAlignment="Center">
-                            <TextBlock Text="{x:Bind ViewModel.FilterSettingsLabel, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                            <TextBlock Text="{x:Bind ViewModel.ReportFilterLabel, Mode=OneWay}" Style="{StaticResource ScanSecondaryTextStyle}"/>
-                        </StackPanel>
-                    </Border>
-                </controls:ScanOverviewPanel>
+                        <TextBlock Text="{x:Bind ViewModel.ReportFilterLabel, Mode=OneWay}" VerticalAlignment="Center"
+                                   Style="{StaticResource ScanSecondaryTextStyle}"/>
+                    </toolkit:WrapPanel>
+                </Border>
                 <Border x:Name="CoverageBanner" Padding="17,10" CornerRadius="12" BorderThickness="1"
                         BorderBrush="{ThemeResource AppSurfaceStrokeBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         Visibility="{x:Bind ViewModel.HasLimitedCoverage, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -148,41 +145,30 @@
             <Border x:Name="ResultsPanel" Visibility="{x:Bind ViewModel.HasReport, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"/>
             <ScrollViewer Padding="{StaticResource ScrollContentPadding}" x:Name="EmptyState" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" Visibility="{x:Bind ViewModel.ShowEmptyState, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <StackPanel Spacing="{StaticResource PageCardSpacing}" Padding="0,0,0,8">
-                    <controls:ScanOverviewPanel x:Name="ScanOverview">
-                        <Border x:Name="ScanHero" Style="{StaticResource ScanHeroStyle}">
-                            <Grid ColumnSpacing="16">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <StackPanel Spacing="10">
-                                    <TextBlock Text="{x:Bind ViewModel.EmptyTitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}"
-                                               TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
-                                    <TextBlock Text="{x:Bind ViewModel.EmptyDescription, Mode=OneWay}" MaxWidth="680" HorizontalAlignment="Left"
-                                               Style="{StaticResource ScanSecondaryTextStyle}"/>
-                                    <toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                                        <Button x:Name="ScanButton" Content="{x:Bind ViewModel.ScanLabel, Mode=OneWay}"
-                                                Command="{x:Bind ViewModel.ScanCommand}" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
-                                                Style="{StaticResource ScanActionButtonStyle}"/>
-                                        <Button x:Name="ScanInformation" Content="{x:Bind ViewModel.InformationLabel, Mode=OneWay}" Padding="12,7" MinHeight="36"
-                                                Visibility="{x:Bind ViewModel.ShowScanInformation, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                            <popups:PopupHandler.Content><StackPanel Spacing="12" MaxWidth="440">
-                                                <TextBlock Text="{x:Bind ViewModel.Description, Mode=OneWay}" TextWrapping="Wrap"/>
-                                                <TextBlock Text="{x:Bind ViewModel.FilterSummary, Mode=OneWay}" FontSize="12" Style="{StaticResource ScanSecondaryTextStyle}"/>
-                                            </StackPanel></popups:PopupHandler.Content>
-                                        </Button>
-                                    </toolkit:WrapPanel>
-                                </StackPanel>
-                                <Border Grid.Column="1" Style="{StaticResource ScanHeroBadgeStyle}">
-                                    <fluent:FluentIcon Icon="DeveloperBoard" IconVariant="Regular" FontSize="32" HorizontalAlignment="Center"
-                                                       VerticalAlignment="Center" Foreground="{ThemeResource PageIconForegroundBrush}" AutomationProperties.AccessibilityView="Raw"/>
-                                </Border>
-                            </Grid>
-                        </Border>
-                        <Border x:Name="ScanOverviewStatus" Style="{StaticResource ScanStatusCardStyle}">
-                            <StackPanel Spacing="6" VerticalAlignment="Center">
-                                <TextBlock Text="{x:Bind ViewModel.FilterSettingsLabel, Mode=OneWay}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <Border x:Name="ScanHero" Style="{StaticResource ScanIllustratedHeroStyle}">
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+                            <StackPanel Spacing="9" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind ViewModel.EmptyTitle, Mode=OneWay}" Style="{StaticResource ScanHeroTitleStyle}"
+                                           TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
+                                <TextBlock Text="{x:Bind ViewModel.EmptyDescription, Mode=OneWay}" MaxWidth="680" HorizontalAlignment="Left"
+                                           Style="{StaticResource ScanSecondaryTextStyle}"/>
                                 <TextBlock Text="{x:Bind ViewModel.FilterSummary, Mode=OneWay}" Style="{StaticResource ScanSecondaryTextStyle}"/>
+                                <toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
+                                    <Button x:Name="ScanButton" Content="{x:Bind ViewModel.ScanLabel, Mode=OneWay}"
+                                            Command="{x:Bind ViewModel.ScanCommand}" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                                            Style="{StaticResource ScanHeroActionStyle}"/>
+                                    <Button x:Name="ScanInformation" Content="{x:Bind ViewModel.InformationLabel, Mode=OneWay}" Padding="12,7" MinHeight="36"
+                                            Visibility="{x:Bind ViewModel.ShowScanInformation, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                        <popups:PopupHandler.Content><StackPanel Spacing="12" MaxWidth="440">
+                                            <TextBlock Text="{x:Bind ViewModel.Description, Mode=OneWay}" TextWrapping="Wrap"/>
+                                        </StackPanel></popups:PopupHandler.Content>
+                                    </Button>
+                                </toolkit:WrapPanel>
                             </StackPanel>
-                        </Border>
-                    </controls:ScanOverviewPanel>
+                            <Image Grid.Column="1" Style="{StaticResource ScanHeroArtworkStyle}" Source="ms-appx:///Assets/Scan/drivers.png"/>
+                        </Grid>
+                    </Border>
 
                     <StackPanel Spacing="14">
                         <TextBlock Text="{x:Bind ViewModel.ResultsLabel, Mode=OneWay}" FontSize="18" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/>

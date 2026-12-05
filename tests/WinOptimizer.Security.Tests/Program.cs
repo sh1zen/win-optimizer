@@ -8,12 +8,12 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Moq;
 using Windows.Graphics;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Security;
 using WinOptimizer.UI.Features.Common.Controls;
-using WinOptimizer.UI.Features.Common.Helpers;
 using WinOptimizer.UI.Features.Common.Interfaces;
 using WinOptimizer.UI.Features.Security;
 using WinOptimizer.UI.Tests.Helpers;
@@ -108,9 +108,15 @@ public sealed partial class SecurityTestApplication(string outputDirectory) : Wi
             var scan = (Button)page.FindName("ScanButton");
             var deepScan = (Button)page.FindName("DeepScanButton");
             var hero = Assert.IsType<Border>(page.FindName("ScanHero"));
-            var overviewStatus = Assert.IsType<Border>(page.FindName("ScanOverviewStatus"));
+            var artwork = Assert.IsType<Image>(page.FindName("ScanArtwork"));
             var options = Assert.IsType<StackPanel>(page.FindName("ScanOptions"));
-            var statistics = Assert.IsType<Border>(page.FindName("ScanStatistics"));
+            if (Assert.IsType<BitmapImage>(artwork.Source).PixelWidth == 0)
+            {
+                var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                artwork.ImageOpened += (_, _) => loaded.TrySetResult();
+                artwork.ImageFailed += (_, error) => loaded.TrySetException(new InvalidOperationException(error.ErrorMessage));
+                await loaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            }
             foreach (var width in new[] { 480, 1100 })
             {
                 window.AppWindow.ResizeClient(new SizeInt32(width, 900));
@@ -123,15 +129,19 @@ public sealed partial class SecurityTestApplication(string outputDirectory) : Wi
                 Assert.True(scan.IsEnabled);
                 Assert.True(deepScan.IsEnabled);
                 Assert.True(scan.ActualWidth > 0);
+                Assert.True(artwork.ActualWidth > 0);
+                Assert.True(artwork.TransformToVisual(scan).TransformPoint(default).X >= scan.ActualWidth);
                 Assert.True(deepScan.ActualWidth > 0);
                 Assert.InRange(scan.ActualHeight, 36, 60);
                 Assert.InRange(deepScan.ActualHeight, 36, 60);
-                var offset = overviewStatus.TransformToVisual(hero).TransformPoint(default);
-                if (width > 720)
-                    Assert.True(offset.X >= hero.ActualWidth);
-                else
-                    Assert.True(offset.Y >= hero.ActualHeight);
-                Assert.True(statistics.TransformToVisual(options).TransformPoint(default).Y >= options.ActualHeight);
+                Assert.InRange(Math.Abs(hero.ActualWidth - options.ActualWidth), 0, 1);
+                Assert.True(options.TransformToVisual(hero).TransformPoint(default).Y >= hero.ActualHeight);
+                Assert.Collection(Assert.IsType<StackPanel>(intro.Content).Children,
+                    banner => Assert.Same(hero, banner),
+                    categories => Assert.Same(options, categories));
+                Assert.Collection(options.Children,
+                    heading => Assert.Equal(vm.CategoriesLabel, Assert.IsType<TextBlock>(heading).Text),
+                    cards => Assert.Equal(vm.ScanCoverage, Assert.IsType<ItemsControl>(cards).Items.Cast<SecurityCoverageItem>()));
             }
             Assert.Equal(vm.ScanLabel, scan.Content);
             Assert.Equal(vm.DeepScanLabel, deepScan.Content);
@@ -282,17 +292,6 @@ public sealed partial class SecurityTestApplication(string outputDirectory) : Wi
             });
         }
 
-        var options = Assert.IsType<Button>(page.FindName("DeepScanOptionsButton"));
-        var flyout = Assert.IsType<Flyout>(options.Flyout);
-        var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        flyout.Opened += (_, _) => opened.TrySetResult();
-        PopupHandler.SetIsOpen(options, true);
-        await opened.Task.WaitAsync(TimeSpan.FromSeconds(3));
-        var contents = Assert.IsType<StackPanel>(flyout.Content);
-        Assert.Same(contents, PopupHandler.GetContent(options));
-        var checks = Assert.Single(contents.Children.OfType<ItemsControl>());
-        Assert.Equal(SecurityCheck.All.Count(check => check.DeepOnly), checks.Items.Count);
-        PopupHandler.SetIsOpen(options, false);
     }
 
     private static FrameworkElement? FindNamed(DependencyObject parent, string name)
