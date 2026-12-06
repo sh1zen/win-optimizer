@@ -12,6 +12,7 @@ another language to satisfy key coverage.
 
 Run the Localization filter in the [test guide](../../../../../tests/README.md#domain-filters).
 
-These checks cover key references, key parity, values, enum-derived labels and
-composite-format arguments. Validate visual layout through the native UI hosts
+These checks verify key references and enum-derived security labels in English.
+They check key parity, values and composite-format arguments for language
+resources. Validate visual layout through the native UI hosts
 when a translation changes control sizing or text direction.

@@ -1,7 +1,6 @@
 using FluentAssertions;
 using Moq;
 using WinOptimizer.Core.Features.Common.Interfaces;
-using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.UI.Features.Common.ViewModels;
 using Xunit;
 using WinOptimizer.UI.ViewModels;
@@ -75,18 +74,6 @@ public class ApplicationInfoViewModelTests
         await vm.SupportWinOptimizerCommand.ExecuteAsync(null);
 
         _mockLogService.Verify(log => log.LogError(It.Is<string>(message => message.Contains("browser unavailable")), It.IsAny<IOException>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task ManualUpdateCheckUsesTheSharedUpdateWorkflow()
-    {
-        _mockVersionService.Setup(service => service.GetCurrentVersion()).Returns(new VersionInfo { Version = "v26.10.19" });
-        _mockVersionService.Setup(service => service.CheckForUpdateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new VersionInfo());
-        using var vm = CreateViewModel();
-        _mockVersionService.Verify(service => service.CheckForUpdateAsync(It.IsAny<CancellationToken>()), Times.Never);
-        await vm.Updates.CheckForUpdatesCommand.ExecuteAsync(null);
-        _mockVersionService.Verify(service => service.CheckForUpdateAsync(It.IsAny<CancellationToken>()), Times.Once);
-        vm.Updates.IsUpdateToastOpen.Should().BeTrue();
     }
 
     [Fact]

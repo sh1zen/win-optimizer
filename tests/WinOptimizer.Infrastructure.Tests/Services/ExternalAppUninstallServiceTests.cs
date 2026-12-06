@@ -271,24 +271,25 @@ public class ExternalAppUninstallServiceTests
         result.ErrorMessage.Should().Contain("No files found to remove");
     }
 
-    [Fact]
-    public async Task UninstallAsync_FileSystemDetectedWithNoDetectionPaths_ReturnsFailed()
+    [Theory]
+    [InlineData(DetectionSource.FileSystem, new string[] { })]
+    [InlineData(DetectionSource.WinGet, null)]
+    public async Task UninstallAsync_NoUninstallMethodAvailable_ReturnsFailed(
+        DetectionSource detectionSource, string[]? detectionPaths)
     {
         var item = new ItemDefinition
         {
-            Id = "fs-app",
-            Name = "FileSystem App",
-            Description = "App detected via filesystem",
-            DetectedVia = DetectionSource.FileSystem,
-            DetectionPaths = Array.Empty<string>()
+            Id = "no-method-app",
+            Name = "No Method App",
+            Description = "App with no uninstall method",
+            DetectedVia = detectionSource,
+            DetectionPaths = detectionPaths
         };
 
         var sut = CreateSut();
         var result = await sut.UninstallAsync(item);
 
         result.Success.Should().BeFalse();
-        // Empty DetectionPaths means FileSystem guard clause is not matched,
-        // so it falls through to "No uninstall method available"
         result.ErrorMessage.Should().Contain("No uninstall method available");
     }
 
@@ -403,20 +404,4 @@ public class ExternalAppUninstallServiceTests
 
     // --- UninstallAsync: No method available ---
 
-    [Fact]
-    public async Task UninstallAsync_NoUninstallMethodAvailable_ReturnsFailed()
-    {
-        var item = new ItemDefinition
-        {
-            Id = "no-method-app",
-            Name = "No Method App",
-            Description = "App with no uninstall method"
-        };
-
-        var sut = CreateSut();
-        var result = await sut.UninstallAsync(item);
-
-        result.Success.Should().BeFalse();
-        result.ErrorMessage.Should().Contain("No uninstall method available");
-    }
 }

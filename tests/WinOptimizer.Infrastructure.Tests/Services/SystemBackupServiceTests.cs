@@ -29,19 +29,12 @@ public class SystemBackupServiceTests
     // ── CreateRestorePointAsync ──
 
     [Fact]
-    public async Task CreateRestorePointAsync_FailureResult_ContainsErrorMessage()
+    public async Task CreateRestorePointAsync_LogsAttemptAndReportsCreationFailure()
     {
         var result = await _sut.CreateRestorePointAsync();
         Assert.False(result.Success);
         Assert.False(result.RestorePointCreated);
         result.ErrorMessage.Should().NotBeNullOrEmpty();
-    }
-
-    [Fact]
-    public async Task CreateRestorePointAsync_LogsStartOfProcess()
-    {
-        await _sut.CreateRestorePointAsync();
-
         _mockLog.Verify(
             l => l.Log(
                 Core.Features.Common.Enums.LogLevel.Info,

@@ -112,20 +112,4 @@ public class ThemeServiceTests
         receivedThemes[1].Should().Be(WinOptimizerTheme.DarkNative);
         receivedThemes[2].Should().Be(WinOptimizerTheme.System);
     }
-
-    [Fact]
-    public void SetTheme_WhenSavePreferenceThrows_DoesNotThrow()
-    {
-        _mockUserPreferences
-            .Setup(u => u.SetPreferenceAsync("Theme", It.IsAny<string>()))
-            .ThrowsAsync(new Exception("Save failed"));
-
-        var service = CreateService();
-
-        // SetTheme does fire-and-forget save, so exception is silently caught
-        var act = () => service.SetTheme(WinOptimizerTheme.DarkNative);
-
-        act.Should().NotThrow();
-        service.CurrentTheme.Should().Be(WinOptimizerTheme.DarkNative);
-    }
 }

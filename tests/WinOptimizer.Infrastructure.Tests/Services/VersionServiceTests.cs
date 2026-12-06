@@ -63,33 +63,6 @@ public class VersionServiceTests
     }
 
     [Fact]
-    public async Task CheckForUpdateAsync_SameOrOlderVersion_ReturnsNoUpdate()
-    {
-        // Arrange — In the test runner, GetCurrentVersion() returns a VersionInfo with
-        // ReleaseDate = DateTime.MinValue (because the assembly version "0.0.0" doesn't
-        // parse into a valid date). A version whose ReleaseDate is also DateTime.MinValue
-        // (or any invalid date tag) will NOT be "newer", so IsUpdateAvailable = false.
-        // We use an invalid tag format that VersionInfo.FromTag will reject, yielding default dates.
-        var releaseJson = JsonSerializer.Serialize(new
-        {
-            tag_name = "v0.0.0",
-            html_url = "https://github.com/sh1zen/win-optimizer/releases/tag/v0.0.0",
-            published_at = "2000-01-01T00:00:00Z"
-        });
-
-        SetupHttpResponse(HttpStatusCode.OK, releaseJson);
-
-        // Act
-        var result = await _service.CheckForUpdateAsync(CancellationToken.None);
-
-        // Assert — v0.0.0 has month=0 which is an invalid DateTime, so FromTag returns
-        // a default VersionInfo. Both current and latest have the same (default) ReleaseDate,
-        // so IsNewerThan returns false, and IsUpdateAvailable is false.
-        result.Should().NotBeNull();
-        result.IsUpdateAvailable.Should().BeFalse();
-    }
-
-    [Fact]
     public async Task CheckForUpdateAsync_CancellationRequested_ThrowsOperationCanceledException()
     {
         // Arrange

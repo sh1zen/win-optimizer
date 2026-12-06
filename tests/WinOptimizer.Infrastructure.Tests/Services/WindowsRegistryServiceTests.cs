@@ -1,6 +1,7 @@
 using Microsoft.Win32;
 using FluentAssertions;
 using Moq;
+using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.Core.Features.Customize.Models;
@@ -62,42 +63,25 @@ public class WindowsRegistryServiceTests : IDisposable
     // ── DeleteKey safeguards (BP-3) ──
 
     [Theory]
-    [InlineData(@"HKLM\SOFTWARE")]
-    [InlineData(@"HKCU\Software")]
-    public void DeleteKey_ShallowPath_ReturnsFalseAndLogs(string keyPath)
+    [InlineData(@"HKLM\SOFTWARE", "shallow")]
+    [InlineData(@"HKCU\Software", "shallow")]
+    [InlineData(@"HKLM\SOFTWARE\Microsoft\Windows", "protected")]
+    [InlineData(@"HKLM\SOFTWARE\Policies", "protected")]
+    [InlineData(@"HKLM\SYSTEM\CurrentControlSet", "protected")]
+    [InlineData(@"HKLM\SYSTEM\CurrentControlSet\Services", "protected")]
+    [InlineData(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "protected")]
+    [InlineData(@"HKLM\software\\microsoft\windows nt\currentversion\", "protected")]
+    [InlineData(@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion", "protected")]
+    [InlineData(@"HKLM\SOFTWARE\Policies\Microsoft", "protected")]
+    [InlineData(@"HKLM\SYSTEM\CurrentControlSet\Control", "protected")]
+    [InlineData(@"HKLM\SYSTEM\CurrentControlSet\Services\RpcSs", "protected")]
+    public void DeleteKey_UnsafePath_PreservesExistingKeyAndLogsReason(string keyPath, string reason)
     {
         _sut.SetValue(keyPath, "Marker", 1, RegistryValueKind.DWord).Should().BeTrue();
-        var result = _sut.DeleteKey(keyPath);
-        result.Should().BeFalse();
+        _sut.DeleteKey(keyPath).Should().BeFalse();
         _sut.GetValue(keyPath, "Marker").Should().Be(1);
-    }
-
-    [Theory]
-    [InlineData(@"HKLM\SOFTWARE\Microsoft\Windows")]
-    [InlineData(@"HKLM\SOFTWARE\Policies")]
-    [InlineData(@"HKLM\SYSTEM\CurrentControlSet")]
-    [InlineData(@"HKLM\SYSTEM\CurrentControlSet\Services")]
-    public void DeleteKey_ProtectedPath_ReturnsFalseAndLogs(string keyPath)
-    {
-        _sut.SetValue(keyPath, "Marker", 1, RegistryValueKind.DWord).Should().BeTrue();
-        var result = _sut.DeleteKey(keyPath);
-        result.Should().BeFalse();
-        _sut.GetValue(keyPath, "Marker").Should().Be(1);
-    }
-
-    [Theory]
-    [InlineData(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion")]
-    [InlineData(@"software\\microsoft\windows nt\currentversion\")]
-    [InlineData(@"SOFTWARE\Microsoft\Windows\CurrentVersion")]
-    [InlineData(@"SOFTWARE\Policies\Microsoft")]
-    [InlineData(@"SYSTEM\CurrentControlSet\Control")]
-    [InlineData(@"SYSTEM\CurrentControlSet\Services\RpcSs")]
-    public void DeleteKey_CriticalChildBranch_PreservesExistingKey(string subKeyPath)
-    {
-        var path = @"HKLM\" + subKeyPath;
-        _sut.SetValue(path, "Marker", 1, RegistryValueKind.DWord).Should().BeTrue();
-        _sut.DeleteKey(path).Should().BeFalse();
-        _sut.GetValue(path, "Marker").Should().Be(1);
+        _mockLog.Verify(log => log.Log(LogLevel.Warning,
+            It.Is<string>(message => message.Contains($"Refusing to delete {reason} registry key '{keyPath}'")), null), Times.Once);
     }
 
     [Theory]

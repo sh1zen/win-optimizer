@@ -192,7 +192,7 @@ public class SettingDependencyResolverTests
     }
 
     [Fact]
-    public async Task HandleDependenciesAsync_Enable_AutoEnableNotFound_DoesNotThrow()
+    public async Task HandleDependenciesAsync_Enable_SkipsAnUnknownAutoEnableSetting()
     {
         var setting = CreateSetting("setting1", autoEnableSettingIds: new[] { "nonexistent" });
         var allSettings = new[] { setting };
@@ -200,10 +200,11 @@ public class SettingDependencyResolverTests
         _mockGlobalRegistry.Setup(r => r.GetSetting("nonexistent", null))
             .Returns((ISettingItem?)null);
 
-        var act = () => _resolver.HandleDependenciesAsync(
+        await _resolver.HandleDependenciesAsync(
             "setting1", allSettings, enable: true, value: null, _mockSettingAppService.Object);
 
-        await act.Should().NotThrowAsync();
+        _mockGlobalRegistry.Verify(r => r.GetSetting("nonexistent", null), Times.Once);
+        _mockSettingAppService.Verify(s => s.ApplySettingAsync(It.IsAny<ApplySettingRequest>()), Times.Never);
     }
 
     [Fact]

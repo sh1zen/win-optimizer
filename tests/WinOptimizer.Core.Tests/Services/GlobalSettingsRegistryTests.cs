@@ -49,11 +49,14 @@ public class GlobalSettingsRegistryTests
     }
 
     [Fact]
-    public void RegisterSettings_WithNullSettings_StoresEmptyList()
+    public void RegisterSettings_WithNullSettings_ClearsOnlyTheSpecifiedModule()
     {
+        _registry.RegisterSettings("Module", new[] { CreateSetting("old") });
+        _registry.RegisterSettings("OtherModule", new[] { CreateSetting("kept") });
+
         _registry.RegisterSettings("Module", null!);
 
-        _registry.GetAllSettings().Should().BeEmpty();
+        _registry.GetAllSettings().Should().ContainSingle().Which.Id.Should().Be("kept");
     }
 
     [Fact]

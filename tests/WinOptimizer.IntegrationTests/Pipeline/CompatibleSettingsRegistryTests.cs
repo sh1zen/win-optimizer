@@ -1,9 +1,9 @@
 using FluentAssertions;
 using Moq;
+using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.Infrastructure.Features.Common.Services;
-using WinOptimizer.IntegrationTests.Helpers;
 using Xunit;
 
 namespace WinOptimizer.IntegrationTests.Pipeline;
@@ -66,52 +66,28 @@ public class CompatibleSettingsRegistryTests
     [Fact]
     public async Task GetFilteredSettings_IncompatibleOS_FiltersOut()
     {
-        // Arrange — use a very low build number so Windows 11-only settings are excluded
-        var registry = CreateRegistry(buildNumber: 10240, isWindows11: false);
+        const int windowsBuild = 10240;
+        var registry = CreateRegistry(buildNumber: windowsBuild, isWindows11: false);
 
-        // Act
         await registry.InitializeAsync();
 
-        // Assert — settings requiring higher builds should be filtered out
-        var allSettings = registry.GetAllFilteredSettings();
-        foreach (var (featureId, settings) in allSettings)
-        {
-            foreach (var setting in settings)
-            {
-                if (setting.MinimumBuildNumber.HasValue)
-                {
-                    setting.MinimumBuildNumber.Value.Should().BeLessThanOrEqualTo(10240,
-                        $"setting '{setting.Id}' in feature '{featureId}' has MinimumBuildNumber {setting.MinimumBuildNumber} " +
-                        "which should have been filtered out for build 10240");
-                }
-            }
-        }
+        var unfiltered = registry.GetAllBypassedSettings().Values.SelectMany(settings => settings);
+        Assert.Contains(unfiltered, setting => setting.MinimumBuildNumber > windowsBuild);
+        var filtered = registry.GetAllFilteredSettings().Values.SelectMany(settings => settings).ToArray();
+        Assert.NotEmpty(filtered);
+        Assert.DoesNotContain(filtered, setting => setting.MinimumBuildNumber > windowsBuild);
     }
 
     [Fact]
     public async Task GetFilteredSettings_IncompatibleHardware_FiltersOut()
     {
-        // Arrange — desktop (no battery, no lid)
-        _hardwareDetection.Setup(h => h.HasBatteryAsync()).ReturnsAsync(false);
-        _hardwareDetection.Setup(h => h.HasLidAsync()).ReturnsAsync(false);
-        _hardwareDetection.Setup(h => h.SupportsBrightnessControlAsync()).ReturnsAsync(false);
+        var registry = CreateRegistry();
 
-        var registry = CreateRegistry(buildNumber: 22631, isWindows11: true);
-
-        // Act
         await registry.InitializeAsync();
 
-        // Assert — Power settings requiring battery/lid should be filtered out
-        var allSettings = registry.GetAllFilteredSettings();
-        if (allSettings.TryGetValue("Power", out var powerSettings))
-        {
-            foreach (var setting in powerSettings)
-            {
-                setting.RequiresBattery.Should().BeFalse(
-                    $"setting '{setting.Id}' requires battery but we're on a desktop");
-                setting.RequiresLid.Should().BeFalse(
-                    $"setting '{setting.Id}' requires lid but we're on a desktop");
-            }
-        }
+        Assert.Contains(registry.GetBypassedSettings(FeatureIds.Power), setting => setting.RequiresBattery);
+        var powerSettings = registry.GetFilteredSettings(FeatureIds.Power).ToArray();
+        Assert.NotEmpty(powerSettings);
+        Assert.DoesNotContain(powerSettings, setting => setting.RequiresBattery || setting.RequiresLid);
     }
 }

@@ -501,7 +501,7 @@ public class AppStatusDiscoveryServiceTests
     public async Task GetInstallationStatusBatchAsync_NoAppxDefinitions_DoesNotEnumeratePackages()
     {
         await _service.GetInstallationStatusBatchAsync(new[] { CreateFeatureDefinition("feature", "TestFeature") });
-        _mockAppxPackageSource.Verify(s => s.GetInstalledPackageNamesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _mockAppxPackageSource.VerifyNoOtherCalls();
     }
 
     [Fact]

@@ -95,23 +95,13 @@ public class WimImageFormatViewModelTests : IDisposable
         Assert.True(_sut.ShowConversionCard);
     }
 
-    [Fact]
-    public async Task DeleteWimCommand_WhenWorkingDirectoryEmpty_ShowsWarningAndReturns()
+    [Theory]
+    [InlineData(ImageFormat.Wim)]
+    [InlineData(ImageFormat.Esd)]
+    public async Task DeleteImageCommand_WhenWorkingDirectoryEmpty_ShowsWarningAndReturns(ImageFormat format)
     {
-        await _sut.DeleteWimCommand.ExecuteAsync(null);
-
-        _mockDialogService.Verify(d => d.ShowWarningAsync(
-            "WIMUtil_Msg_WorkingDirectoryRequired",
-            It.IsAny<string>()), Times.Once);
-        _mockWimImageService.Verify(s => s.DeleteImageFileAsync(
-            It.IsAny<string>(), It.IsAny<ImageFormat>(),
-            It.IsAny<IProgress<TaskProgressDetail>>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task DeleteEsdCommand_WhenWorkingDirectoryEmpty_ShowsWarningAndReturns()
-    {
-        await _sut.DeleteEsdCommand.ExecuteAsync(null);
+        var command = format == ImageFormat.Wim ? _sut.DeleteWimCommand : _sut.DeleteEsdCommand;
+        await command.ExecuteAsync(null);
 
         _mockDialogService.Verify(d => d.ShowWarningAsync(
             "WIMUtil_Msg_WorkingDirectoryRequired",
@@ -220,16 +210,20 @@ public class WimImageFormatViewModelTests : IDisposable
         _sut.ConvertImageCard.HasFailed.Should().BeTrue();
     }
 
-    [Fact]
-    public async Task DeleteWimCommand_WhenUserCancels_DoesNotDelete()
+    [Theory]
+    [InlineData(ImageFormat.Wim)]
+    [InlineData(ImageFormat.Esd)]
+    public async Task DeleteImageCommand_WhenUserCancels_DoesNotDelete(ImageFormat format)
     {
         _sut.WorkingDirectory = "C:\\WorkDir";
         _mockDialogService
             .Setup(d => d.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>()))
             .ReturnsAsync(new ConfirmationResponse { Confirmed = false });
 
-        await _sut.DeleteWimCommand.ExecuteAsync(null);
+        var command = format == ImageFormat.Wim ? _sut.DeleteWimCommand : _sut.DeleteEsdCommand;
+        await command.ExecuteAsync(null);
 
+        _mockDialogService.Verify(d => d.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>()), Times.Once);
         _mockWimImageService.Verify(s => s.DeleteImageFileAsync(
             It.IsAny<string>(), It.IsAny<ImageFormat>(),
             It.IsAny<IProgress<TaskProgressDetail>>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -263,21 +257,6 @@ public class WimImageFormatViewModelTests : IDisposable
 
         _mockWimImageService.Verify(s => s.DetectAllImageFormatsAsync(It.IsAny<string>()), Times.Once);
         _mockDialogService.Verify(d => d.ShowInformationAsync($"WIMUtil_Msg_Delete{format}Success", title), Times.Once);
-    }
-
-    [Fact]
-    public async Task DeleteEsdCommand_WhenUserCancels_DoesNotDelete()
-    {
-        _sut.WorkingDirectory = "C:\\WorkDir";
-        _mockDialogService
-            .Setup(d => d.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>()))
-            .ReturnsAsync(new ConfirmationResponse { Confirmed = false });
-
-        await _sut.DeleteEsdCommand.ExecuteAsync(null);
-
-        _mockWimImageService.Verify(s => s.DeleteImageFileAsync(
-            It.IsAny<string>(), It.IsAny<ImageFormat>(),
-            It.IsAny<IProgress<TaskProgressDetail>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

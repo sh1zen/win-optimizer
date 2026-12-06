@@ -31,4 +31,16 @@ public class VersionInfoTests
         version.ReleaseDate.Should().Be(DateTime.MinValue);
         version.IsUpdateAvailable.Should().BeFalse();
     }
+
+    [Theory]
+    [InlineData("v26.10.15", false)]
+    [InlineData("v26.10.16", false)]
+    [InlineData("v26.10.17", true)]
+    public void IsNewerThan_RequiresALaterReleaseDate(string releaseTag, bool expected)
+    {
+        var installed = VersionInfo.FromTag("v26.10.16");
+        var release = VersionInfo.FromTag(releaseTag);
+
+        release.IsNewerThan(installed).Should().Be(expected);
+    }
 }

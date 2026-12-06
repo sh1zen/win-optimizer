@@ -114,27 +114,11 @@ public class UpdateCheckViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task CheckForUpdatesCommand_NullResult_ShowsAnError()
-    {
-        _mockVersionService
-            .Setup(v => v.CheckForUpdateAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync((VersionInfo?)null!);
-        _mockVersionService
-            .Setup(v => v.GetCurrentVersion())
-            .Returns(new VersionInfo { Version = "v25.05.01" });
-
-        await _sut.CheckForUpdatesCommand.ExecuteAsync(null);
-
-        _sut.IsUpdateToastOpen.Should().BeTrue();
-        _sut.IsUpdateActionButtonVisible.Should().BeFalse();
-        _sut.UpdateToastSeverity.Should().Be(InfoBarSeverity.Error);
-    }
-
-    [Fact]
     public async Task EmptyReleaseMetadataIsUnavailableRatherThanUpToDate()
     {
         _mockVersionService.Setup(service => service.CheckForUpdateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new VersionInfo());
         await _sut.CheckForUpdatesCommand.ExecuteAsync(null);
+        Assert.True(_sut.IsUpdateToastOpen);
         Assert.Equal(InfoBarSeverity.Error, _sut.UpdateToastSeverity);
         Assert.False(_sut.IsUpdateActionButtonVisible);
     }

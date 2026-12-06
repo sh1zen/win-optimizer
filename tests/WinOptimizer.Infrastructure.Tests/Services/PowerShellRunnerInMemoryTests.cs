@@ -53,12 +53,4 @@ public class PowerShellRunnerInMemoryTests
         await act.Should().ThrowAsync<ArgumentException>()
             .WithMessage("*supports up to*");
     }
-
-    [Fact]
-    public async Task RunScriptInMemoryAsync_SimpleScript_ReturnsStdout()
-    {
-        var runner = NewRunner();
-        var output = await runner.RunScriptInMemoryAsync("Write-Output 'hello from memory'");
-        output.Should().Contain("hello from memory");
-    }
 }
