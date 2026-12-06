@@ -47,7 +47,16 @@ public partial class UpdateCheckViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial string UpdateToastMessage { get; set; }
 
-    private UpdateToastState _updateToastState;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsUpdateToastDownloading))]
+    private partial UpdateToastState ToastState { get; set; }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsUpdateDownloadIndeterminate), nameof(UpdateDownloadProgressValue))]
+    public partial int? UpdateDownloadPercent { get; private set; }
+
+    public bool IsUpdateToastDownloading => ToastState == UpdateToastState.Downloading;
+    public bool IsUpdateDownloadIndeterminate => UpdateDownloadPercent is null;
+    public double UpdateDownloadProgressValue => UpdateDownloadPercent ?? 0;
+
     private string? _currentVersion;
     private VersionInfo? _latestVersion;
     private VersionInfo? _notifiedVersion;
@@ -71,7 +80,7 @@ public partial class UpdateCheckViewModel : ObservableObject, IDisposable
     public ICommand? UpdateToastActionCommand => IsRelaunchButtonVisible ? RelaunchCommand
         : IsUpdateActionButtonVisible ? InstallUpdateCommand : null;
 
-    internal bool IsUpdateToastTransient => _updateToastState == UpdateToastState.NoUpdates;
+    internal bool IsUpdateToastTransient => ToastState == UpdateToastState.NoUpdates;
     internal event Action? UpdateToastPresented;
 
     public string CheckForUpdatesLabel =>
@@ -188,11 +197,18 @@ public partial class UpdateCheckViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task InstallUpdateAsync()
     {
+        bool acceptingProgress = true;
         try
         {
+            UpdateDownloadPercent = null;
             ShowUpdateToast(UpdateToastState.Downloading);
 
-            await _versionService.DownloadAndInstallUpdateAsync();
+            var progress = new Progress<int>(percent =>
+            {
+                if (acceptingProgress && !_disposed && IsUpdateToastDownloading)
+                    UpdateDownloadPercent = percent;
+            });
+            await _versionService.DownloadAndInstallUpdateAsync(progress: progress);
 
             ShowUpdateToast(UpdateToastState.UpdateDownloaded);
         }
@@ -202,6 +218,10 @@ public partial class UpdateCheckViewModel : ObservableObject, IDisposable
 
             _cachedErrorMessage = ex.Message;
             ShowUpdateToast(UpdateToastState.DownloadFailed);
+        }
+        finally
+        {
+            acceptingProgress = false;
         }
     }
 
@@ -253,7 +273,7 @@ public partial class UpdateCheckViewModel : ObservableObject, IDisposable
     /// <summary>Publishes one toast for every reportable update state, including after dismissal.</summary>
     private void ShowUpdateToast(UpdateToastState state)
     {
-        _updateToastState = state;
+        ToastState = state;
         RefreshUpdateToastText();
         UpdateToastSeverity = state switch
         {
@@ -270,7 +290,7 @@ public partial class UpdateCheckViewModel : ObservableObject, IDisposable
     /// <summary>Dismisses the toast while keeping the verified release in the version menu.</summary>
     public void DismissUpdateToast()
     {
-        _updateToastState = UpdateToastState.None;
+        ToastState = UpdateToastState.None;
         IsUpdateToastOpen = false;
     }
 
@@ -279,7 +299,7 @@ public partial class UpdateCheckViewModel : ObservableObject, IDisposable
     /// </summary>
     private void RefreshUpdateToastText()
     {
-        switch (_updateToastState)
+        switch (ToastState)
         {
             case UpdateToastState.UpdateAvailable:
                 var message = _localizationService.GetString("Dialog_Update_Message") ?? "Good News! A New Version of win-optimizer is available.";

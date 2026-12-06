@@ -8,10 +8,18 @@
                 <ToggleSwitch Header="{x:Bind ViewModel.WhqlLabel, Mode=OneWay}" IsOn="{x:Bind ViewModel.OnlyWhqlUpdates, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"/>
                 <TextBlock Text="{x:Bind ViewModel.Description, Mode=OneWay}" TextWrapping="Wrap"/>
                 <TextBlock Text="{x:Bind ViewModel.ChannelsLabel, Mode=OneWay}" FontWeight="SemiBold"/>
-                <toolkit:WrapPanel Orientation="Horizontal" HorizontalSpacing="16">
-                    <CheckBox Content="Game Ready" IsChecked="{x:Bind ViewModel.GameReady, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"/>
-                    <CheckBox Content="Studio" IsChecked="{x:Bind ViewModel.Studio, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"/>
-                </toolkit:WrapPanel>
+                <ItemsControl ItemsSource="{x:Bind ViewModel.ChannelChoices}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <toolkit:WrapPanel Orientation="Horizontal" HorizontalSpacing="16"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:DriverChannelPreference">
+                            <CheckBox Content="{x:Bind Name}" IsChecked="{x:Bind Enabled, Mode=TwoWay}"/>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
                 <TextBlock Text="{x:Bind ViewModel.SourcesLabel, Mode=OneWay}" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3"/>
                 <ItemsControl x:Name="DriverSourcesList" ItemsSource="{x:Bind ViewModel.SourceChoices}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}">
                     <ItemsControl.ItemTemplate>

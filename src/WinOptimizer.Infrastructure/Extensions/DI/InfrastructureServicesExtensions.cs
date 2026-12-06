@@ -7,6 +7,7 @@ using WinOptimizer.Infrastructure.Features.Common.EventHandlers;
 using WinOptimizer.Infrastructure.Features.Common.Services;
 using WinOptimizer.Core.Features.Utilities;
 using WinOptimizer.Infrastructure.Features.Utilities;
+using WinOptimizer.Infrastructure.Features.Hardware;
 using WinOptimizer.Core.Features.Drivers.Interfaces;
 using WinOptimizer.Core.Features.Optimize.Interfaces;
 using WinOptimizer.Infrastructure.Features.Drivers;
@@ -50,28 +51,7 @@ public static class InfrastructureServicesExtensions
         services.AddSingleton<WinOptimizer.Infrastructure.Features.Drivers.DriverPowerShell>();
         services.AddSingleton<WinOptimizer.Infrastructure.Features.Drivers.IDriverInfInspector, WinOptimizer.Infrastructure.Features.Drivers.WindowsDriverInfInspector>();
         services.AddSingleton<WinOptimizer.Core.Features.Drivers.Interfaces.IDriverInventorySource, WinOptimizer.Infrastructure.Features.Drivers.WindowsDriverInventorySource>();
-        services.AddSingleton<WindowsDriverUpdateSource>();
-        services.AddSingleton<IDriverUpdateSource>(sp => sp.GetRequiredService<WindowsDriverUpdateSource>());
-        services.AddSingleton(_ => new OfficialDriverHttp(new HttpClient(new SocketsHttpHandler
-        {
-            AllowAutoRedirect = false, UseCookies = false,
-            AutomaticDecompression = System.Net.DecompressionMethods.All,
-            PooledConnectionLifetime = TimeSpan.FromMinutes(10),
-            MaxConnectionsPerServer = 3
-        }) { Timeout = Timeout.InfiniteTimeSpan }));
-        services.AddSingleton<IDriverUpdateSource, MicrosoftDriverCatalogSource>();
-        services.AddSingleton<IDriverUpdateSource, NvidiaDriverSource>();
-        services.AddSingleton<IDriverUpdateSource, AmdDriverSource>();
-        services.AddSingleton<IDriverUpdateSource, IntelDriverSource>();
-        services.AddSingleton<IDriverUpdateSource, RealtekDriverSource>();
-        services.AddSingleton<IDriverUpdateSource, AsusDriverSource>();
-        services.AddSingleton<IDriverUpdateSource, MsiDriverSource>();
-        services.AddSingleton<IDriverUpdateSource, GigabyteDriverSource>();
-        services.AddSingleton<IDriverUpdateSource, AsRockDriverSource>();
-        services.AddSingleton<IDriverUpdateSource, DellDriverSource>();
-        services.AddSingleton<IDriverUpdateSource, HpDriverSource>();
-        services.AddSingleton<IDriverUpdateSource, LenovoDriverSource>();
-        services.AddSingleton<IDriverUpdateSource, AcerDriverSource>();
+        HardwareServices.AddServices(services);
         services.AddSingleton<IDriverPackageService, OfficialDriverPackageService>();
         services.AddSingleton<WinOptimizer.Core.Features.Drivers.Interfaces.IDriverScanService, WinOptimizer.Core.Features.Drivers.Services.DriverScanService>();
         services.AddSingleton<WinOptimizer.Infrastructure.Features.Drivers.WindowsDriverRemovalBackend>();
@@ -140,11 +120,6 @@ public static class InfrastructureServicesExtensions
         services.AddSingleton<IEnvironmentEditorService, EnvironmentEditorService>();
         services.AddSingleton<IHostsEditorService, HostsEditorService>();
         services.AddSingleton<IBatteryWmi, BatteryWmi>();
-        services.AddSingleton<IAsusChargeDevice, AsusChargeDevice>();
-        services.AddSingleton<IBatteryFirmwareProvider, DellBatteryFirmware>();
-        services.AddSingleton<IBatteryFirmwareProvider, HpBatteryFirmware>();
-        services.AddSingleton<IBatteryFirmwareProvider, AsusBatteryFirmware>();
-        services.AddSingleton<IBatteryFirmwareProvider, AcerBatteryFirmware>();
         services.AddSingleton<IBatteryChargeService, BatteryChargeService>();
         services.AddSingleton<IConnectionAdapterSource, WindowsConnectionAdapters>();
         services.AddSingleton<IConnectionService, ConnectionService>();

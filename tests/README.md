@@ -51,7 +51,12 @@ The Startup, Security, and Windows servicing hosts exercise
 scan commands and full-width banners in Cleaner, Drivers, Security, Repair,
 and File Recovery. The Security host checks the scan actions and category cards
 at compact and desktop widths. The Windows servicing host checks the order of
-options and statistics.
+options and statistics. It also scrolls through the affected component list at
+compact and desktop widths and checks the report when no identities are available.
+The host checks that repair progress hides the diagnosis card. It checks the SFC
+switch and the Windows Update retry label, step count, and native percentage.
+The servicing tests cover DISM-only execution, progress per step, outcomes, and
+cancellation during both DISM and SFC repair with the verification marker retained.
 The Popup host checks the right edge of switches in regular, expandable, and
 child setting rows. The context-menu host uses an embedded executable icon to
 check local extraction and the fallback for an unavailable icon.
@@ -110,6 +115,26 @@ and file. Context-menu notifications and hardware inventory use synthetic
 providers. The default test runner can run with host registry writes denied.
 Power-setting write tests simulate the native scheme operations, including Windows
 errors during lookup, AC/DC writes and activation.
+Lenovo charging tests simulate firmware inventory and driver requests. They cover
+eligibility, the 80% and 100% settings, denied access, and mismatched readback.
+HP tests verify legacy and current BIOS mode names. MSI tests check board and
+firmware selection, WMI packages, and readback. Framework driver fixtures verify
+the available choices and preservation of the existing minimum.
+LG fixtures cover the active Platform Manager endpoint, the charge threshold,
+and rejected or unconfirmed writes. Dynabook and Toshiba fixtures cover the
+advertised Eco Charge Mode, BIOS permissions, and fresh readback.
+Surface fixtures verify fixed-mode discovery, the native request bytes, rejected
+and unconfirmed writes, and access errors.
+Utility composition tests verify that `BatteryModelCatalog` selects the registered
+provider and its setup route from Windows identity data. They also cover devices
+that only have setup guidance and devices with no matching rule.
+Driver fixtures check adapter selection and publisher URL boundaries. The Startup
+host checks that catalog-defined channel choices retain their saved values.
+`SystemInfoProviderTests` and `HardwareMonitorSensorsTests` use synthetic inventory
+and sensors to check classifications supplied by the hardware layer.
+`HardwareIdentityTests` uses synthetic CPUID signatures and Windows system type
+codes. For apphost property changes, evaluate `CETCompat` with MSBuild for x64
+and x86, then verify the affected build outputs.
 Configuration regressions verify policy cleanup against the private hive and
 simulate Windows Update, theme and Explorer failures at the OS boundaries.
 Update and WIM regressions use fake HTTP and ISO executors with disposable
@@ -168,6 +193,7 @@ Quote combined filters containing `|` in PowerShell.
 | Leftover discovery, MSI states, installation folders and recovery | `FullyQualifiedName~LeftoverServiceTests\|FullyQualifiedName~WindowsInstallerInventoryTests\|FullyQualifiedName~UninstallResidueServiceTests` |
 | Cleaner discovery, backup/recovery and path checks | `FullyQualifiedName~Cleaner` |
 | Offline registry hives, lifecycle and Windows errors | `FullyQualifiedName~WindowsCleanerRegistryHiveAccessTests\|FullyQualifiedName~CleanerRegistrySessionsTests` |
+| Battery firmware, telemetry, OEM support, and utility registrations | `FullyQualifiedName~Utilities.Battery\|FullyQualifiedName~BatteryFirmwareTests\|FullyQualifiedName~UtilityCompositionTests` |
 | Windows servicing and cancellation | `FullyQualifiedName~WindowsServicingTests\|FullyQualifiedName~ProcessExecutorTests\|FullyQualifiedName~DismProcessRunnerTests` |
 | Optimize orchestration, fake native scripts and speed measurement | `FullyQualifiedName~OptimizationToolsServiceTests\|FullyQualifiedName~NetworkTuningTests\|FullyQualifiedName~InternetSpeedTestTests` |
 | Security Windows boundary | `FullyQualifiedName~WindowsSecurityBackendTests` |

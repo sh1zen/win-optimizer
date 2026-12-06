@@ -119,8 +119,11 @@ returns an active interrupted review to its originating page, pruning the review
 entry from the navigation history. View models publish once their scan stops.
 Release lookup failures propagate to the manual check's error presentation.
 `VersionService` pins the installer download to the tag that supplies its
-GitHub SHA-256 digest. It verifies the staged file against that digest and
-validates its executable structure before making it available for relaunch.
+GitHub SHA-256 digest. It reports transfer progress when the response gives the
+installer size. `UpdateCheckViewModel` provides the percentage to the circular
+indicator in `UpdateToast`. The service verifies the staged file against the
+digest and validates its executable structure before making it available for
+relaunch.
 
 ## Configuration and application mode
 
@@ -512,6 +515,30 @@ Only completed scans publish applicable reports. Fixes require confirmation and
 normal mode, recheck evidence and verify readback; cancellation retains completed
 receipts and active native write units finish before stopping.
 
+## Hardware adapters and policies
+
+Keep model-dependent Windows access in [Infrastructure Hardware](src/WinOptimizer.Infrastructure/Features/Hardware).
+Each manufacturer has one folder with separate files for its adapters and rules.
+For example, [Lenovo](src/WinOptimizer.Infrastructure/Features/Hardware/Lenovo)
+contains its firmware provider, charge driver, and driver catalog adapter.
+Shared catalogs and contracts sit at the root of `Hardware`. The battery catalog
+resolves a firmware provider and OEM guidance. Driver adapters check Windows
+inventory and query their own catalogs. Inventory rules classify Windows system
+and chassis types, graphics adapters, and virtual machines.
+`X86ProcessorIdentity` decodes processor family, model, and stepping for Bench.
+`HardwareServices` registers the adapters. Services outside this layer read Windows
+evidence or use the capabilities and classifications they receive.
+
+The UI project imports the [apphost compatibility properties](src/WinOptimizer.Infrastructure/Features/Hardware/AppHostCompatibility.props)
+from this layer. The same compatibility setting applies to the x64 and x86 builds.
+
+[Core Hardware](src/WinOptimizer.Core/Features/Hardware) owns driver source metadata,
+saved source and channel preferences, and the hardware-specific optimization
+definitions. It uses the same manufacturer names for its folders. The UI binds to
+the source catalog. The optimization catalog imports
+the definitions at their existing positions. Public types, preference keys, and
+settings IDs retain their existing contracts.
+
 ## Drivers
 
 Core's `DriverScanService` resolves the automatic source selection against local
@@ -536,8 +563,9 @@ Infrastructure supplies PnP, DISM and SMBIOS inventory and uses native WUA for o
 and exact-revision exports. The driver inventory contract requires separate reads
 for source detection and removal revalidation. Source detection reads present PnP
 devices and SMBIOS without enumerating the driver store. Removal revalidation
-reads package bindings and measures the selected packages. Other adapters collect metadata through `OfficialDriverHttp`,
-which confines each request and redirect to publisher distribution hosts and caches
+reads package bindings and measures the selected packages. Other adapters collect metadata through `OfficialDriverHttp`.
+It uses the hardware layer's `DriverDistributionPolicy` to select the publisher's
+hosts, headers, and cache identity. It checks each request and redirect and caches
 usable raw responses and scoped catalogs. Publisher parsers and descriptor resolution
 remain with their adapters. `OfficialDriverPackageService` owns archive acquisition,
 hash checks, the content cache and atomic download publication. `DriverPackageInspector`
@@ -612,15 +640,22 @@ The Repair sidebar opens `WindowsStatusPage`. `WindowsStatusViewModel` owns
 progress, repair consent, and the latest servicing receipt. Starting diagnosis
 opens the Results page. The page shows progress during the read-only health
 check and displays the current report when it finishes. `WindowsServicingLog`
-reads the part of the CBS log written during the current command. `WindowsDiagnosisProgress` combines
+reads the part of the CBS log written during the current command and passes
+verified component identities in the scan result. The Results page displays
+these identities in a scrollable list. `WindowsDiagnosisProgress` combines
 native DISM and SFC percentages and uses measured phase timings to estimate the
 remaining time. The report offers repair when diagnosis
-confirms a repairable problem. A failed local repair can request separate consent
-for one Windows Update retry. Native servicing selects and applies repair files.
+confirms a repairable problem. The confirmation captures whether to run SFC
+after DISM. Results replaces the diagnosis card with the active step and its
+native progress during repair. A failed local repair can request separate
+consent for one Windows Update retry with the same SFC choice. The view model
+starts a new progress sequence for the retry. Native servicing selects and
+applies repair files.
 The servicing backend flushes a verification marker in protected application state
-before repair. The service clears it when it verifies the result. Regular shutdown
-waits for the active repair command and stops before the next step. A marker found
-on entry calls for a new diagnosis.
+before repair. The service clears it when it verifies the result. Cancellation
+reaches the active repair command and skips later steps. Confirmed shutdown
+waits for the owned processes to stop. A marker found on entry calls for
+a new diagnosis.
 
 The Refresh button in the Component store card requests the size, reclaimable
 package count, and cleanup recommendation from DISM. The backend reads the
@@ -648,10 +683,10 @@ units and propagates to process work; active synchronous native calls finish cle
 | --- | --- |
 | Environment editor | `EnvironmentEditorService` serializes compare-before-write edits; `WindowsEnvironmentVariableStore` preserves raw registry string types and interactive-user targeting. PATH rows project the same raw draft. |
 | Hosts editor | Core's `HostsText` / `HostsSyntax` own parsing and validation. `HostsEditorViewModel` owns one draft; `HostsEditorService` owns the fixed path, revision, encoding, backup and atomic replacement. |
-| Battery | `BatteryChargeService` selects OEM providers, validates the chosen stop and restart values against discovered ranges, and confirms firmware readback. `DellBatteryFirmware` supplies the restart range for each stop limit. `BatteryChargeViewModel` uses that range to present fixed and relative restart choices. `BatteryTelemetryReader` joins standard WMI sensors. `BatterySupportCatalog` owns official setup routes. See the [provider guide](src/WinOptimizer.Infrastructure/Features/Utilities/README.md). |
+| Battery | The [battery model catalog](src/WinOptimizer.Infrastructure/Features/Hardware/BatteryModelCatalog.cs) registers providers and resolves their OEM support. Manufacturer folders own the model and firmware checks, setup links, and native protocols. `BatteryChargeService` uses the resolved provider to validate, apply, and confirm the requested thresholds. `BatteryWmi` marshals shared WMI data, and `BatteryTelemetryReader` joins standard Windows sensors. See the [provider guide](src/WinOptimizer.Infrastructure/Features/Utilities/README.md). |
 | Connection | `ConnectionTrafficService` polls adapter counters for Core's bounded `ConnectionTrafficWindow`. `WindowsConnectionHistory` keeps up to four profile reads in flight. The view model loads daily usage independently of live samples. |
 | Saved Wi-Fi | `SavedWifiService` checks account scope; `WindowsSavedWifi` enumerates native WLAN profiles and reads keys in memory. The transient `SavedWifiViewModel` owns a page-scoped snapshot, with no persistence or logging of credentials. |
-| Windows servicing | `WindowsServicingService` owns ordered health checks, repair phases, restart gates, and cancellation between repair commands. `WindowsServicingBackend` owns privileges, the verification marker, and DISM/SFC process boundaries. See the [servicing guide](src/WinOptimizer.Infrastructure/Features/Management/README.md). |
+| Windows servicing | `WindowsServicingService` owns ordered health checks, repair phases, restart gates, and cancellation of the active command. `WindowsServicingBackend` owns privileges, the verification marker, and DISM/SFC process boundaries. See the [servicing guide](src/WinOptimizer.Infrastructure/Features/Management/README.md). |
 | Autoruns | `AutorunService` owns snapshot/write authority and the app's per-account sign-in task. `ApplicationStartupExecutable` checks installation protection before `IScheduledTaskService` registers the launch. `AutorunPowerShellBackend` owns native scripts and `AutorunCsvReader` validates advanced inventory. See the [autorun guide](src/WinOptimizer.Infrastructure/Features/Management/AUTORUNS.md). |
 | Process monitor | `ProcessMonitorService` owns serialized samples and selected-process resources; `WindowsProcessSource`, `WindowsProcessPorts`, `WindowsProcessFiles` and `WindowsProcessNetwork` own native boundaries. `ProcessTrafficLedger` aggregates bounded ETW totals. See the [measurement guide](src/WinOptimizer.Infrastructure/Features/Management/PROCESS-MONITOR.md). |
 

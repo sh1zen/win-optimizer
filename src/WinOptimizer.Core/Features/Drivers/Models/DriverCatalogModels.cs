@@ -1,16 +1,6 @@
+using WinOptimizer.Core.Features.Hardware.Drivers;
+
 namespace WinOptimizer.Core.Features.Drivers.Models;
-
-[Flags]
-public enum DriverSources
-{
-    WindowsUpdate = 1, MicrosoftCatalog = 2, Nvidia = 4, Amd = 8, Intel = 16, Realtek = 32,
-    Asus = 64, Msi = 128, Gigabyte = 256, AsRock = 512, Dell = 1024, Hp = 2048, Lenovo = 4096,
-    Acer = 8192,
-    All = WindowsUpdate | MicrosoftCatalog | Nvidia | Amd | Intel | Realtek | Asus | Msi | Gigabyte | AsRock | Dell | Hp | Lenovo | Acer
-}
-
-[Flags]
-public enum NvidiaChannels { GameReady = 1, Studio = 2, Both = 3 }
 
 public enum DriverSourceState { Success, Partial, Unavailable, Unsupported, Stale, VerificationFailed }
 public enum DriverApplicability { Unknown, WindowsUpdate, PackageMatch, Incompatible }
@@ -95,5 +85,5 @@ public static class DriverPackageLimits
 {
     public const long MaximumBytes = 2L * 1024 * 1024 * 1024;
 
-    public static long AutomaticBytes(DriverSources source) => source == DriverSources.Nvidia ? MaximumBytes : 256L * 1024 * 1024;
+    public static long AutomaticBytes(DriverSources source) => DriverSourceCatalog.GetAutomaticBytes(source);
 }

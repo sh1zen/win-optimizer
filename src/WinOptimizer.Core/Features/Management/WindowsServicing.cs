@@ -7,7 +7,11 @@ public enum WindowsFileIntegrity { Unknown, Healthy, Corrupt }
 public enum WindowsServicingState { Completed, ReviewFileResults, NeedsAttention, Failed, RestartRequired, Cancelled }
 
 /// <summary>Immutable servicing intent. Windows Update requires explicit consent during repair.</summary>
-public sealed record WindowsServicingRequest(WindowsServicingAction Action, bool ResetBase = false, bool AllowWindowsUpdate = false);
+public sealed record WindowsServicingRequest(WindowsServicingAction Action, bool ResetBase = false, bool AllowWindowsUpdate = false)
+{
+    /// <summary>Runs a repair without either SFC phase.</summary>
+    public bool SkipSfc { get; init; }
+}
 public sealed record WindowsServicingStepResult(WindowsServicingStep Step, bool Succeeded, int? ExitCode,
     WindowsImageHealth Health, bool RestartNeeded, string Output)
 {
@@ -21,11 +25,15 @@ public sealed record WindowsComponentStoreAnalysis(decimal? SizeBytes, bool? Cle
     public int? ReclaimablePackages { get; init; }
     public IReadOnlyList<string> ReclaimablePackageIdentities { get; init; } = [];
 }
-/// <summary>Corruption detected by a full scan, with a distinct component count when all findings identify one.</summary>
-public sealed record WindowsComponentStoreFindings(int DetectedProblems, int? AffectedComponents, string? SingleComponentName);
+/// <summary>Corruption detected by a full scan, with a distinct component count when every finding names a component.</summary>
+public sealed record WindowsComponentStoreFindings(int DetectedProblems, int? AffectedComponents, string? SingleComponentName)
+{
+    public IReadOnlyList<string> AffectedComponentIdentities { get; init; } = [];
+}
 public sealed record WindowsServicingProgress(WindowsServicingStep Step, int Completed, int Total)
 {
     public double? OverallPercent { get; init; }
+    public double? StepPercent { get; init; }
     public TimeSpan? EstimatedRemaining { get; init; }
     public bool EstimateIsForCurrentStep { get; init; }
 }

@@ -2,6 +2,7 @@ using Microsoft.Win32;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.Core.Features.Common.Constants;
+using WinOptimizer.Core.Features.Hardware.Nvidia;
 
 namespace WinOptimizer.Core.Features.Optimize.Models;
 
@@ -689,29 +690,7 @@ public static class GamingAndPerformanceOptimizations
                         },
                     },
                 },
-                new SettingDefinition
-                {
-                    Id = "gaming-nvidia-sharpening",
-                    IsSubjectivePreference = true,
-                    Name = "Legacy NVIDIA Sharpening",
-                    Description = "Enable legacy NVIDIA image sharpening filter for enhanced visual clarity. Only works on older NVIDIA drivers; newer drivers should use NVIDIA Control Panel sharpening instead",
-                    GroupName = "Graphics",
-                    Icon = "ImageFilterHdr",
-                    InputType = InputType.Toggle,
-                    RegistrySettings = new List<RegistrySetting>
-                    {
-                        new RegistrySetting
-                        {
-                            KeyPath = @"HKEY_LOCAL_MACHINE\Software\NVIDIA Corporation\Global\FTS",
-                            ValueName = "EnableGR535",
-                            RecommendedValue = 0,
-                            EnabledValue = [0],
-                            DisabledValue = [1],
-                            DefaultValue = 1,
-                            ValueType = RegistryValueKind.DWord,
-                        },
-                    },
-                },
+                NvidiaGraphicsSettings.LegacyImageSharpening(),
                 new SettingDefinition
                 {
                     Id = "gaming-fullscreen-optimizations",

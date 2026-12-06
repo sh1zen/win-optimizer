@@ -1,15 +1,20 @@
 using WinOptimizer.Core.Features.Utilities;
+using WinOptimizer.Infrastructure.Features.Utilities;
 
-namespace WinOptimizer.Infrastructure.Features.Utilities;
+namespace WinOptimizer.Infrastructure.Features.Hardware.Acer;
 
 /// <summary>Uses Acer's advertised battery health mode through its existing firmware WMI endpoint.</summary>
 internal sealed class AcerBatteryFirmware(IBatteryWmi wmi) : IBatteryFirmwareProvider
 {
+    internal static BatteryManufacturerRule Support { get; } = new(BatteryManufacturer.Acer, name => name.Contains("ACER"), new(
+        "AcerSense / Acer Care Center / PredatorSense", new("https://www.acer.com/us-en/support/drivers-and-manuals"),
+        new("https://community.acer.com/en/kb/articles/19027-battery-charge-limit-function-on-acer-notebooks"), BatterySupportSetupKind.DriverAndUtility));
+
     internal const string Scope = @"root\wmi";
     private const string ClassName = "BatteryControl";
     private const string Provider = "Acer Battery Health Mode";
 
-    public bool Matches(string manufacturer) => manufacturer.Contains("Acer", StringComparison.OrdinalIgnoreCase);
+    public BatteryManufacturer Manufacturer => BatteryManufacturer.Acer;
 
     /// <summary>Offers the fixed 80%/100% modes only after reading the health-mode capability bit.</summary>
     public FirmwareChargeState Read()

@@ -4,6 +4,8 @@ using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Utilities;
 using WinOptimizer.Infrastructure.Features.Utilities;
 using Xunit;
+using WinOptimizer.Infrastructure.Features.Hardware;
+using WinOptimizer.Infrastructure.Features.Hardware.Asus;
 
 namespace WinOptimizer.Infrastructure.Tests.Utilities;
 
@@ -18,12 +20,17 @@ public sealed class BatterySupportSetupTests
     [InlineData("LENOVO", "Laptop", "pcsupport.lenovo.com", BatterySupportSetupKind.DriverAndUtility)]
     [InlineData("Micro-Star International Co., Ltd.", "Laptop", "www.msi.com", BatterySupportSetupKind.OemUtility)]
     [InlineData("MSI", "Laptop", "www.msi.com", BatterySupportSetupKind.OemUtility)]
+    [InlineData("Framework", "Laptop 13", "frame.work", BatterySupportSetupKind.DriverAndUtility)]
+    [InlineData("Framework Computer Inc.", "Laptop 16", "frame.work", BatterySupportSetupKind.DriverAndUtility)]
     [InlineData("SAMSUNG ELECTRONICS CO., LTD.", "Galaxy Book", "www.samsung.com", BatterySupportSetupKind.OemUtility)]
     [InlineData("LG Electronics", "gram", "www.lg.com", BatterySupportSetupKind.OemUtility)]
+    [InlineData("Dynabook Inc.", "Tecra", "support.dynabook.com", BatterySupportSetupKind.OemUtility)]
+    [InlineData("TOSHIBA", "Portégé", "support.dynabook.com", BatterySupportSetupKind.OemUtility)]
     [InlineData("Microsoft Corporation", "Surface Laptop", "support.microsoft.com", BatterySupportSetupKind.OemUtility)]
     public void OfficialSetupRoutesDoNotClaimHardwareCapability(string manufacturer, string model, string host, BatterySupportSetupKind kind)
     {
-        var setup = Assert.IsType<BatterySupportSetup>(BatterySupportCatalog.Find(manufacturer, model));
+        var catalog = new BatteryModelCatalog([]);
+        var setup = Assert.IsType<BatterySupportSetup>(catalog.Resolve(manufacturer, model).Setup);
         Assert.Equal("https", setup.InstallUri.Scheme);
         Assert.Equal(host, setup.InstallUri.Host);
         Assert.Equal("https", setup.HelpUri.Scheme);
@@ -35,7 +42,7 @@ public sealed class BatterySupportSetupTests
     [InlineData("Unknown manufacturer", "Laptop")]
     [InlineData("Microsoft Corporation", "Virtual Machine")]
     public void UnverifiedMachinesHaveNoSuggestedPackage(string manufacturer, string model) =>
-        Assert.Null(BatterySupportCatalog.Find(manufacturer, model));
+        Assert.Null(new BatteryModelCatalog([]).Resolve(manufacturer, model).Setup);
 
     [Theory]
     [InlineData(2, BatteryControlIssue.InterfaceUnavailable)]
@@ -76,13 +83,10 @@ public sealed class BatterySupportSetupTests
     }
 
     [Theory]
-    [InlineData("LENOVO")]
-    [InlineData("MSI")]
-    [InlineData("Samsung")]
-    [InlineData("LG Electronics")]
-    public async Task OemAppGuidanceDoesNotInventDirectControl(string manufacturer)
+    [InlineData("Samsung", "Galaxy Book")]
+    public async Task OemAppGuidanceDoesNotInventDirectControl(string manufacturer, string model)
     {
-        var service = Service(manufacturer, "Laptop");
+        var service = Service(manufacturer, model);
         var state = await service.ReadAsync();
         Assert.Equal(BatteryControlIssue.NoProvider, state.Issue);
         Assert.NotNull(state.Setup);
@@ -93,7 +97,7 @@ public sealed class BatterySupportSetupTests
     [Fact]
     public async Task ProviderFailurePreservesItsDiagnosticInsteadOfClaimingAMissingDriver()
     {
-        var provider = new ProviderFake { ReadError = new UtilityOperationException("Invalid firmware reply.") };
+        var provider = new ProviderFake(BatteryManufacturer.Acer) { ReadError = new UtilityOperationException("Invalid firmware reply.") };
         var state = await Service("Acer", "Laptop", provider).ReadAsync();
         Assert.Equal(BatteryControlIssue.DetectionFailed, state.Issue);
         Assert.Equal("Invalid firmware reply.", state.Diagnostic);
@@ -105,7 +109,7 @@ public sealed class BatterySupportSetupTests
     [InlineData(BatteryControlIssue.InterfaceUnavailable)]
     public async Task ProviderIssueSurvivesServiceDiscovery(BatteryControlIssue issue)
     {
-        var provider = new ProviderFake { State = new("Dell BIOS WMI", [], null, issue) };
+        var provider = new ProviderFake(BatteryManufacturer.Dell) { State = new("Dell BIOS WMI", [], null, issue) };
         Assert.Equal(issue, (await Service("Dell", "Laptop", provider).ReadAsync()).Issue);
     }
 
@@ -114,7 +118,7 @@ public sealed class BatterySupportSetupTests
     {
         var mode = new Mock<IApplicationModeService>();
         mode.Setup(value => value.BeginSystemOperation()).Returns(Mock.Of<IDisposable>());
-        return new(new InventoryFake(manufacturer, model), providers, mode.Object);
+        return new(new BatteryInventoryFake(manufacturer, model), new BatteryModelCatalog(providers), mode.Object);
     }
 
     /// <summary>Models driver availability without opening a device or issuing IOCTLs.</summary>
@@ -128,32 +132,35 @@ public sealed class BatterySupportSetupTests
     }
 
     /// <summary>Supplies provider outcomes to verify the service's public classification.</summary>
-    private sealed class ProviderFake : IBatteryFirmwareProvider
+    private sealed class ProviderFake(BatteryManufacturer manufacturer) : IBatteryFirmwareProvider
     {
         public Exception? ReadError { get; init; }
         public FirmwareChargeState State { get; init; } = new("OEM", [], null);
-        public bool Matches(string manufacturer) => true;
+        public BatteryManufacturer Manufacturer => manufacturer;
         public FirmwareChargeState Read() => ReadError == null ? State : throw ReadError;
         public void SetLimit(int percentage, int? resumeThreshold = null) => throw new InvalidOperationException("Unexpected firmware write.");
     }
+}
 
-    /// <summary>Only implements local computer and battery inventory; unexpected hardware calls fail.</summary>
-    private sealed class InventoryFake(string manufacturer, string model) : IBatteryWmi
+/// <summary>Supplies computer and battery inventory. Rejects unexpected firmware calls.</summary>
+internal sealed class BatteryInventoryFake(string manufacturer, string model) : IBatteryWmi
+{
+    public IReadOnlyList<IReadOnlyDictionary<string, object?>> Query(string scope, string query) => (scope, query) switch
     {
-        public IReadOnlyList<IReadOnlyDictionary<string, object?>> Query(string scope, string query)
-        {
-            if (scope == @"root\wmi" && new[] { "BatteryStaticData", "BatteryFullChargedCapacity", "BatteryStatus", "BatteryCycleCount", "BatteryTemperature" }
-                .Any(name => query == $"SELECT * FROM {name} WHERE Active=TRUE")) return [];
-            Assert.Equal(@"root\cimv2", scope);
-            return query switch
-            {
-                "SELECT Manufacturer, Model FROM Win32_ComputerSystem" => [new Dictionary<string, object?> { ["Manufacturer"] = manufacturer, ["Model"] = model }],
-                "SELECT EstimatedChargeRemaining FROM Win32_Battery" => [new Dictionary<string, object?> { ["EstimatedChargeRemaining"] = 70 }],
-                _ => throw new InvalidOperationException("Unexpected inventory query: " + query)
-            };
-        }
-        public IReadOnlyDictionary<string, object?> Invoke(string scope, string className, string method,
-            IReadOnlyDictionary<string, object> arguments, string? resultProperty, string? instanceName = null) =>
-            throw new InvalidOperationException("Unexpected hardware method: " + method);
-    }
+        (@"root\cimv2", "SELECT Manufacturer, Model FROM Win32_ComputerSystem") =>
+            [new Dictionary<string, object?> { ["Manufacturer"] = manufacturer, ["Model"] = model }],
+        (@"root\cimv2", "SELECT EstimatedChargeRemaining FROM Win32_Battery") =>
+            [new Dictionary<string, object?> { ["EstimatedChargeRemaining"] = 70 }],
+        (@"root\wmi", "SELECT * FROM BatteryStaticData WHERE Active=TRUE" or "SELECT * FROM BatteryFullChargedCapacity WHERE Active=TRUE" or
+            "SELECT * FROM BatteryStatus WHERE Active=TRUE" or "SELECT * FROM BatteryCycleCount WHERE Active=TRUE" or
+            "SELECT * FROM BatteryTemperature WHERE Active=TRUE") => [],
+        _ => throw new InvalidOperationException($"Unexpected query {scope}: {query}")
+    };
+
+    public IReadOnlyDictionary<string, object?> Invoke(string scope, string className, string method,
+        IReadOnlyDictionary<string, object> arguments, string? resultProperty, string? instanceName = null) =>
+        throw new InvalidOperationException("Unexpected hardware method: " + method);
+
+    public IReadOnlyDictionary<string, object?> InvokeWithStringArgument(string scope, string className, string method,
+        string argument, string instanceName) => throw new InvalidOperationException("Unexpected positional WMI method.");
 }

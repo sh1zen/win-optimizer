@@ -3,13 +3,21 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using WinOptimizer.Core.Features.Drivers.Models;
 using WinOptimizer.Core.Features.Drivers.Services;
+using WinOptimizer.Infrastructure.Features.Drivers;
 
-namespace WinOptimizer.Infrastructure.Features.Drivers;
+namespace WinOptimizer.Infrastructure.Features.Hardware.Microsoft;
 
 /// <summary>Searches a bounded set of Windows hardware IDs and resolves the Catalog's own download dialog.</summary>
 internal sealed class MicrosoftDriverCatalogSource(OfficialDriverHttp http)
     : OfficialDriverSource(http, DriverSources.MicrosoftCatalog)
 {
+    internal static DriverDistributionRule DistributionRule { get; } = new(
+        host => host is "www.catalog.update.microsoft.com" or "catalog.update.microsoft.com" or
+            "download.windowsupdate.com" or "download.microsoft.com" || host.EndsWith(".download.windowsupdate.com", StringComparison.Ordinal) ||
+            host.EndsWith(".dl.delivery.mp.microsoft.com", StringComparison.Ordinal),
+        Referrer: _ => new("https://www.catalog.update.microsoft.com/"),
+        CacheSchema: 2);
+
     protected override Uri SupportPage { get; } = new("https://www.catalog.update.microsoft.com/");
     private static readonly Regex Row = Rx("""<tr\s+id=["']([0-9a-f-]{36})_R\d+["'][^>]*>(.*?)</tr>""");
     private static readonly Regex Cell = Rx(@"<td\b[^>]*>(.*?)</td>");
@@ -74,7 +82,7 @@ internal sealed class MicrosoftDriverCatalogSource(OfficialDriverHttp http)
                             continue;
                         var form = "updateIDs=" + Arg(JsonSerializer.Serialize(new[] { new { size = 0, updateID = row.Id, uidInfo = row.Id } }));
                         var payloads = ParsePayloads(await query.HtmlAsync(descriptor, ct, form).ConfigureAwait(false), row.Id);
-                        if (payloads.Any(payload => !OfficialDriverHttp.Approved(Source, payload.Url)))
+                        if (payloads.Any(payload => !DriverDistributionPolicy.Approved(Source, payload.Url)))
                             throw new DriverScanException("Microsoft Catalog returned an unapproved distribution URL.");
                         query.Add(row.Id, row.Title, manufacturer, row.Version, row.Date, id, target, landing, payloads,
                             row.Size, descriptor: descriptor, ids: ids, revision: row.Version + "|" + row.Date);

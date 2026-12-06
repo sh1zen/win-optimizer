@@ -137,7 +137,7 @@ internal sealed class WindowsServicingLog(Stream log, long start) : IDisposable
         }
     }
 
-    /// <summary>Accepts one detection summary and counts distinct components only when every problem has an identity.</summary>
+    /// <summary>Accepts one detection summary and attributes identities when its entries match the reported total.</summary>
     private static WindowsComponentStoreFindings? ParseSummary(string text)
     {
         var inSummary = false;
@@ -174,8 +174,12 @@ internal sealed class WindowsServicingLog(Stream log, long start) : IDisposable
         }
 
         if (detected == 0) return null;
-        var count = !hasUnidentifiedEntry && entries == detected ? components.Count : (int?)null;
-        return new(detected, count, count == 1 ? components.Values.Single() : null);
+        var matchesTotal = entries == detected;
+        var count = matchesTotal && !hasUnidentifiedEntry ? components.Count : (int?)null;
+        return new(detected, count, count == 1 ? components.Values.Single() : null)
+        {
+            AffectedComponentIdentities = matchesTotal ? components.Keys.Order(StringComparer.OrdinalIgnoreCase).ToArray() : []
+        };
     }
 
     /// <summary>Extracts Windows package or component identities from named corruption entries.</summary>

@@ -154,19 +154,36 @@ public class VersionServiceTests
 
     #region DownloadAndInstallUpdateAsync
 
-    [Fact]
-    public async Task DownloadAndInstallUpdateAsync_StagesInstallerInApplicationDownloads()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DownloadAndInstallUpdateAsync_StagesInstallerAndReportsProgressWhenLengthIsKnown(bool hasLength)
     {
         var directory = Path.Combine(Path.GetTempPath(), "WinOptimizerStorageTests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, InstallerName);
         _mockFileSystemService.Setup(files => files.CombinePath(It.IsAny<string[]>())).Returns(path);
         byte[] payload = await File.ReadAllBytesAsync(Environment.ProcessPath!);
-        SetupInstallerDownload(payload);
+        Array.Resize(ref payload, Math.Max(payload.Length, 512 * 1024));
+        SetupInstallerDownload(payload, hasLength: hasLength);
+        var progress = new List<int>();
+        var reporter = new Mock<IProgress<int>>(MockBehavior.Strict);
+        reporter.Setup(value => value.Report(It.IsAny<int>())).Callback<int>(progress.Add);
         try
         {
-            await _service.DownloadAndInstallUpdateAsync(CancellationToken.None);
+            await _service.DownloadAndInstallUpdateAsync(CancellationToken.None, reporter.Object);
             (await File.ReadAllBytesAsync(path)).Should().Equal(payload);
+            if (hasLength)
+            {
+                Assert.Equal(0, progress[0]);
+                Assert.Equal(100, progress[^1]);
+                Assert.Contains(progress, percent => percent is > 0 and < 100);
+                Assert.Equal(progress.Distinct().Order(), progress);
+            }
+            else
+            {
+                Assert.Empty(progress);
+            }
             _mockHttpHandler.Protected().Verify("SendAsync", Times.Once(),
                 ItExpr.Is<HttpRequestMessage>(request => request.RequestUri!.AbsoluteUri == ReleaseApiUrl),
                 ItExpr.IsAny<CancellationToken>());
@@ -298,7 +315,7 @@ public class VersionServiceTests
     #region Helpers
 
     // Use a real PE fixture with deterministic GitHub metadata and fake HTTP responses.
-    private void SetupInstallerDownload(byte[] payload, string? digest = null)
+    private void SetupInstallerDownload(byte[] payload, string? digest = null, bool hasLength = true)
     {
         SetupHttpResponse(HttpStatusCode.OK, JsonSerializer.Serialize(new
         {
@@ -309,7 +326,19 @@ public class VersionServiceTests
             .Setup<Task<HttpResponseMessage>>("SendAsync",
                 ItExpr.Is<HttpRequestMessage>(request => request.RequestUri!.AbsoluteUri == InstallerUrl),
                 ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(payload) });
+            .ReturnsAsync(() => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = hasLength ? new ByteArrayContent(payload) : new UnknownLengthInstallerContent(payload)
+            });
+    }
+
+    private sealed class UnknownLengthInstallerContent(byte[] payload) : ByteArrayContent(payload)
+    {
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
     }
 
     private static string InstallerDigest(byte[] payload) => $"sha256:{Convert.ToHexStringLower(SHA256.HashData(payload))}";

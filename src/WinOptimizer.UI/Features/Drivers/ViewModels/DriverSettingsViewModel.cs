@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Drivers.Interfaces;
 using WinOptimizer.Core.Features.Drivers.Models;
+using WinOptimizer.Core.Features.Hardware.Drivers;
 using WinOptimizer.UI.Features.Common.Services;
 
 namespace WinOptimizer.UI.Features.Drivers.ViewModels;
@@ -21,24 +22,25 @@ public partial class DriverSettingsViewModel : ObservableObject, IDisposable
     public DriverScanOptions Options { get; private set; } = new();
     public bool IsLoaded { get; private set; }
     [ObservableProperty] public partial bool OnlyWhqlUpdates { get; set; } = true;
-    [ObservableProperty] public partial bool GameReady { get; set; } = true;
-    [ObservableProperty] public partial bool Studio { get; set; } = true;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanEdit))] public partial bool IsBusy { get; private set; }
     [ObservableProperty] public partial string Status { get; private set; } = "";
     public bool CanEdit => IsLoaded && !IsBusy;
     public string WhqlLabel => _localization.GetString("Drivers_WhqlLabel");
     public string Description => _localization.GetString("Drivers_WhqlDescription");
     public string SourcesLabel => _localization.GetString("Drivers_Sources");
-    public string ChannelsLabel => _localization.GetString("Drivers_Channels");
+    public string ChannelsLabel => string.Format(_localization.GetString("Drivers_Channels"), string.Join(", ",
+        DriverSourceCatalog.Channels.Select(channel => DriverSourceCatalog.GetName(channel.Source)).Distinct()));
     public IReadOnlyList<DriverSourcePreference> SourceChoices { get; }
+    public IReadOnlyList<DriverChannelPreference> ChannelChoices { get; }
 
     public DriverSettingsViewModel(IUserPreferencesService preferences, ILocalizationService localization, IDriverScanService scanner)
     {
         _preferences = preferences;
         _localization = localization;
         _scanner = scanner;
-        SourceChoices = Enum.GetValues<DriverSources>().Where(source => source != DriverSources.All)
-            .Select(source => new DriverSourcePreference(source, ApplySource)).ToArray();
+        SourceChoices = DriverSourceCatalog.Sources.Select(source => new DriverSourcePreference(source, ApplySource)).ToArray();
+        ChannelChoices = DriverSourceCatalog.Channels.Select(channel =>
+            new DriverChannelPreference(channel, enabled => Edit(channel.SetEnabled(_draft, enabled)))).ToArray();
         _saves = new(options => _preferences.SetPreferenceAsync("Drivers", options), options =>
         {
             Options = options;
@@ -76,10 +78,6 @@ public partial class DriverSettingsViewModel : ObservableObject, IDisposable
         Edit(_draft with { OnlyWhqlUpdates = value });
     }
 
-    partial void OnGameReadyChanged(bool value) => ApplyChannel(NvidiaChannels.GameReady, value);
-    partial void OnStudioChanged(bool value) => ApplyChannel(NvidiaChannels.Studio, value);
-    private void ApplyChannel(NvidiaChannels channel, bool enabled) =>
-        Edit(_draft with { NvidiaChannels = enabled ? _draft.NvidiaChannels | channel : _draft.NvidiaChannels & ~channel });
     private void ApplySource(DriverSources source, bool enabled)
     {
         var current = _draft.DetectSourcesAutomatically() ? _detectedSources : _draft.Sources;
@@ -100,8 +98,7 @@ public partial class DriverSettingsViewModel : ObservableObject, IDisposable
         try
         {
             OnlyWhqlUpdates = options.OnlyWhqlUpdates;
-            GameReady = options.NvidiaChannels.HasFlag(NvidiaChannels.GameReady);
-            Studio = options.NvidiaChannels.HasFlag(NvidiaChannels.Studio);
+            foreach (var channel in ChannelChoices) channel.Enabled = channel.Definition.IsEnabled(options);
             var sources = options.DetectSourcesAutomatically() ? _detectedSources : options.Sources;
             foreach (var item in SourceChoices) item.Enabled = sources.HasFlag(item.Source);
         }
@@ -136,7 +133,7 @@ public sealed class DriverSourcePreference(DriverSources source, Action<DriverSo
 {
     private bool _enabled;
     public DriverSources Source => source;
-    public string Name => DriverSourceNames.Get(source);
+    public string Name => DriverSourceCatalog.GetName(source);
     public bool Enabled
     {
         get => _enabled;
@@ -144,14 +141,15 @@ public sealed class DriverSourcePreference(DriverSources source, Action<DriverSo
     }
 }
 
-internal static class DriverSourceNames
+/// <summary>Projects a catalog channel into a toggle on the settings page.</summary>
+public sealed class DriverChannelPreference(DriverChannelDefinition definition, Action<bool> edit) : ObservableObject
 {
-    internal static string Get(DriverSources source) => source switch
+    private bool _enabled = definition.IsEnabled(new());
+    internal DriverChannelDefinition Definition => definition;
+    public string Name => definition.Name;
+    public bool Enabled
     {
-        DriverSources.WindowsUpdate => "Windows Update", DriverSources.MicrosoftCatalog => "Microsoft Update Catalog",
-        DriverSources.Nvidia => "NVIDIA", DriverSources.Amd => "AMD", DriverSources.Intel => "Intel",
-        DriverSources.Realtek => "Realtek", DriverSources.Asus => "ASUS", DriverSources.Msi => "MSI",
-        DriverSources.Gigabyte => "Gigabyte", DriverSources.AsRock => "ASRock", DriverSources.Dell => "Dell",
-        DriverSources.Hp => "HP", DriverSources.Lenovo => "Lenovo", DriverSources.Acer => "Acer", _ => source.ToString()
-    };
+        get => _enabled;
+        set { if (SetProperty(ref _enabled, value)) edit(value); }
+    }
 }

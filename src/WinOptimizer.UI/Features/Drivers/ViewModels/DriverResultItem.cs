@@ -6,6 +6,7 @@ using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Drivers.Models;
 using WinOptimizer.UI.Features.Common.Interfaces;
 using WinOptimizer.UI.Features.Common.Models;
+using WinOptimizer.Core.Features.Hardware.Drivers;
 
 namespace WinOptimizer.UI.Features.Drivers.ViewModels;
 
@@ -21,7 +22,7 @@ public sealed partial class DriverResultItem(string name, string date, long? siz
     private readonly string _installedVersions = Versions(candidate?.Devices.Select(item => item.Version));
     private readonly string _candidateVersions = CandidateVersions(candidate);
     private readonly string _sources = string.Join(", ", candidate?.Update.Catalog?.References
-        .Select(reference => DriverSourceNames.Get(reference.Source)).Distinct() ?? []);
+        .Select(reference => DriverSourceCatalog.GetName(reference.Source)).Distinct() ?? []);
     public string Name => removalPending ? $"{name} ({localization.GetString("Drivers_RemovalPending")})" : name;
     public DriverRemovalTarget? Target => target;
     public bool ShowSelection => Target is not null;

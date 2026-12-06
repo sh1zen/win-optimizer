@@ -4,6 +4,9 @@ using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.Core.Features.Common.Native;
 using Microsoft.Win32;
 using WinOptimizer.Core.Features.Common.Constants;
+using WinOptimizer.Core.Features.Hardware;
+using WinOptimizer.Core.Features.Hardware.Amd;
+using WinOptimizer.Core.Features.Hardware.Intel;
 
 namespace WinOptimizer.Core.Features.Optimize.Models;
 
@@ -477,32 +480,7 @@ public static class PowerOptimizations
                     ComboBox = PowerTemplates.Usb3LinkPower,
                     Recommendation = new PowerRecommendation { RecommendedOptionAC = "Off", RecommendedOptionDC = "Moderate power savings" }
                 },
-                // Intel(R) Graphics Settings
-                new SettingDefinition
-                {
-                    Id = "intel-graphics-power-plan",
-                    Name = "Intel(R) Graphics Power Plan",
-                    Description = "Balance Intel integrated graphics performance with power consumption and battery life",
-                    GroupName = "Intel(R) Graphics Settings",
-                    Icon = "ExpansionCard",
-                    ValidateExistence = true,
-                    InputType = InputType.Selection,
-                    PowerCfgSettings = new List<PowerCfgSetting>
-                    {
-                        new PowerCfgSetting
-                        {
-                            SubgroupGuid = "44f3beca-a7c0-460e-9df2-bb8b99e0cba6",
-                            SettingGuid = "3619c3f2-afb2-4afc-b0e9-e7fef372de36",
-                            PowerModeSupport = PowerModeSupport.Separate,
-                            RecommendedValueAC = 2,
-                            RecommendedValueDC = 1,
-                            DefaultValueAC = 1,
-                            DefaultValueDC = 1
-                        }
-                    },
-                    ComboBox = PowerTemplates.IntelGraphics,
-                    Recommendation = new PowerRecommendation { RecommendedOptionAC = "Maximum Performance", RecommendedOptionDC = "Balanced" }
-                },
+                IntelPowerSettings.IntegratedGraphicsPowerPlan(),
                 // Power Buttons and Lid
                 new SettingDefinition
                 {
@@ -1322,80 +1300,9 @@ public static class PowerOptimizations
                     },
                     NumericRange = PowerTemplates.CreateNumericRange(0, 100, "%")
                 },
-                new SettingDefinition
-                {
-                    Id = "amd-power-slider-overlay",
-                    Name = "Overlay",
-                    Description = "Balance AMD laptop performance and battery life with quick power mode selection",
-                    GroupName = "AMD Power Slider",
-                    Icon = "ExpansionCard",
-                    InputType = InputType.Selection,
-                    PowerCfgSettings = new List<PowerCfgSetting>
-                    {
-                        new PowerCfgSetting
-                        {
-                            SubgroupGuid = "c763b4ec-0e50-4b6b-9bed-2b92a6ee884e",
-                            SettingGuid = "7ec1751b-60ed-4588-afb5-9819d3d77d90",
-                            PowerModeSupport = PowerModeSupport.Separate,
-                            RecommendedValueAC = 3,
-                            RecommendedValueDC = 1,
-                            DefaultValueAC = 2,
-                            DefaultValueDC = 2
-                        }
-                    },
-                    ComboBox = PowerTemplates.AmdPowerSlider,
-                    Recommendation = new PowerRecommendation { RecommendedOptionAC = "Best Performance", RecommendedOptionDC = "Better Battery" }
-                },
-                new SettingDefinition
-                {
-                    Id = "ati-powerplay-setting",
-                    Name = "ATI PowerPlay Setting",
-                    Description = "Control power management for older AMD Radeon graphics cards",
-                    GroupName = "ATI PowerPlay",
-                    Icon = "ExpansionCard",
-                    ValidateExistence = true,
-                    InputType = InputType.Selection,
-                    PowerCfgSettings = new List<PowerCfgSetting>
-                    {
-                        new PowerCfgSetting
-                        {
-                            SubgroupGuid = "f693fb01-e858-4f00-b20f-f30e12ac06d6",
-                            SettingGuid = "191f65b5-d45c-4a4f-8aae-1ab8bfd980e6",
-                            PowerModeSupport = PowerModeSupport.Separate,
-                            RecommendedValueAC = 2,
-                            RecommendedValueDC = 1,
-                            DefaultValueAC = 1,
-                            DefaultValueDC = 1
-                        }
-                    },
-                    ComboBox = PowerTemplates.AtiPowerPlay,
-                    Recommendation = new PowerRecommendation { RecommendedOptionAC = "Maximum Performance", RecommendedOptionDC = "Balanced" }
-                },
-                new SettingDefinition
-                {
-                    Id = "switchable-graphics-gpu-preference",
-                    Name = "GPU Preference",
-                    Description = "Choose between integrated GPU for battery life or dedicated GPU for performance in hybrid graphics laptops",
-                    GroupName = "Switchable Graphics",
-                    Icon = "SwapHorizontal",
-                    ValidateExistence = true,
-                    InputType = InputType.Selection,
-                    PowerCfgSettings = new List<PowerCfgSetting>
-                    {
-                        new PowerCfgSetting
-                        {
-                            SubgroupGuid = "e276e160-7cb0-43c6-b20b-73f5dce39954",
-                            SettingGuid = "a1662ab2-9d34-4e53-ba8b-2639b9e20857",
-                            PowerModeSupport = PowerModeSupport.Separate,
-                            RecommendedValueAC = 2,
-                            RecommendedValueDC = 1,
-                            DefaultValueAC = 1,
-                            DefaultValueDC = 1
-                        }
-                    },
-                    ComboBox = PowerTemplates.SwitchableGraphics,
-                    Recommendation = new PowerRecommendation { RecommendedOptionAC = "Maximize Performance", RecommendedOptionDC = "Optimize Power Savings" }
-                },
+                AmdPowerSettings.PowerModeOverlay(),
+                AmdPowerSettings.LegacyGraphicsPowerPlan(),
+                HybridGraphicsSettings.SwitchableGraphicsPreference(),
                 new SettingDefinition
                 {
                     Id = "start-power-lock-option",

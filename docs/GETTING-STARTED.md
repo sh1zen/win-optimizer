@@ -115,6 +115,8 @@ the check status. Select **Check for Updates** from that icon, or select
 Manual checks show the result in a toast inside the app. The update menu stays
 open and refreshes its version and status. Update toasts provide the actions to
 download an available update and relaunch once it is ready.
+The circle in the toast fills as the app downloads the installer. It spins
+while the download size is unknown.
 
 The automatic app update and removal-script checks have separate switches under
 **Settings → General → Updates**.

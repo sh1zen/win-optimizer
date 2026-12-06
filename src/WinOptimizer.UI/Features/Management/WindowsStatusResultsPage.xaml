@@ -20,7 +20,7 @@
                      Severity="{x:Bind ViewModel.StatusSeverity, Mode=OneWay}" IsClosable="False"
                      Visibility="{x:Bind ViewModel.HasStatus, Mode=OneWay, Converter={StaticResource ReportVisibilityConverter}}"/>
             <Border x:Name="ReportCard" Style="{StaticResource PageCardStyle}" Padding="24"
-                    Visibility="{x:Bind ViewModel.ShowReport, Mode=OneWay, Converter={StaticResource ReportVisibilityConverter}}">
+                    Visibility="{x:Bind ViewModel.ShowReportCard, Mode=OneWay, Converter={StaticResource ReportVisibilityConverter}}">
                 <Grid ColumnSpacing="16" SizeChanged="ReportLayout_SizeChanged">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -53,7 +53,27 @@
                         <StackPanel Spacing="2" Margin="0,4,0,0" Visibility="{x:Bind ShowText(ViewModel.ProblemCount), Mode=OneWay}">
                             <TextBlock x:Name="ProblemCount" Text="{x:Bind ViewModel.ProblemCount, Mode=OneWay}" TextWrapping="Wrap" FontWeight="SemiBold"/>
                             <TextBlock x:Name="ProblemCategory" Text="{x:Bind ViewModel.ProblemCategory, Mode=OneWay}" TextWrapping="Wrap"
+                                       Visibility="{x:Bind ShowText(ViewModel.ProblemCategory), Mode=OneWay}"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <ListView x:Name="AffectedComponentsList" MaxHeight="224" Margin="0,4,0,0"
+                                      Padding="{StaticResource ScrollContentPadding}" SelectionMode="None"
+                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                      ItemsSource="{x:Bind ViewModel.AffectedComponentIdentities, Mode=OneWay}"
+                                      Visibility="{x:Bind ViewModel.HasAffectedComponentIdentities, Mode=OneWay, Converter={StaticResource ReportVisibilityConverter}}"
+                                      AutomationProperties.LabeledBy="{Binding ElementName=ProblemCount}">
+                                <ListView.ItemContainerStyle>
+                                    <Style TargetType="ListViewItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                        <Setter Property="MinHeight" Value="32"/>
+                                        <Setter Property="Padding" Value="0,4"/>
+                                    </Style>
+                                </ListView.ItemContainerStyle>
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <TextBlock Text="{x:Bind}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
                         </StackPanel>
                     </StackPanel>
                     <Button x:Name="ReportRepairButton" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center"

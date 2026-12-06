@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Added
+
+- Show circular download progress in the app update toast.
+- Set an 80% charge limit or restore full charging on compatible Lenovo ThinkPad, Legion, and LOQ laptops.
+- Extend direct charge-limit control to supported MSI and Framework devices, newer HP Battery Health Manager modes, and more Lenovo Legion and LOQ models.
+- Set an 80% charge limit on compatible LG, Dynabook, Toshiba, and Microsoft Surface devices. Restore full charging on compatible LG laptops.
+
+### Changed
+
+- List the affected Windows components in a scrollable area on the Repair results page.
+- Add a switch for SFC in the Windows repair confirmation.
+- Replace the diagnosis card with progress while Windows repair runs.
+- Interrupt the active DISM or SFC phase when the user cancels Windows repair.
+- Show the active repair step and native progress, including on a Windows Update retry.
+
 ## [v26.12.05] - 2026-12-05
 
 ### Added

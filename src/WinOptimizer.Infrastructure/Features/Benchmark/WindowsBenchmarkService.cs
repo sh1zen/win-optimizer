@@ -1,6 +1,7 @@
 using WinOptimizer.Core.Features.Benchmark;
 using WinOptimizer.Core.Features.SystemInformation.Interfaces;
 using WinOptimizer.Core.Features.SystemInformation.Models;
+using WinOptimizer.Infrastructure.Features.Hardware;
 
 namespace WinOptimizer.Infrastructure.Features.Benchmark;
 
@@ -22,7 +23,7 @@ internal sealed class WindowsBenchmarkService(ISystemInformationService inventor
         var hardware = Task.Run(() =>
         {
             token.ThrowIfCancellationRequested();
-            var processor = WindowsBenchmarkHardware.ReadProcessor();
+            var processor = X86ProcessorIdentity.Read();
             var graphics = WindowsBenchmarkHardware.ReadGraphics();
             var drives = DriveInfo.GetDrives().Where(IsFixedDrive).Select(drive => drive.Name).ToArray();
             return (processor, graphics, drives);

@@ -1,3 +1,4 @@
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using WinOptimizer.Core.Features.Common.Models;
@@ -21,7 +22,9 @@ public interface IVersionService
     /// <summary>
     /// Downloads and verifies the latest published installer for the relaunch action.
     /// </summary>
-    Task DownloadAndInstallUpdateAsync(CancellationToken cancellationToken = default);
+    /// <param name="cancellationToken">Cancels installer acquisition.</param>
+    /// <param name="progress">Receives whole transfer percentages when the response gives a positive content length.</param>
+    Task DownloadAndInstallUpdateAsync(CancellationToken cancellationToken = default, IProgress<int>? progress = null);
 
     /// <summary>
     /// Launches the downloaded installer and schedules the app to relaunch after installation.

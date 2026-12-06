@@ -1,10 +1,9 @@
 using System.Runtime.InteropServices;
-using System.Runtime.Intrinsics.X86;
 using WinOptimizer.Core.Features.Benchmark;
 
 namespace WinOptimizer.Infrastructure.Features.Benchmark;
 
-/// <summary>Reads the processor and display-adapter values exposed by the local platform.</summary>
+/// <summary>Reads Windows clock measurements and display adapters for the benchmark.</summary>
 internal static class WindowsBenchmarkHardware
 {
     private const int ProcessorInformation = 11;
@@ -13,30 +12,6 @@ internal static class WindowsBenchmarkHardware
     private const int GetDesc1Slot = 10;
     private const uint SoftwareAdapter = 2;
     private static readonly Guid FactoryId = new("770aae78-f26f-4dba-a829-253c83d1b387");
-
-    internal static BenchmarkProcessor? ReadProcessor()
-    {
-        if (!X86Base.IsSupported || X86Base.CpuId(0, 0).Eax < 1) return null;
-        var (signature, _, _, features) = X86Base.CpuId(1, 0);
-        var family = (signature >> 8) & 0xF;
-        var model = (signature >> 4) & 0xF;
-        if (family is 6 or 15) model |= ((signature >> 16) & 0xF) << 4;
-        if (family == 15) family += (signature >> 20) & 0xFF;
-
-        var instructions = new List<string>();
-        if ((features & (1 << 23)) != 0) instructions.Add("MMX");
-        if (Sse.IsSupported) instructions.Add("SSE");
-        if (Sse2.IsSupported) instructions.Add("SSE2");
-        if (Sse3.IsSupported) instructions.Add("SSE3");
-        if (Ssse3.IsSupported) instructions.Add("SSSE3");
-        if (Sse41.IsSupported) instructions.Add("SSE4.1");
-        if (Sse42.IsSupported) instructions.Add("SSE4.2");
-        if (Avx.IsSupported) instructions.Add("AVX");
-        if (Avx2.IsSupported) instructions.Add("AVX2");
-        if (Fma.IsSupported) instructions.Add("FMA");
-        if (Avx512F.IsSupported) instructions.Add("AVX-512F");
-        return new(family, model, signature & 0xF, instructions);
-    }
 
     /// <summary>Averages the current MHz values reported by Windows across logical processors and six samples.</summary>
     internal static async Task<double> SampleClockAsync(CancellationToken token)

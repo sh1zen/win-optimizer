@@ -1,11 +1,18 @@
 using System.Text.RegularExpressions;
 using WinOptimizer.Core.Features.Drivers.Models;
+using WinOptimizer.Core.Features.Hardware.Drivers;
+using WinOptimizer.Infrastructure.Features.Drivers;
 
-namespace WinOptimizer.Infrastructure.Features.Drivers;
+namespace WinOptimizer.Infrastructure.Features.Hardware.Nvidia;
 
 /// <summary>Follows NVIDIA's product matrix and selects channels for each detected GPU.</summary>
 internal sealed class NvidiaDriverSource(OfficialDriverHttp http) : OfficialDriverSource(http, DriverSources.Nvidia)
 {
+    internal static DriverDistributionRule DistributionRule { get; } = new(
+        host => host is "www.nvidia.com" or "gfwsl.geforce.com" or "us.download.nvidia.com" or
+            "international.download.nvidia.com" or "download.nvidia.com" or "www.geforce.com",
+        CacheSchema: 2, SelectsChannels: true);
+
     protected override Uri SupportPage { get; } = new("https://www.nvidia.com/en-us/drivers/");
     private static readonly Uri GeForceLicense = new("https://www.nvidia.com/content/DriverDownloads/licence.php?lang=us&type=GeForce");
     private static readonly Uri ProfessionalLicense = new("https://www.nvidia.com/content/DriverDownloads/licence.php?acirc=&lang=us");
@@ -78,8 +85,8 @@ internal sealed class NvidiaDriverSource(OfficialDriverHttp http) : OfficialDriv
 
     internal static IEnumerable<(string Studio, string Branch)> Channels(NvidiaChannels preference)
     {
-        if (preference.HasFlag(NvidiaChannels.GameReady)) yield return ("0", "Game Ready");
-        if (preference.HasFlag(NvidiaChannels.Studio)) yield return ("1", "Studio");
+        if (preference.HasFlag(NvidiaChannels.GameReady)) yield return ("0", DriverSourceCatalog.GetNvidiaChannelName(NvidiaChannels.GameReady));
+        if (preference.HasFlag(NvidiaChannels.Studio)) yield return ("1", DriverSourceCatalog.GetNvidiaChannelName(NvidiaChannels.Studio));
     }
 
     private static async Task<Option[]> OptionsAsync(Query query, int level, string parent, CancellationToken ct)

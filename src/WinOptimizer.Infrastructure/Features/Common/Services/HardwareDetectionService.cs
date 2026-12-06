@@ -1,21 +1,16 @@
 using System;
-using System.Linq;
 using System.Management;
 using System.Threading.Tasks;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Native;
+using WinOptimizer.Infrastructure.Features.Hardware;
 
 namespace WinOptimizer.Infrastructure.Features.Common.Services;
 
 public class HardwareDetectionService : IHardwareDetectionService
 {
     private readonly ILogService _logService;
-
-    private static readonly int[] LaptopChassisTypes = new int[]
-    {
-        3, 8, 9, 10, 11, 14, 30, 31, 32
-    };
 
     public HardwareDetectionService(ILogService logService)
     {
@@ -53,14 +48,9 @@ public class HardwareDetectionService : IHardwareDetectionService
                     {
                         using (system)
                         {
-                            if (system["PCSystemType"] != null)
-                            {
-                                int pcSystemType = Convert.ToInt32(system["PCSystemType"]);
-                                if (pcSystemType == 2)
-                                    return true;
-                                else if (pcSystemType == 1)
-                                    return false;
-                            }
+                            var type = system["PCSystemType"];
+                            if (type != null && ComputerHardware.HasLidFromSystemType(Convert.ToInt32(type)) is { } hasLid)
+                                return hasLid;
                         }
                     }
                 }
@@ -77,7 +67,7 @@ public class HardwareDetectionService : IHardwareDetectionService
                                 foreach (var chassisType in chassisTypes)
                                 {
                                     int type = Convert.ToInt32(chassisType);
-                                    if (LaptopChassisTypes.Contains(type))
+                                    if (ComputerHardware.IsLaptopChassis(type))
                                         return true;
                                 }
                             }

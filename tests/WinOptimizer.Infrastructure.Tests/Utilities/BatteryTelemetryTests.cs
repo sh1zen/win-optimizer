@@ -3,6 +3,7 @@ using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Utilities;
 using WinOptimizer.Infrastructure.Features.Utilities;
 using Xunit;
+using WinOptimizer.Infrastructure.Features.Hardware;
 
 namespace WinOptimizer.Infrastructure.Tests.Utilities;
 
@@ -14,7 +15,7 @@ public sealed class BatteryTelemetryTests
     {
         var wmi = new SensorFake();
         var before = DateTimeOffset.Now;
-        var service = new BatteryChargeService(wmi, [], Mock.Of<IApplicationModeService>());
+        var service = new BatteryChargeService(wmi, new BatteryModelCatalog([]), Mock.Of<IApplicationModeService>());
         var state = await service.ReadAsync();
         Assert.False(state.CanApply);
         var snapshot = Assert.IsType<BatteryTelemetrySnapshot>(state.Telemetry);
@@ -101,7 +102,7 @@ public sealed class BatteryTelemetryTests
     public async Task OptionalSensorFailureKeepsFirmwareStateAndExposesSourceDiagnostic()
     {
         var wmi = new SensorFake { FailedSource = "BatteryTemperature" };
-        var state = await new BatteryChargeService(wmi, [], Mock.Of<IApplicationModeService>()).ReadAsync();
+        var state = await new BatteryChargeService(wmi, new BatteryModelCatalog([]), Mock.Of<IApplicationModeService>()).ReadAsync();
         Assert.True(state.HasBattery); Assert.Equal(50, state.ChargePercent);
         Assert.Equal(BatteryControlIssue.NoProvider, state.Issue);
         Assert.Contains("BatteryTemperature", Assert.Single(state.Telemetry!.Diagnostics));
@@ -128,7 +129,7 @@ public sealed class BatteryTelemetryTests
     {
         var wmi = new SensorFake();
         wmi.Rows.Clear();
-        var service = new BatteryChargeService(wmi, [], Mock.Of<IApplicationModeService>());
+        var service = new BatteryChargeService(wmi, new BatteryModelCatalog([]), Mock.Of<IApplicationModeService>());
         var present = await service.ReadAsync();
         Assert.True(present.HasBattery); Assert.Empty(present.Telemetry!.Batteries);
         wmi.HasBattery = false;
@@ -170,7 +171,7 @@ public sealed class BatteryTelemetryTests
                 }
             }
         };
-        var operation = new BatteryChargeService(wmi, [], Mock.Of<IApplicationModeService>()).ReadAsync();
+        var operation = new BatteryChargeService(wmi, new BatteryModelCatalog([]), Mock.Of<IApplicationModeService>()).ReadAsync();
         try
         {
             await Task.WhenAll(enteredFirst.Task, enteredOther.Task).WaitAsync(TimeSpan.FromSeconds(5));
@@ -186,6 +187,9 @@ public sealed class BatteryTelemetryTests
     /// <summary>Supplies the same class boundaries used in local production WMI queries.</summary>
     private sealed class SensorFake : IBatteryWmi
     {
+        public IReadOnlyDictionary<string, object?> InvokeWithStringArgument(string scope, string className, string method,
+            string argument, string instanceName) => throw new InvalidOperationException("Unexpected positional WMI method.");
+
         public bool HasBattery { get; set; } = true;
         public string? FailedSource { get; init; }
         private int _sensorQueries;

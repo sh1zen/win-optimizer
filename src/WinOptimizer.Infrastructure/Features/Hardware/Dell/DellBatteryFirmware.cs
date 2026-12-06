@@ -1,31 +1,20 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using WinOptimizer.Core.Features.Utilities;
+using WinOptimizer.Infrastructure.Features.Utilities;
 
-namespace WinOptimizer.Infrastructure.Features.Utilities;
-
-internal sealed record FirmwareChargeState(string Provider, IReadOnlyList<int> Limits, int? ActiveLimit,
-    BatteryControlIssue Issue = BatteryControlIssue.None)
-{
-    public int? ActiveResumeThreshold { get; init; }
-    public IReadOnlyDictionary<int, BatteryResumeThresholds> ResumeThresholds { get; init; } =
-        ImmutableDictionary<int, BatteryResumeThresholds>.Empty;
-}
-
-/// <summary>One manufacturer's charge-control protocol; construction performs no hardware calls.</summary>
-internal interface IBatteryFirmwareProvider
-{
-    bool Matches(string manufacturer);
-    FirmwareChargeState Read();
-    void SetLimit(int percentage, int? resumeThreshold = null);
-}
+namespace WinOptimizer.Infrastructure.Features.Hardware.Dell;
 
 /// <summary>Uses Dell's agentless BIOS attribute API and validates the discovered writable ranges.</summary>
 internal sealed class DellBatteryFirmware(IBatteryWmi wmi) : IBatteryFirmwareProvider
 {
+    internal static BatteryManufacturerRule Support { get; } = new(BatteryManufacturer.Dell, name => name.Contains("DELL"), new(
+        "Dell Power Manager / Dell Optimizer", new("https://www.dell.com/support/home/en-us?app=drivers"),
+        new("https://www.dell.com/support/manuals/en-us/command-powershell-provider/dellcommandpowershellprovider_ug_2.4/using-the-primarybattchargecfg-feature?guid=guid-934fb5f8-9e50-4d17-9d11-578d5e43aa84&lang=en-us"), BatterySupportSetupKind.OemUtility));
+
     internal const string Scope = @"root\dcim\sysman\biosattributes";
     private const int MinimumGap = 5;
-    public bool Matches(string manufacturer) => manufacturer.Contains("Dell", StringComparison.OrdinalIgnoreCase);
+    public BatteryManufacturer Manufacturer => BatteryManufacturer.Dell;
     private IReadOnlyDictionary<string, object?>? Attribute(string type, string name) => wmi.Query(Scope,
         $"SELECT * FROM {type} WHERE AttributeName='{name}'").SingleOrDefault();
     private static bool Writable(IReadOnlyDictionary<string, object?>? attribute) => attribute != null &&
@@ -115,42 +104,4 @@ internal sealed class DellBatteryFirmware(IBatteryWmi wmi) : IBatteryFirmwarePro
     private void Write(string name, string value) => wmi.Invoke(Scope, "BIOSAttributeInterface", "SetAttribute",
         new Dictionary<string, object> { ["SecType"] = 0u, ["SecHndCount"] = 0u, ["SecHandle"] = Array.Empty<byte>(),
             ["AttributeName"] = name, ["AttributeValue"] = value }, "Status");
-}
-
-/// <summary>Enables HP's fixed 80% Battery Health Manager mode only when explicitly advertised.</summary>
-internal sealed class HpBatteryFirmware(IBatteryWmi wmi) : IBatteryFirmwareProvider
-{
-    internal const string Scope = @"root\HP\InstrumentedBIOS";
-    private const string Name = "Battery Health Manager";
-    private const string Limited = "Maximize my battery health";
-    private const string Full = "Maximize my battery duration";
-    public bool Matches(string manufacturer) => manufacturer.Equals("HP", StringComparison.OrdinalIgnoreCase) ||
-        manufacturer.Contains("Hewlett", StringComparison.OrdinalIgnoreCase);
-    private IReadOnlyDictionary<string, object?>? Setting() => wmi.Query(Scope,
-        "SELECT * FROM HP_BIOSEnumeration WHERE Name='Battery Health Manager'").SingleOrDefault();
-
-    public FirmwareChargeState Read()
-    {
-        var setting = Setting();
-        if (setting == null) return new("HP Battery Health Manager", [], null, BatteryControlIssue.FirmwareUnsupported);
-        if (!setting.TryGetValue("IsReadOnly", out var readOnly) || readOnly == null || Convert.ToBoolean(readOnly))
-            return new("HP Battery Health Manager", [], null, BatteryControlIssue.FirmwareLocked);
-        var values = setting.GetValueOrDefault("PossibleValues") as string[] ?? [];
-        var limits = new List<int>();
-        if (values.Contains(Limited, StringComparer.OrdinalIgnoreCase)) limits.Add(80);
-        if (values.Contains(Full, StringComparer.OrdinalIgnoreCase)) limits.Add(100);
-        var current = setting.GetValueOrDefault("CurrentValue") as string;
-        return new("HP Battery Health Manager", limits, string.Equals(current, Limited, StringComparison.OrdinalIgnoreCase) ? 80 :
-            string.Equals(current, Full, StringComparison.OrdinalIgnoreCase) ? 100 : null);
-    }
-
-    public void SetLimit(int percentage, int? resumeThreshold = null)
-    {
-        var value = percentage switch { 80 => Limited, 100 => Full, _ => throw new ArgumentOutOfRangeException(nameof(percentage)) };
-        var values = Setting()?.GetValueOrDefault("PossibleValues") as string[] ?? [];
-        var advertised = values.SingleOrDefault(candidate => candidate.Equals(value, StringComparison.OrdinalIgnoreCase))
-            ?? throw new UtilityOperationException("The requested HP charging mode is unavailable.");
-        wmi.Invoke(Scope, "HP_BIOSSettingInterface", "SetBIOSSetting", new Dictionary<string, object>
-            { ["Name"] = Name, ["Value"] = advertised, ["Password"] = "<utf-16/>" }, "Return");
-    }
 }

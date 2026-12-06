@@ -1,12 +1,17 @@
 using System.Net;
 using System.Text.Json;
 using WinOptimizer.Core.Features.Drivers.Models;
+using WinOptimizer.Infrastructure.Features.Drivers;
 
-namespace WinOptimizer.Infrastructure.Features.Drivers;
+namespace WinOptimizer.Infrastructure.Features.Hardware.Amd;
 
 /// <summary>Uses AMD's product directory to scope graphics and chipset releases to the detected product.</summary>
 internal sealed class AmdDriverSource(OfficialDriverHttp http) : OfficialDriverSource(http, DriverSources.Amd)
 {
+    internal static DriverDistributionRule DistributionRule { get; } = new(
+        host => host is "www.amd.com" or "drivers.amd.com" or "download.amd.com",
+        Referrer: url => url.Host == "drivers.amd.com" ? new("https://www.amd.com/") : null);
+
     protected override Uri SupportPage { get; } = new("https://www.amd.com/en/support/download/drivers.html");
     internal sealed record Listing(string Title, string Revision, string Date, long? Bytes, Uri Url, Uri? Notes, string Branch);
 
@@ -93,7 +98,7 @@ internal sealed class AmdDriverSource(OfficialDriverHttp http) : OfficialDriverS
     {
         foreach (var item in items.EnumerateArray())
         {
-            if (Uri.TryCreate(Text(item, "url"), UriKind.Absolute, out var url) && OfficialDriverHttp.Approved(DriverSources.Amd, url))
+            if (Uri.TryCreate(Text(item, "url"), UriKind.Absolute, out var url) && DriverDistributionPolicy.Approved(DriverSources.Amd, url))
                 yield return (Text(item, "title"), url);
             if (item.TryGetProperty("items", out var children))
                 foreach (var child in Products(children)) yield return child;

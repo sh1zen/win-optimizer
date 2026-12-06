@@ -496,7 +496,7 @@ public sealed class StartupPresentationTests
             var shell = Assert.IsType<Grid>(window.Content);
             Assert.IsType<Grid>(shell.FindName("LoadingOverlay")).Visibility = Visibility.Collapsed;
             var toast = Assert.IsType<UpdateToast>(shell.FindName("UpdateNotification"));
-            var notification = Assert.IsType<InfoBar>(toast.Content);
+            var notification = Assert.IsType<InfoBar>(toast.FindName("Notification"));
             toast.ViewModel = updates;
             var anchor = Assert.IsType<Button>(shell.FindName("UpdatesButton"));
             var menu = Assert.IsType<Flyout>(anchor.Flyout);
@@ -526,6 +526,69 @@ public sealed class StartupPresentationTests
             Assert.InRange(toast.ActualWidth, 1, 400);
         }
         finally { window.Close(); }
+    }
+
+    [Fact]
+    public async Task UpdateToastShowsDownloadProgressUntilInstallerIsReady()
+    {
+        var versions = new Mock<IVersionService>(MockBehavior.Strict);
+        var download = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        IProgress<int>? progress = null;
+        versions.Setup(service => service.DownloadAndInstallUpdateAsync(It.IsAny<CancellationToken>(), It.IsAny<IProgress<int>>()))
+            .Returns((CancellationToken _, IProgress<int> reporter) =>
+            {
+                progress = reporter;
+                return download.Task;
+            });
+        using var updates = new UpdateCheckViewModel(versions.Object, Mock.Of<ILocalizationService>(), Mock.Of<ILogService>(),
+            Mock.Of<IBackgroundUpdateCheckService>(), new ExtensionTestDispatcher(), Mock.Of<IApplicationCloseService>());
+        var toast = new UpdateToast { ViewModel = updates };
+        var window = new Window { Content = toast };
+        try
+        {
+            window.Activate();
+            var install = updates.InstallUpdateCommand.ExecuteAsync(null);
+            var notification = Assert.IsType<InfoBar>(toast.FindName("Notification"));
+            var ring = Assert.IsType<ProgressRing>(toast.FindName("DownloadRing"));
+            await WaitUntilAsync(() => ring.ActualWidth > 0 && notification.IsOpen);
+            var close = Assert.IsType<Button>(FindElement<Button>(notification, "CloseButton"));
+            double ringCenter = ring.TransformToVisual(notification).TransformPoint(new(0, ring.ActualHeight / 2)).Y;
+            double closeCenter = close.TransformToVisual(notification).TransformPoint(new(0, close.ActualHeight / 2)).Y;
+            Assert.InRange(Math.Abs(ringCenter - closeCenter), 0, 4);
+            Assert.IsType<FontIconSource>(notification.IconSource);
+            Assert.Equal(Visibility.Visible, ring.Visibility);
+            Assert.True(ring.IsActive);
+            Assert.True(ring.IsIndeterminate);
+
+            Assert.IsAssignableFrom<IProgress<int>>(progress).Report(42);
+            await WaitUntilAsync(() => !ring.IsIndeterminate && ring.Value == 42);
+            progress!.Report(100);
+            await WaitUntilAsync(() => ring.Value == 100);
+            Assert.False(updates.IsRelaunchButtonVisible);
+
+            download.SetResult();
+            await install.WaitAsync(TimeSpan.FromSeconds(5));
+            await WaitUntilAsync(() => ring.Visibility == Visibility.Collapsed);
+            Assert.False(ring.IsActive);
+            Assert.Null(notification.IconSource);
+            Assert.True(notification.Title == "Update Ready", notification.Message);
+            var relaunch = Assert.IsType<Button>(notification.ActionButton);
+            Assert.Equal("Relaunch", relaunch.Content);
+            Assert.Same(updates.RelaunchCommand, relaunch.Command);
+        }
+        finally
+        {
+            download.TrySetResult();
+            window.Close();
+        }
+
+        static T? FindElement<T>(DependencyObject root, string? name = null) where T : FrameworkElement
+        {
+            if (root is T element && (name is null || element.Name == name)) return element;
+            for (int index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+                if (FindElement<T>(VisualTreeHelper.GetChild(root, index), name) is { } child) return child;
+            return null;
+        }
     }
 
     /// <summary>Exercises the shared task commands through the native title-bar popup.</summary>

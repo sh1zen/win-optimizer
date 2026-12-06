@@ -1,5 +1,6 @@
 using WinOptimizer.Core.Features.Common.Constants;
 using System;
+using System.Buffers;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
@@ -179,7 +180,7 @@ public class VersionService : IVersionService
         !(release.TryGetProperty("draft", out var draft) && draft.GetBoolean());
 
     /// <summary>Verifies the published installer before making it available to the relaunch action.</summary>
-    public async Task DownloadAndInstallUpdateAsync(CancellationToken cancellationToken = default)
+    public async Task DownloadAndInstallUpdateAsync(CancellationToken cancellationToken = default, IProgress<int>? progress = null)
     {
         using var logTopic = _logService.BeginTopic(LogTopic.Updates);
         _downloadedInstallerPath = null;
@@ -221,7 +222,31 @@ public class VersionService : IVersionService
             await using (var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
             await using (var fileStream = new FileStream(stagedPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, true))
             {
-                await contentStream.CopyToAsync(fileStream, cancellationToken).ConfigureAwait(false);
+                if (progress is not null && response.Content.Headers.ContentLength is > 0 and var totalBytes)
+                {
+                    byte[] buffer = ArrayPool<byte>.Shared.Rent(81920);
+                    try
+                    {
+                        long written = 0;
+                        int percent = 0;
+                        progress.Report(percent);
+                        int read;
+                        while ((read = await contentStream.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) != 0)
+                        {
+                            await fileStream.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                            written += read;
+                            int nextPercent = written >= totalBytes ? 100 : (int)(100d * written / totalBytes);
+                            if (nextPercent == percent) continue;
+                            percent = nextPercent;
+                            progress.Report(percent);
+                        }
+                    }
+                    finally { ArrayPool<byte>.Shared.Return(buffer); }
+                }
+                else
+                {
+                    await contentStream.CopyToAsync(fileStream, cancellationToken).ConfigureAwait(false);
+                }
                 fileStream.Position = 0;
                 byte[] actualDigest = await SHA256.HashDataAsync(fileStream, cancellationToken).ConfigureAwait(false);
                 if (!CryptographicOperations.FixedTimeEquals(expectedDigest, actualDigest))

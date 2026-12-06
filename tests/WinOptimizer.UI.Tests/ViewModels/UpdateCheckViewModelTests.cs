@@ -285,7 +285,7 @@ public class UpdateCheckViewModelTests : IDisposable
     public async Task InstallUpdateCommand_Success_ShowsRelaunchButton()
     {
         _mockVersionService
-            .Setup(v => v.DownloadAndInstallUpdateAsync(It.IsAny<CancellationToken>()))
+            .Setup(v => v.DownloadAndInstallUpdateAsync(It.IsAny<CancellationToken>(), It.IsAny<IProgress<int>>()))
             .Returns(Task.CompletedTask);
 
         // First get an update available state
@@ -305,7 +305,7 @@ public class UpdateCheckViewModelTests : IDisposable
     {
         _sut.IsUpdateToastOpen = true;
         _mockVersionService
-            .Setup(v => v.DownloadAndInstallUpdateAsync(It.IsAny<CancellationToken>()))
+            .Setup(v => v.DownloadAndInstallUpdateAsync(It.IsAny<CancellationToken>(), It.IsAny<IProgress<int>>()))
             .ThrowsAsync(new InvalidDataException("Download failed"));
 
         await _sut.InstallUpdateCommand.ExecuteAsync(null);
@@ -313,6 +313,7 @@ public class UpdateCheckViewModelTests : IDisposable
         _mockLocalizationService.Raise(l => l.LanguageChanged += null, this, EventArgs.Empty);
 
         _sut.UpdateToastSeverity.Should().Be(InfoBarSeverity.Error);
+        _sut.IsUpdateToastDownloading.Should().BeFalse();
         _sut.UpdateToastMessage.Should().Be("Download error after language change: Download failed");
         _sut.IsUpdateActionButtonVisible.Should().BeFalse();
         _sut.IsRelaunchButtonVisible.Should().BeFalse();
@@ -323,7 +324,7 @@ public class UpdateCheckViewModelTests : IDisposable
     {
         var tcs = new TaskCompletionSource();
         _mockVersionService
-            .Setup(v => v.DownloadAndInstallUpdateAsync(It.IsAny<CancellationToken>()))
+            .Setup(v => v.DownloadAndInstallUpdateAsync(It.IsAny<CancellationToken>(), It.IsAny<IProgress<int>>()))
             .Returns(tcs.Task);
 
         _sut.IsUpdateActionButtonVisible = true;

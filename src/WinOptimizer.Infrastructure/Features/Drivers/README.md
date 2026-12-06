@@ -31,6 +31,17 @@ Use **Sources** to review coverage for this scan. Providers can return partial
 results, report an unsupported model, hit a publisher challenge or work from cached
 metadata. The catalog describes releases found in the sources and products checked.
 
+## Adapter ownership
+
+Add publisher and model rules in the producer's folder under [Hardware](../Hardware).
+Each driver adapter checks the required machine, board, or component evidence and
+defines its approved HTTPS destinations and source-specific request settings.
+[`DriverDistributionPolicy`](../Hardware/DriverDistributionPolicy.cs) applies
+that rule to each request and cache lookup.
+Register adapters in [`HardwareServices`](../Hardware/HardwareServices.cs).
+Drivers Settings reads names and channel options from the
+[Core source catalog](../../../WinOptimizer.Core/Features/Hardware/DriverSourceCatalog.cs).
+
 ## Matching and verification
 
 The scan uses exact PnP identifiers in signed INF Models sections applicable to the

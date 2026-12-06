@@ -4,8 +4,9 @@ using System.Text;
 using WinOptimizer.Core.Features.Drivers.Interfaces;
 using WinOptimizer.Core.Features.Drivers.Models;
 using WinOptimizer.Core.Features.Drivers.Services;
+using WinOptimizer.Infrastructure.Features.Drivers;
 
-namespace WinOptimizer.Infrastructure.Features.Drivers;
+namespace WinOptimizer.Infrastructure.Features.Hardware.Drivers;
 
 /// <summary>Retains Microsoft's native applicability evidence and acquires only the exact offered revision.</summary>
 public sealed class WindowsDriverUpdateSource(DriverPowerShell shell, IDriverInfInspector inspector, string? temporaryDirectory = null)

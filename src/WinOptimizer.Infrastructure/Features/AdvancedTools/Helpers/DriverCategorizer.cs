@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using WinOptimizer.Core.Features.AdvancedTools.Interfaces;
 using WinOptimizer.Core.Features.Common.Interfaces;
+using WinOptimizer.Infrastructure.Features.Hardware;
 
 namespace WinOptimizer.Infrastructure.Features.AdvancedTools.Helpers;
 
@@ -17,25 +18,13 @@ public class DriverCategorizer(ILogService logService, IFileSystemService fileSy
         "HDC"
     };
 
-    private static readonly HashSet<string> StorageFileNameKeywords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "iaahci",
-        "iastor",
-        "iastorac",
-        "iastora",
-        "iastorv",
-        "vmd",
-        "irst",
-        "rst"
-    };
-
     public bool IsStorageDriver(string infPath)
     {
         try
         {
-            var fileName = fileSystemService.GetFileName(infPath).ToLowerInvariant();
+            var fileName = fileSystemService.GetFileName(infPath);
 
-            if (StorageFileNameKeywords.Any(keyword => fileName.Contains(keyword)))
+            if (StorageDriverNames.Matches(fileName))
             {
                 logService.LogInformation($"Storage driver detected (filename): {fileSystemService.GetFileName(infPath)}");
                 return true;

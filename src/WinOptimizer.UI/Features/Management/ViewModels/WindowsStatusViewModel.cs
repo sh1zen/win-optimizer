@@ -29,19 +29,20 @@ public partial class WindowsStatusViewModel : UtilityViewModel
     [NotifyCanExecuteChangedFor(nameof(RunCommand))]
     public partial bool RepairVerificationPending { get; private set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasReport), nameof(ShowReport), nameof(ReportTitle), nameof(ReportSummary), nameof(ReportSeverity), nameof(ReportIcon), nameof(ReportActionLabel))]
+    [NotifyPropertyChangedFor(nameof(HasReport), nameof(ShowReport), nameof(ShowReportCard), nameof(ReportTitle), nameof(ReportSummary), nameof(ReportSeverity), nameof(ReportIcon), nameof(ReportActionLabel))]
     [NotifyPropertyChangedFor(nameof(NeedsRepair), nameof(ReportHealthNote), nameof(ProblemCount), nameof(ProblemCategory), nameof(FileIntegrityNote))]
+    [NotifyPropertyChangedFor(nameof(AffectedComponentIdentities), nameof(HasAffectedComponentIdentities))]
     [NotifyCanExecuteChangedFor(nameof(RunCommand))]
     public partial WindowsServicingReport? Report { get; private set; }
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasStoreScan), nameof(StoreScanSummary))]
     public partial WindowsServicingReport? StoreScanReport { get; private set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsOperationRunning), nameof(OperationLabel), nameof(ProgressTitle))]
-    [NotifyPropertyChangedFor(nameof(IsDiagnosing), nameof(ShowReport), nameof(ReportActionLabel))]
-    [NotifyPropertyChangedFor(nameof(ProgressCaption), nameof(IsProgressIndeterminate))]
+    [NotifyPropertyChangedFor(nameof(ActiveAction), nameof(IsOperationRunning), nameof(OperationLabel), nameof(ProgressTitle))]
+    [NotifyPropertyChangedFor(nameof(IsDiagnosing), nameof(ShowReport), nameof(ShowReportCard), nameof(ReportActionLabel))]
+    [NotifyPropertyChangedFor(nameof(ProgressCaption), nameof(ProgressPercent), nameof(IsProgressIndeterminate))]
     [NotifyCanExecuteChangedFor(nameof(CancelOperationCommand))]
-    public partial WindowsServicingAction? ActiveAction { get; private set; }
+    private partial WindowsServicingRequest? ActiveRequest { get; set; }
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProgressTitle), nameof(ProgressCaption), nameof(ProgressPercent), nameof(IsProgressIndeterminate))]
     public partial WindowsServicingProgress? OperationProgress { get; private set; }
@@ -51,25 +52,37 @@ public partial class WindowsStatusViewModel : UtilityViewModel
     public partial bool IsCancelling { get; private set; }
 
     public bool HasReport => Report != null;
+    public WindowsServicingAction? ActiveAction => ActiveRequest?.Action;
     public bool IsDiagnosing => ActiveAction == WindowsServicingAction.Diagnosis;
     public bool ShowReport => HasReport && !IsDiagnosing;
+    public bool ShowReportCard => ShowReport && ActiveAction != WindowsServicingAction.Repair;
     public bool IsOperationRunning => ActiveAction.HasValue;
-    public string OperationLabel => GetActionLabel(ActiveAction);
+    public string OperationLabel => ActiveRequest is { AllowWindowsUpdate: true }
+        ? Text("WindowsStatus_WindowsUpdateRepair") : GetActionLabel(ActiveAction);
     public string ProgressTitle => OperationProgress is { } progress ? Text("WindowsStatus_Step" + progress.Step) : OperationLabel;
-    public string ProgressCaption => IsCancelling ? Text(ActiveAction == WindowsServicingAction.Repair
-        ? "WindowsStatus_StopAfterRepairStep" : "Progress_Cancelling")
+    public string ProgressCaption => IsCancelling ? Text("Progress_Cancelling")
         : ActiveAction == WindowsServicingAction.Diagnosis ? DiagnosisProgressCaption()
+        : ActiveAction == WindowsServicingAction.Repair ? RepairProgressCaption()
         : ActiveAction == WindowsServicingAction.AnalyzeStore
             ? OperationProgress?.OverallPercent is { } percent ? (Math.Floor(percent) / 100).ToString("P0", CultureInfo.CurrentCulture) : ""
         : OperationProgress is { } progress ? $"{progress.Completed:N0} / {progress.Total:N0}" : "";
-    public double ProgressPercent => OperationProgress?.OverallPercent ??
-        (OperationProgress is { Total: > 0 } progress ? 100.0 * progress.Completed / progress.Total : 0);
+    public double ProgressPercent => ActiveAction == WindowsServicingAction.Repair ? OperationProgress?.StepPercent ?? 0
+        : OperationProgress?.OverallPercent ?? (OperationProgress is { Total: > 0 } progress ? 100.0 * progress.Completed / progress.Total : 0);
     public bool IsProgressIndeterminate => ActiveAction switch
     {
         WindowsServicingAction.Diagnosis => false,
+        WindowsServicingAction.Repair => OperationProgress?.StepPercent == null,
         WindowsServicingAction.AnalyzeStore => OperationProgress?.OverallPercent == null,
         _ => OperationProgress is not { Total: > 1 }
     };
+
+    private string RepairProgressCaption()
+    {
+        if (OperationProgress is not { Total: > 0 } progress) return "";
+        var culture = CultureInfo.CurrentCulture;
+        var stepCount = string.Format(culture, Text("WindowsStatus_RepairStepCount"), progress.Completed + 1, progress.Total);
+        return progress.StepPercent is { } percent ? $"{stepCount} · {(Math.Floor(percent) / 100).ToString("P0", culture)}" : stepCount;
+    }
 
     private string DiagnosisProgressCaption()
     {
@@ -94,7 +107,6 @@ public partial class WindowsStatusViewModel : UtilityViewModel
     public string ComponentStoreLabel => Text("WindowsStatus_ComponentStore");
     public string RefreshStoreLabel => Text("Button_Refresh");
     public string DeleteStoreComponentsLabel => Text("Button_Delete");
-    public string RepairLabel => Text("WindowsStatus_Repair");
     public string ReportRepairLabel => Text("WindowsStatus_RepairShort");
     public string CleanupLabel => Text("WindowsStatus_Cleanup");
     public string CleanupDescription => Text("WindowsStatus_CleanupDescription");
@@ -115,7 +127,7 @@ public partial class WindowsStatusViewModel : UtilityViewModel
     {
         WindowsServicingAction.Diagnosis => DiagnosisLabel,
         WindowsServicingAction.AnalyzeStore => AnalyzeLabel,
-        WindowsServicingAction.Repair => RepairLabel,
+        WindowsServicingAction.Repair => ReportRepairLabel,
         WindowsServicingAction.Cleanup => CleanupLabel,
         _ => ""
     };
@@ -140,6 +152,7 @@ public partial class WindowsStatusViewModel : UtilityViewModel
         { State: WindowsServicingState.NeedsAttention, Request.Action: WindowsServicingAction.Repair } => Text("WindowsStatus_StateRepairIncomplete"),
         { State: WindowsServicingState.NeedsAttention, Request.Action: WindowsServicingAction.Cleanup, ImageHealth: WindowsImageHealth.Repairable } => Text("WindowsStatus_StateCleanupNeedsRepair"),
         { State: WindowsServicingState.NeedsAttention, Request.Action: WindowsServicingAction.Diagnosis } when NeedsRepair => Text("WindowsStatus_StateRepairable"),
+        { State: WindowsServicingState.Completed, Request: { Action: WindowsServicingAction.Repair, SkipSfc: true } } => Text("WindowsStatus_StoreRepairCompleted"),
         { State: WindowsServicingState.Completed, Request.Action: WindowsServicingAction.Diagnosis or WindowsServicingAction.Repair } => Text("WindowsStatus_HealthVerified"),
         _ => Text("WindowsStatus_State" + Report.State)
     };
@@ -158,7 +171,10 @@ public partial class WindowsStatusViewModel : UtilityViewModel
         { DetectedProblems: var count } => string.Format(Text("WindowsStatus_DetectedProblemCount"), count),
         _ => Text("WindowsStatus_ComponentCountUnavailable")
     };
-    public string ProblemCategory => HasStoreProblems ? StoreFindings?.SingleComponentName ?? Text("WindowsStatus_ProblemCategory") : "";
+    public IReadOnlyList<string> AffectedComponentIdentities => HasStoreProblems ? StoreFindings?.AffectedComponentIdentities ?? [] : [];
+    public bool HasAffectedComponentIdentities => AffectedComponentIdentities.Count > 0;
+    public string ProblemCategory => HasStoreProblems && !HasAffectedComponentIdentities
+        ? StoreFindings?.SingleComponentName ?? Text("WindowsStatus_ProblemCategory") : "";
     public bool HasStoreScan => StoreScanReport != null;
     public string StoreScanSummary
     {
@@ -250,23 +266,31 @@ public partial class WindowsStatusViewModel : UtilityViewModel
                 Message = Text(request.ResetBase ? "WindowsStatus_ConfirmResetBase" : action == WindowsServicingAction.Repair ? "WindowsStatus_ConfirmRepair" : "WindowsStatus_ConfirmCleanup"),
                 CheckboxText = request.ResetBase ? Text("WindowsStatus_ResetBaseAcknowledgement") : null,
                 CheckboxInitiallyChecked = false,
-                ConfirmButtonText = action == WindowsServicingAction.Repair ? RepairLabel : CleanupLabel,
+                SwitchText = action == WindowsServicingAction.Repair ? Text("WindowsStatus_IncludeSfc") : null,
+                ConfirmButtonText = action == WindowsServicingAction.Repair ? ReportRepairLabel : CleanupLabel,
                 CancelButtonText = Text("Button_Cancel")
             });
             if (!confirmation.Confirmed || request.ResetBase && !confirmation.CheckboxChecked) return;
+            if (action == WindowsServicingAction.Repair) request = request with { SkipSfc = !confirmation.SwitchOn };
         }
         var task = _tasks.CurrentTaskCancellationSource ?? throw new InvalidOperationException("The servicing task was not started.");
         if (action is WindowsServicingAction.Repair or WindowsServicingAction.Cleanup) StoreScanReport = null;
         WindowsServicingReport report;
         _activeTask = task;
-        ActiveAction = action;
-        try
+        Task<WindowsServicingReport> RunAttemptAsync(WindowsServicingRequest attempt)
         {
+            OperationProgress = null;
+            ActiveRequest = attempt;
             var progress = new Progress<WindowsServicingProgress>(value =>
             {
-                if (ReferenceEquals(_activeTask, task) && !task.IsCancellationRequested) OperationProgress = value;
+                if (ReferenceEquals(ActiveRequest, attempt) && !task.IsCancellationRequested) OperationProgress = value;
             });
-            report = await _service.RunAsync(request, progress, task.Token);
+            return _service.RunAsync(attempt, progress, task.Token);
+        }
+
+        try
+        {
+            report = await RunAttemptAsync(request);
             if (action is WindowsServicingAction.Diagnosis or WindowsServicingAction.Repair)
                 RepairVerificationPending = report.RepairVerificationPending;
             if (action == WindowsServicingAction.Repair && !task.IsCancellationRequested && report is
@@ -281,8 +305,7 @@ public partial class WindowsStatusViewModel : UtilityViewModel
                 });
                 if (consent.Confirmed && !task.IsCancellationRequested)
                 {
-                    OperationProgress = null;
-                    report = await _service.RunAsync(request with { AllowWindowsUpdate = true }, progress, task.Token);
+                    report = await RunAttemptAsync(request with { AllowWindowsUpdate = true });
                     RepairVerificationPending = report.RepairVerificationPending;
                 }
             }
@@ -292,7 +315,7 @@ public partial class WindowsStatusViewModel : UtilityViewModel
         finally
         {
             _activeTask = null;
-            ActiveAction = null;
+            ActiveRequest = null;
             OperationProgress = null;
             IsCancelling = false;
         }

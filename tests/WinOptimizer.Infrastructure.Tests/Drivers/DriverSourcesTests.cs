@@ -9,6 +9,8 @@ using WinOptimizer.Core.Features.Drivers.Models;
 using WinOptimizer.Infrastructure.Features.Drivers;
 using WinOptimizer.Infrastructure.Features.Common.Services;
 using Xunit;
+using WinOptimizer.Infrastructure.Features.Hardware;
+using WinOptimizer.Infrastructure.Features.Hardware.Drivers;
 
 namespace WinOptimizer.Infrastructure.Tests.Drivers;
 

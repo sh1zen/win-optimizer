@@ -158,10 +158,12 @@ public sealed class WindowsStatusViewModelTests : IDisposable
     }
 
     [Theory]
-    [InlineData(WindowsServicingState.Failed, false, 1, 1)]
-    [InlineData(WindowsServicingState.Failed, true, 2, 1)]
-    [InlineData(WindowsServicingState.RestartRequired, true, 1, 0)]
-    public async Task WindowsUpdateRequiresSeparateConsentAndIsTriedAtMostOnce(WindowsServicingState localState, bool consent, int attempts, int prompts)
+    [InlineData(WindowsServicingState.Failed, false, true, 1, 1)]
+    [InlineData(WindowsServicingState.Failed, true, true, 2, 1)]
+    [InlineData(WindowsServicingState.Failed, true, false, 2, 1)]
+    [InlineData(WindowsServicingState.RestartRequired, true, true, 1, 0)]
+    public async Task WindowsUpdateRequiresSeparateConsentAndKeepsTheSfcChoice(WindowsServicingState localState, bool consent,
+        bool includeSfc, int attempts, int prompts)
     {
         var requests = new List<WindowsServicingRequest>();
         _service.Setup(service => service.RunAsync(It.IsAny<WindowsServicingRequest>(), It.IsAny<IProgress<WindowsServicingProgress>>(), It.IsAny<CancellationToken>()))
@@ -172,6 +174,8 @@ public sealed class WindowsStatusViewModelTests : IDisposable
                 return new WindowsServicingReport(request, DateTimeOffset.Now, localState, WindowsImageHealth.Unknown, [])
                 { RepairVerificationPending = true };
             });
+        _dialogs.Setup(dialog => dialog.ShowConfirmationAsync(It.Is<ConfirmationRequest>(value => value.Message == "WindowsStatus_ConfirmRepair")))
+            .ReturnsAsync(new ConfirmationResponse { Confirmed = true, SwitchOn = includeSfc });
         _dialogs.Setup(dialog => dialog.ShowConfirmationAsync(It.Is<ConfirmationRequest>(value => value.Message == "WindowsStatus_WindowsUpdateAllowed")))
             .ReturnsAsync(new ConfirmationResponse { Confirmed = consent });
         using var vm = Create();
@@ -180,9 +184,12 @@ public sealed class WindowsStatusViewModelTests : IDisposable
 
         Assert.Equal(attempts, requests.Count);
         Assert.False(requests[0].AllowWindowsUpdate);
+        Assert.All(requests, request => Assert.Equal(!includeSfc, request.SkipSfc));
         Assert.Equal(consent && prompts > 0, vm.Report!.Request.AllowWindowsUpdate);
         Assert.False(vm.NeedsRepair);
         Assert.True(vm.RepairVerificationPending);
+        _dialogs.Verify(dialog => dialog.ShowConfirmationAsync(It.Is<ConfirmationRequest>(value =>
+            value.Message == "WindowsStatus_ConfirmRepair" && value.SwitchText == "WindowsStatus_IncludeSfc" && value.SwitchInitiallyOn)), Times.Once);
         _dialogs.Verify(dialog => dialog.ShowConfirmationAsync(It.Is<ConfirmationRequest>(value =>
             value.Message == "WindowsStatus_WindowsUpdateAllowed" && value.ConfirmButtonText == "Button_Download")), Times.Exactly(prompts));
     }

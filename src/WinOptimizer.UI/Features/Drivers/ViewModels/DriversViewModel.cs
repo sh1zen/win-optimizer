@@ -12,6 +12,7 @@ using WinOptimizer.Core.Features.Drivers.Models;
 using WinOptimizer.Core.Features.Drivers.Services;
 using WinOptimizer.UI.Features.Common.Interfaces;
 using WinOptimizer.UI.Features.Common.Models;
+using WinOptimizer.Core.Features.Hardware.Drivers;
 
 namespace WinOptimizer.UI.Features.Drivers.ViewModels;
 
@@ -129,7 +130,7 @@ public partial class DriversViewModel : ObservableObject, IDisposable
         {
             if (_report is not { } report) return Notices;
             var details = string.Join(Environment.NewLine,
-                report.Sources.Select(source => $"{DriverSourceNames.Get(source.Source)} · {Text("Drivers_Source_" + source.State)}")
+                report.Sources.Select(source => $"{DriverSourceCatalog.GetName(source.Source)} · {Text("Drivers_Source_" + source.State)}")
                     .Concat(HasNotices ? [Notices] : []));
             return details.Length > 0 ? details : CoverageSummary;
         }
@@ -324,7 +325,7 @@ public partial class DriversViewModel : ObservableObject, IDisposable
             return $"{overview}\n{Text("Drivers_HardwareIds")}: {update.HardwareId}\nID: {update.Id}";
         var sourceLines = catalog.References.SelectMany(reference => new[]
         {
-            $"{DriverSourceNames.Get(reference.Source)} · {reference.Id} · {reference.Revision} · {reference.RetrievedAt.LocalDateTime:g}",
+            $"{DriverSourceCatalog.GetName(reference.Source)} · {reference.Id} · {reference.Revision} · {reference.RetrievedAt.LocalDateTime:g}",
             reference.LandingPage?.AbsoluteUri ?? "", reference.Descriptor?.AbsoluteUri ?? "",
             string.Join("\n", reference.Payloads.Select(url => url.AbsoluteUri))
         });
@@ -372,9 +373,8 @@ public partial class DriversViewModel : ObservableObject, IDisposable
         var relations = match.Comparisons.Select(item => Text("Drivers_Version_" + item.VersionRelation)).Distinct();
         return string.Join(" · ", new[]
         {
-            string.Join(", ", catalog.References.Select(reference => DriverSourceNames.Get(reference.Source)).Distinct()),
-            catalog.Branch, catalog.References.All(reference => reference.Source is DriverSources.Nvidia or DriverSources.Amd or
-                DriverSources.Intel or DriverSources.Realtek) ? Text("Drivers_GenericAlternative") : "",
+            string.Join(", ", catalog.References.Select(reference => DriverSourceCatalog.GetName(reference.Source)).Distinct()),
+            catalog.Branch, catalog.References.All(reference => DriverSourceCatalog.IsComponentVendor(reference.Source)) ? Text("Drivers_GenericAlternative") : "",
             catalog.OemRecommended ? Text("Drivers_OemRecommendation") : "",
             string.Join(", ", match.Devices.Select(device => device.Name).Distinct()),
             versions,
@@ -406,7 +406,7 @@ public partial class DriversViewModel : ObservableObject, IDisposable
             .OrderByDescending(match => match.Applicability).Select(CandidateRow));
         if (report.Sources.Count > 0) AddGroup("Drivers_Sources", report.Sources.Select(outcome =>
         {
-            var name = DriverSourceNames.Get(outcome.Source);
+            var name = DriverSourceCatalog.GetName(outcome.Source);
             string Coverage() => $"{Text("Drivers_Source_" + outcome.State)} · {outcome.Records:N0}";
             return new DriverResultItem(name, "", null,
                 () => string.Join("\n", new[] { Coverage() }.Concat(outcome.Notices)), null, _localization, _dialogs,

@@ -37,6 +37,12 @@ public sealed record ConfirmationRequest
     /// </summary>
     public bool CheckboxInitiallyChecked { get; init; } = true;
 
+    /// <summary>Label for an optional switch. A null value hides the switch.</summary>
+    public string? SwitchText { get; init; }
+
+    /// <summary>Initial state of the optional switch.</summary>
+    public bool SwitchInitiallyOn { get; init; } = true;
+
     /// <summary>
     /// Gets the text for the confirm (primary) button. Defaults to "OK".
     /// </summary>

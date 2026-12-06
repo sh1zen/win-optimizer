@@ -4,7 +4,7 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using WinOptimizer.Core.Features.Utilities;
 
-namespace WinOptimizer.Infrastructure.Features.Utilities;
+namespace WinOptimizer.Infrastructure.Features.Hardware.Asus;
 
 internal interface IAsusChargeDevice
 {
@@ -56,8 +56,11 @@ internal sealed class AsusChargeDevice : IAsusChargeDevice
 
 internal sealed class AsusBatteryFirmware(IAsusChargeDevice device) : IBatteryFirmwareProvider
 {
-    public bool Matches(string manufacturer) => manufacturer.Contains("ASUS", StringComparison.OrdinalIgnoreCase) ||
-        manufacturer.Contains("ASUSTeK", StringComparison.OrdinalIgnoreCase);
+    internal static BatteryManufacturerRule Support { get; } = new(BatteryManufacturer.Asus, name => name.Contains("ASUS") || name.Contains("ASUSTEK"), new(
+        "ASUS System Control Interface + MyASUS", new("https://www.asus.com/support/download-center/"),
+        new("https://www.asus.com/support/faq/1045651/"), BatterySupportSetupKind.DriverAndUtility));
+
+    public BatteryManufacturer Manufacturer => BatteryManufacturer.Asus;
     public FirmwareChargeState Read()
     {
         try

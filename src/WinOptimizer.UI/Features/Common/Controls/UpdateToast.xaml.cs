@@ -13,6 +13,7 @@ public sealed partial class UpdateToast : UserControl
         new PropertyMetadata(null, OnViewModelChanged));
 
     private readonly DispatcherQueueTimer _dismissTimer;
+    private readonly FontIconSource _downloadIconSpace = new() { Glyph = "\u2003", FontSize = 16 };
     private UpdateCheckViewModel? _subscribedModel;
 
     public UpdateCheckViewModel? ViewModel
@@ -41,6 +42,8 @@ public sealed partial class UpdateToast : UserControl
         var toast = (UpdateToast)sender;
         if (toast.IsLoaded) toast.Observe((UpdateCheckViewModel?)args.NewValue);
     }
+
+    private IconSource? GetNotificationIcon(bool isDownloading) => isDownloading ? _downloadIconSpace : null;
 
     /// <summary>Observes new notices only while the toast is part of the shell.</summary>
     private void Observe(UpdateCheckViewModel? viewModel)

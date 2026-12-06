@@ -18,7 +18,7 @@ internal sealed class WindowsServicingService(IWindowsServicingBackend backend, 
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!Enum.IsDefined(request.Action) || request.ResetBase && request.Action != WindowsServicingAction.Cleanup ||
-            request.AllowWindowsUpdate && request.Action != WindowsServicingAction.Repair)
+            (request.AllowWindowsUpdate || request.SkipSfc) && request.Action != WindowsServicingAction.Repair)
             throw new ArgumentException("Invalid Windows servicing action or options.");
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -41,7 +41,7 @@ internal sealed class WindowsServicingService(IWindowsServicingBackend backend, 
                 await backend.SetRepairPendingAsync(true).ConfigureAwait(false);
                 repairPending = true;
             }
-            var steps = Plan(request.Action);
+            var steps = Plan(request);
             using var diagnosis = request.Action == WindowsServicingAction.Diagnosis
                 ? new WindowsDiagnosisProgress(clock, steps, _diagnosisDurations, progress) : null;
             foreach (var step in steps)
@@ -51,21 +51,20 @@ internal sealed class WindowsServicingService(IWindowsServicingBackend backend, 
                 if (diagnosis != null) diagnosis.StartStep(results.Count);
                 else progress?.Report(stepProgress);
                 Action<double>? nativeProgress = diagnosis == null || progress == null ? null : diagnosis.OnNativeProgress;
-                if (step == WindowsServicingStep.AnalyzeStore && progress != null)
+                if (progress != null && request.Action is WindowsServicingAction.Repair or WindowsServicingAction.AnalyzeStore)
                 {
                     var lastPercent = 0d;
                     nativeProgress = percent =>
                     {
                         if (!(percent > lastPercent && percent <= 100)) return;
                         lastPercent = percent;
-                        progress.Report(stepProgress with { OverallPercent = percent });
+                        progress.Report(request.Action == WindowsServicingAction.Repair
+                            ? stepProgress with { StepPercent = percent }
+                            : stepProgress with { OverallPercent = percent });
                     };
                 }
                 WindowsServicingStepResult result;
-                // Let Windows finish an active repair before honoring cancellation or closing the app.
-                var stepToken = step is WindowsServicingStep.RestoreHealth or WindowsServicingStep.RepairFiles
-                    ? CancellationToken.None : cancellationToken;
-                try { result = await backend.RunStepAsync(step, request, stepToken, nativeProgress).ConfigureAwait(false); }
+                try { result = await backend.RunStepAsync(step, request, cancellationToken, nativeProgress).ConfigureAwait(false); }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 { return Report(WindowsServicingState.Cancelled); }
                 catch (Exception ex) when (ex is UtilityOperationException or IOException or UnauthorizedAccessException or
@@ -93,7 +92,7 @@ internal sealed class WindowsServicingService(IWindowsServicingBackend backend, 
 
             var files = results[^1].FileIntegrity;
             var problemFound = health is WindowsImageHealth.Repairable or WindowsImageHealth.NonRepairable || files == WindowsFileIntegrity.Corrupt;
-            var verified = health != WindowsImageHealth.Unknown && files != WindowsFileIntegrity.Unknown;
+            var verified = health != WindowsImageHealth.Unknown && (request.SkipSfc || files != WindowsFileIntegrity.Unknown);
             if (repairPending && verified && (!problemFound || request.Action == WindowsServicingAction.Diagnosis))
             {
                 await backend.SetRepairPendingAsync(false).ConfigureAwait(false);
@@ -106,13 +105,14 @@ internal sealed class WindowsServicingService(IWindowsServicingBackend backend, 
     }
 
     /// <summary>Repair uses the component store before SFC; component cleanup is an independent workflow.</summary>
-    private static WindowsServicingStep[] Plan(WindowsServicingAction action) => action switch
+    private static WindowsServicingStep[] Plan(WindowsServicingRequest request) => request.Action switch
     {
         WindowsServicingAction.Diagnosis => [WindowsServicingStep.ScanHealth, WindowsServicingStep.VerifyFiles],
         WindowsServicingAction.AnalyzeStore => [WindowsServicingStep.AnalyzeStore],
+        WindowsServicingAction.Repair when request.SkipSfc => [WindowsServicingStep.RestoreHealth],
         WindowsServicingAction.Repair => [WindowsServicingStep.RestoreHealth, WindowsServicingStep.RepairFiles, WindowsServicingStep.VerifyFiles],
         WindowsServicingAction.Cleanup => [WindowsServicingStep.CheckHealth, WindowsServicingStep.Cleanup],
-        _ => throw new ArgumentOutOfRangeException(nameof(action))
+        _ => throw new ArgumentOutOfRangeException(nameof(request))
     };
 }
 

@@ -131,9 +131,11 @@ public sealed class DriversViewModelTests : IDisposable
         _preferences.Setup(x => x.SetPreferenceAsync("Drivers", It.IsAny<DriverScanOptions>()))
             .Callback<string, DriverScanOptions>((_, value) => written = value).Returns(pending.Task);
         await _settings.LoadAsync();
-        Assert.False(_settings.GameReady);
+        var channel = _settings.ChannelChoices.Single(item => item.Name == "Game Ready");
+        Assert.False(channel.Enabled);
+        Assert.True(_settings.ChannelChoices.Single(item => item.Name == "Studio").Enabled);
         _settings.OnlyWhqlUpdates = false;
-        _settings.GameReady = true;
+        channel.Enabled = true;
         Assert.True(_settings.Options.OnlyWhqlUpdates);
         _settings.SourceChoices.Single(item => item.Source == DriverSources.Asus).Enabled = false;
         pending.SetResult(OperationResult.Succeeded());
@@ -144,6 +146,7 @@ public sealed class DriversViewModelTests : IDisposable
         using var reopened = new DriverSettingsViewModel(_preferences.Object, _localization.Object, _scanner.Object);
         Assert.True(await reopened.LoadAsync());
         Assert.Equal(written, reopened.Options);
+        Assert.All(reopened.ChannelChoices, item => Assert.True(item.Enabled));
         Assert.False(reopened.SourceChoices.Single(item => item.Source == DriverSources.Asus).Enabled);
     }
 

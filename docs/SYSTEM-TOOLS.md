@@ -42,12 +42,19 @@ Select **Apply limit** to write the settings. The page displays the confirmed
 firmware values and available health, capacity, and power measurements. Open the
 page again after reconnecting AC power to check whether charging has stopped. If
 the battery is still charging above the reported limit, the page shows a warning
-and links to the manufacturer's instructions. Acer Battery Health Mode offers
-fixed 80% and 100% settings. **Resume charging** displays **Firmware-controlled**
-when the device manages the restart threshold.
+and links to the manufacturer's instructions. Choose **80%** to limit charging
+and **100%** to restore full charging when the device offers those choices.
+Compatible LG laptops offer both choices through LG Platform Manager.
+Compatible Dynabook and Toshiba laptops offer **80%** through BIOS Eco Charge Mode.
+Compatible Surface devices offer **80%** when the battery driver reports fixed
+charge mode. Use the Surface app to return to adaptive charging.
+Compatible MSI models also offer 60%. **Resume charging** displays
+**Firmware-controlled** when the device manages the restart threshold.
 
 Support depends on the device, firmware, and drivers. See
 [battery support and firmware requirements](../src/WinOptimizer.Infrastructure/Features/Utilities/README.md).
+On a compatible Samsung Galaxy Book, use the battery protection controls in
+[Samsung Settings or Book Settings](https://www.samsung.com/us/support/troubleshoot/TSG10001493/).
 
 ## Check network connections
 
@@ -82,12 +89,21 @@ for sort options, open-file queries, and network traffic.
 Open **Repair** in the sidebar and select **Diagnose** for a full diagnosis.
 Follow each phase in the progress card on **Results**. The report appears on
 the same page at completion. It summarizes the outcome and shows the next step.
-A full diagnosis can show how many components are affected
-and identify the component when Windows reports a single one. The analysis can
-also show the component store size and whether Windows recommends cleanup.
+The report shows the component identities that Windows provides in a scrollable
+list below the count. If Windows cannot identify every affected component, the
+report shows the number of detected problems. The analysis can also show the
+component store size and whether Windows recommends cleanup.
 Cancelling returns to the overview and shows a notification once the operation
 stops. Windows keeps the changes made by completed commands.
-Use **Repair** in a report that recommends it.
+Use **Repair** in a report that recommends it. In the confirmation, leave SFC
+on to repair and verify protected system files after DISM. Turn it off to run
+DISM only. The progress card replaces the diagnosis report during repair.
+It shows the current step and the percentage that DISM or SFC reports for it.
+The bar animates while it waits for a percentage. If you allow the retry through
+Windows Update, the card identifies the new attempt.
+The repair report appears when the operation finishes.
+Use **Cancel** to interrupt the active repair phase and skip the remaining phases.
+Run **Diagnose** again before starting another repair.
 Return to the overview to run **Diagnose** again or reopen the latest report.
 Repair and component cleanup require confirmation. Select the **Info** icon
 next to the page title for requirements, log locations, and Microsoft's repair guidance.

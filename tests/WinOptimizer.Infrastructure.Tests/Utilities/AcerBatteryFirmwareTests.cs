@@ -4,6 +4,10 @@ using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Utilities;
 using WinOptimizer.Infrastructure.Features.Utilities;
 using Xunit;
+using WinOptimizer.Infrastructure.Features.Hardware;
+using WinOptimizer.Infrastructure.Features.Hardware.Acer;
+using WinOptimizer.Infrastructure.Features.Hardware.Dell;
+using WinOptimizer.Infrastructure.Features.Hardware.Hp;
 
 namespace WinOptimizer.Infrastructure.Tests.Utilities;
 
@@ -185,8 +189,12 @@ public sealed class AcerBatteryFirmwareTests
     [InlineData("Acer", true)]
     [InlineData("ACER INC.", true)]
     [InlineData("Dell Inc.", false)]
-    public void MatchesOnlyAcer(string manufacturer, bool expected) =>
-        Assert.Equal(expected, new AcerBatteryFirmware(new AcerWmiFake()).Matches(manufacturer));
+    public void CatalogSelectsTheAcerProviderOnlyForAcer(string manufacturer, bool expected)
+    {
+        var firmware = new AcerBatteryFirmware(new AcerWmiFake());
+        var catalog = new BatteryModelCatalog([firmware]);
+        Assert.Same(expected ? firmware : null, catalog.Resolve(manufacturer, "Laptop").Firmware);
+    }
 
     /// <summary>Exercises production discovery, mode guards, writing and readback against a fake WMI boundary.</summary>
     private static BatteryChargeService Service(AcerWmiFake wmi, WinOptimizerMode mode = WinOptimizerMode.Normal)
@@ -194,12 +202,15 @@ public sealed class AcerBatteryFirmwareTests
         var applicationMode = new Mock<IApplicationModeService>();
         applicationMode.SetupGet(value => value.CurrentMode).Returns(mode);
         applicationMode.Setup(value => value.BeginSystemOperation()).Returns(Mock.Of<IDisposable>());
-        return new(wmi, [new DellBatteryFirmware(wmi), new HpBatteryFirmware(wmi), new AcerBatteryFirmware(wmi)], applicationMode.Object);
+        return new(wmi, new BatteryModelCatalog([new DellBatteryFirmware(wmi), new HpBatteryFirmware(wmi), new AcerBatteryFirmware(wmi)]), applicationMode.Object);
     }
 
     /// <summary>Models Acer's named method outputs and checks instance selection, argument types and masks.</summary>
     private sealed class AcerWmiFake : IBatteryWmi
     {
+        public IReadOnlyDictionary<string, object?> InvokeWithStringArgument(string scope, string className, string method,
+            string argument, string instanceName) => throw new InvalidOperationException("Unexpected positional WMI method.");
+
         public bool HasBattery { get; init; } = true;
         public bool HasEndpoint { get; init; } = true;
         public bool Active { get; init; } = true;

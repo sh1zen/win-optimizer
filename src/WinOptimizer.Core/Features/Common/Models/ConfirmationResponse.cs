@@ -16,4 +16,7 @@ public sealed record ConfirmationResponse
     /// Only relevant if the ConfirmationRequest had CheckboxText.
     /// </summary>
     public bool CheckboxChecked { get; init; }
+
+    /// <summary>Final state of the optional switch.</summary>
+    public bool SwitchOn { get; init; }
 }

@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <!-- Preserve the apphost compatibility setting for CET-capable processors on older Windows builds.
+         The original reports hit a CoreCLR FailFast before Main in win-optimizer #356 and #648.
+         See dotnet/runtime#110920 and https://learn.microsoft.com/en-us/dotnet/core/compatibility/interop/9.0/cet-support.
+         The apphost and companions built from it do not opt in to CET shadow-stack enforcement. -->
+    <CETCompat>false</CETCompat>
+  </PropertyGroup>
+</Project>

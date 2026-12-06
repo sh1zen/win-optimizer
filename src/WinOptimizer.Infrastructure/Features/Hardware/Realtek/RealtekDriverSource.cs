@@ -1,10 +1,14 @@
 using WinOptimizer.Core.Features.Drivers.Models;
+using WinOptimizer.Infrastructure.Features.Drivers;
 
-namespace WinOptimizer.Infrastructure.Features.Drivers;
+namespace WinOptimizer.Infrastructure.Features.Hardware.Realtek;
 
 /// <summary>Collects public PCIe Ethernet releases and exposes the publisher's interactive download step.</summary>
 internal sealed class RealtekDriverSource(OfficialDriverHttp http) : OfficialDriverSource(http, DriverSources.Realtek)
 {
+    internal static DriverDistributionRule DistributionRule { get; } = new(
+        host => host is "www.realtek.com" or "www.realtek.com.tw");
+
     protected override Uri SupportPage { get; } = new("https://www.realtek.com/Download/List?cate_id=584");
     private static readonly Uri AudioPage = new("https://www.realtek.com/Download/List?cate_id=593");
     private static readonly System.Text.RegularExpressions.Regex EthernetId = Rx(@"^PCI\\VEN_10EC&DEV_(?:8125|8126|8127|8168|8169)\b");

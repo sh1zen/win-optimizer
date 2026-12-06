@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Drivers.Models;
+using WinOptimizer.Infrastructure.Features.Hardware;
 
 namespace WinOptimizer.Infrastructure.Features.Drivers;
 
@@ -28,45 +29,16 @@ internal sealed class OfficialDriverHttp(HttpClient client, string? cacheDirecto
         public string Text => Encoding.UTF8.GetString(Body);
     }
 
-    internal static bool Approved(DriverSources source, Uri url)
-    {
-        if (!url.IsAbsoluteUri || url.Scheme != Uri.UriSchemeHttps || !url.IsDefaultPort ||
-            url.UserInfo.Length != 0 || url.HostNameType != UriHostNameType.Dns) return false;
-        var host = url.IdnHost;
-        return source switch
-        {
-            DriverSources.MicrosoftCatalog => host is "www.catalog.update.microsoft.com" or "catalog.update.microsoft.com" or
-                "download.windowsupdate.com" or "download.microsoft.com" || host.EndsWith(".download.windowsupdate.com", StringComparison.Ordinal) ||
-                host.EndsWith(".dl.delivery.mp.microsoft.com", StringComparison.Ordinal),
-            DriverSources.Nvidia => host is "www.nvidia.com" or "gfwsl.geforce.com" or "us.download.nvidia.com" or
-                "international.download.nvidia.com" or "download.nvidia.com" or "www.geforce.com",
-            DriverSources.Amd => host is "www.amd.com" or "drivers.amd.com" or "download.amd.com",
-            DriverSources.Intel => host is "www.intel.com" or "downloadmirror.intel.com" or "downloadcenter.intel.com",
-            DriverSources.Realtek => host is "www.realtek.com" or "www.realtek.com.tw",
-            DriverSources.Asus => host is "www.asus.com" or "rog.asus.com" or "dlcdnets.asus.com" or "dlcdn.asus.com",
-            DriverSources.Msi => host is "www.msi.com" or "download.msi.com",
-            DriverSources.Gigabyte => host is "www.gigabyte.com" or "download.gigabyte.com" or
-                "download1.gigabyte.com" or "download2.gigabyte.com",
-            DriverSources.AsRock => host is "www.asrock.com" or "pg.asrock.com" or "download.asrock.com" or "download.asrock.com.cn",
-            DriverSources.Dell => host is "www.dell.com" or "downloads.dell.com" or "dl.dell.com",
-            DriverSources.Hp => host is "support.hp.com" or "hpia.hpcloud.hp.com" or "ftp.hp.com" or "ftp.ext.hp.com",
-            DriverSources.Lenovo => host is "pcsupport.lenovo.com" or "download.lenovo.com" or "support.lenovo.com",
-            DriverSources.Acer => host is "www.acer.com" or "global-download.acer.com",
-            _ => false
-        };
-    }
-
     internal async Task<HttpResponseMessage> SendAsync(DriverSources source, Uri url, CancellationToken ct,
         string? form = null, string? tag = null, DateTimeOffset? modified = null)
     {
         for (var redirects = 0; redirects <= 5; redirects++)
         {
-            if (!Approved(source, url)) throw new DriverScanException($"Unapproved {source} distribution destination: {url.Host}.");
+            if (!DriverDistributionPolicy.Approved(source, url)) throw new DriverScanException($"Unapproved {source} distribution destination: {url.Host}.");
             using var request = new HttpRequestMessage(form is null ? HttpMethod.Get : HttpMethod.Post, url);
             request.Headers.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36");
             request.Headers.AcceptLanguage.ParseAdd("en-US");
-            if (source == DriverSources.Amd && url.Host == "drivers.amd.com") request.Headers.Referrer = new("https://www.amd.com/");
-            if (source == DriverSources.MicrosoftCatalog) request.Headers.Referrer = new("https://www.catalog.update.microsoft.com/");
+            request.Headers.Referrer = DriverDistributionPolicy.Referrer(source, url);
             if (tag is not null && EntityTagHeaderValue.TryParse(tag, out var etag)) request.Headers.IfNoneMatch.Add(etag);
             request.Headers.IfModifiedSince = modified;
             if (form is not null) request.Content = new StringContent(form, Encoding.UTF8, "application/x-www-form-urlencoded");
@@ -88,7 +60,7 @@ internal sealed class OfficialDriverHttp(HttpClient client, string? cacheDirecto
     /// <summary>Revalidates cached request bodies and keeps bounded offline metadata.</summary>
     internal async Task<Metadata> ReadAsync(DriverSources source, Uri url, CancellationToken ct, string? form = null)
     {
-        if (!Approved(source, url)) throw new DriverScanException($"Unapproved metadata URL for {source}.");
+        if (!DriverDistributionPolicy.Approved(source, url)) throw new DriverScanException($"Unapproved metadata URL for {source}.");
         var now = _clock.GetUtcNow();
         await PruneAsync(now, ct).ConfigureAwait(false);
         var path = CachePath($"http\n{source}\n{url}\n{form}");
@@ -148,11 +120,10 @@ internal sealed class OfficialDriverHttp(HttpClient client, string? cacheDirecto
         var present = context.Inventory.Devices.Where(device => device.Present)
             .Select(device => new { device.Name, device.ClassName, device.HardwareIds, device.CompatibleIds })
             .OrderBy(device => device.Name, StringComparer.Ordinal).ThenBy(device => device.HardwareIds.FirstOrDefault(), StringComparer.Ordinal);
-        var target = JsonSerializer.Serialize(new { context.Inventory.System, Devices = present, Channels = source == DriverSources.Nvidia
-            ? context.Options.NvidiaChannels : NvidiaChannels.Both });
+        var (schema, channels) = DriverDistributionPolicy.CatalogIdentity(source, context.Options);
+        var target = JsonSerializer.Serialize(new { context.Inventory.System, Devices = present, Channels = channels });
         var now = _clock.GetUtcNow();
         await PruneAsync(now, ct).ConfigureAwait(false);
-        var schema = source is DriverSources.Nvidia or DriverSources.MicrosoftCatalog ? 2 : 1;
         var path = CachePath($"catalog-v{schema}\n{source}\n{target}");
         if (fresh is not null)
         {

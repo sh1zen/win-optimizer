@@ -6,6 +6,7 @@ using System.Xml;
 using System.Xml.Linq;
 using WinOptimizer.Core.Features.Drivers.Interfaces;
 using WinOptimizer.Core.Features.Drivers.Models;
+using WinOptimizer.Infrastructure.Features.Hardware;
 
 namespace WinOptimizer.Infrastructure.Features.Drivers;
 
@@ -119,11 +120,11 @@ internal abstract class OfficialDriverSource(OfficialDriverHttp http, DriverSour
         {
             if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(title))
                 throw new DriverScanException($"{source} returned a record without identity or title.");
-            if (!OfficialDriverHttp.Approved(source, landing) ||
-                descriptor is not null && !OfficialDriverHttp.Approved(source, descriptor) ||
-                scanLicensePage is not null && !OfficialDriverHttp.Approved(source, scanLicensePage))
+            if (!DriverDistributionPolicy.Approved(source, landing) ||
+                descriptor is not null && !DriverDistributionPolicy.Approved(source, descriptor) ||
+                scanLicensePage is not null && !DriverDistributionPolicy.Approved(source, scanLicensePage))
                 throw new DriverScanException($"{source} returned an unapproved support or descriptor URL.");
-            var approved = payloads.Where(payload => OfficialDriverHttp.Approved(source, payload.Url)).ToArray();
+            var approved = payloads.Where(payload => DriverDistributionPolicy.Approved(source, payload.Url)).ToArray();
             if (payloads.Length != approved.Length)
             {
                 Partial($"{title}: the package includes an unapproved distribution URL.");

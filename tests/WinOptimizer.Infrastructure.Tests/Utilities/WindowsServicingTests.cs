@@ -135,6 +135,56 @@ public sealed class WindowsServicingTests
     }
 
     [Theory]
+    [InlineData(false, 3)]
+    [InlineData(true, 1)]
+    public async Task RepairReportsNativeProgressSeparatelyForEachStep(bool skipSfc, int total)
+    {
+        _backend.ReportNativeProgress = (_, report) =>
+        {
+            foreach (var percent in new[] { 0d, 25.5, 25.5, 20, double.NaN, 110, 75, 100 }) report(percent);
+        };
+        var updates = new ProgressRecorder();
+        var result = await Create().RunAsync(new(WindowsServicingAction.Repair, AllowWindowsUpdate: true) { SkipSfc = skipSfc },
+            updates, CancellationToken.None);
+
+        Assert.Equal(WindowsServicingState.Completed, result.State);
+        Assert.Equal(total * 4, updates.Values.Count);
+        foreach (var (phase, index) in result.Steps.Select((phase, index) => (phase, index)))
+        {
+            var phaseUpdates = updates.Values.Where(update => update.Step == phase.Step).ToArray();
+            Assert.Equal(new double?[] { null, 25.5, 75, 100 }, phaseUpdates.Select(update => update.StepPercent));
+            Assert.All(phaseUpdates, update =>
+            {
+                Assert.Equal(index, update.Completed);
+                Assert.Equal(total, update.Total);
+                Assert.Null(update.OverallPercent);
+            });
+        }
+    }
+
+    [Theory]
+    [InlineData(WindowsImageHealth.Healthy, false, WindowsServicingState.Completed, false)]
+    [InlineData(WindowsImageHealth.Healthy, true, WindowsServicingState.RestartRequired, true)]
+    [InlineData(WindowsImageHealth.Repairable, false, WindowsServicingState.NeedsAttention, true)]
+    public async Task RepairWithoutSfcCompletesOnlyWhenTheStoreIsVerified(WindowsImageHealth health, bool needsRestart,
+        WindowsServicingState state, bool pending)
+    {
+        _backend.Results[WindowsServicingStep.RestoreHealth] = Success(WindowsServicingStep.RestoreHealth) with
+        { Health = health, RestartNeeded = needsRestart };
+        _backend.AfterStep = _ => Assert.True(_backend.RepairPending);
+        var progress = new ProgressRecorder();
+        var report = await Create().RunAsync(new(WindowsServicingAction.Repair) { SkipSfc = true }, progress, CancellationToken.None);
+
+        Assert.Equal(WindowsServicingStep.RestoreHealth, Assert.Single(_visited));
+        Assert.Equal(1, Assert.Single(progress.Values).Total);
+        Assert.Equal(state, report.State);
+        Assert.Equal(health, report.ImageHealth);
+        Assert.Equal(WindowsFileIntegrity.Unknown, report.FileIntegrity);
+        Assert.Equal(pending, report.RepairVerificationPending);
+        Assert.Equal(pending, _backend.RepairPending);
+    }
+
+    [Theory]
     [InlineData(WindowsImageHealth.Unknown)]
     [InlineData(WindowsImageHealth.Repairable)]
     [InlineData(WindowsImageHealth.NonRepairable)]
@@ -223,6 +273,8 @@ public sealed class WindowsServicingTests
     [Theory]
     [InlineData(WindowsServicingAction.Diagnosis, WindowsServicingStep.VerifyFiles)]
     [InlineData(WindowsServicingAction.AnalyzeStore, WindowsServicingStep.AnalyzeStore)]
+    [InlineData(WindowsServicingAction.Repair, WindowsServicingStep.RestoreHealth)]
+    [InlineData(WindowsServicingAction.Repair, WindowsServicingStep.RepairFiles)]
     [InlineData(WindowsServicingAction.Repair, WindowsServicingStep.VerifyFiles)]
     [InlineData(WindowsServicingAction.Cleanup, WindowsServicingStep.Cleanup)]
     public async Task CancellationInterruptsActivePhaseAndReleasesTheWorkflow(WindowsServicingAction action, WindowsServicingStep activeStep)
@@ -249,44 +301,15 @@ public sealed class WindowsServicingTests
         Assert.Equal(WindowsServicingState.Cancelled, report.State);
         Assert.Equal(_visited.Take(_visited.Count - 1), report.Steps.Select(result => result.Step));
         Assert.Equal(activeStep, _visited[^1]);
+        Assert.Equal(action == WindowsServicingAction.Repair, report.RepairVerificationPending);
+        Assert.Equal(report.RepairVerificationPending, _backend.RepairPending);
         reservation.Verify(resource => resource.Dispose(), Times.Once);
 
         _backend.RunStep = null;
         var next = await service.RunAsync(new(WindowsServicingAction.Diagnosis), null, CancellationToken.None)
             .WaitAsync(TimeSpan.FromSeconds(2));
         Assert.Equal(WindowsServicingState.Completed, next.State);
-    }
-
-    [Theory]
-    [InlineData(WindowsServicingStep.RestoreHealth)]
-    [InlineData(WindowsServicingStep.RepairFiles)]
-    public async Task CancellationDrainsActiveNativeRepairBeforeSkippingRemainingSteps(WindowsServicingStep activeStep)
-    {
-        using var cancellation = new CancellationTokenSource();
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _backend.RunStep = async (step, token) =>
-        {
-            if (step == activeStep)
-            {
-                Assert.False(token.CanBeCanceled);
-                started.SetResult();
-                await release.Task;
-            }
-            return Success(step);
-        };
-        var pending = Create().RunAsync(new(WindowsServicingAction.Repair), null, cancellation.Token);
-        try
-        {
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            cancellation.Cancel();
-            Assert.False(pending.IsCompleted);
-        }
-        finally { release.TrySetResult(); }
-        var report = await pending.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal(WindowsServicingState.Cancelled, report.State);
-        Assert.Equal(activeStep, _visited[^1]);
-        Assert.True(report.RepairVerificationPending);
+        Assert.False(next.RepairVerificationPending);
     }
 
     [Fact]
@@ -381,18 +404,27 @@ public sealed class WindowsServicingTests
     {
         var process = new Mock<IConsoleProcessExecutor>();
         string? encoded = null;
-        process.Setup(executor => executor.ExecuteWithStreamingAsync(It.IsAny<string>(), It.IsAny<string>(), null, null, CancellationToken.None))
-            .Callback<string, string, Action<string>?, Action<string>?, CancellationToken>((_, args, _, _, _) => encoded = args.Split(' ')[^1])
-            .ReturnsAsync(new ProcessExecutionResult { StandardOutput = """{"Success":true,"ExitCode":0,"Health":"Repairable","RestartNeeded":false,"Output":"risultato Windows"}""" });
+        var percentages = new List<double>();
+        const string progressLine = "WINOPT_PROGRESS:25";
+        const string response = """{"Success":true,"ExitCode":0,"Health":"Repairable","RestartNeeded":false,"Output":"risultato Windows"}""";
+        process.Setup(executor => executor.ExecuteWithConsoleInterruptAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Action<string>>(), CancellationToken.None))
+            .Callback<string, string, Action<string>, CancellationToken>((_, args, output, _) =>
+            {
+                encoded = args.Split(' ')[^1];
+                output(progressLine);
+            })
+            .ReturnsAsync(new ProcessExecutionResult { StandardOutput = progressLine + "\n" + response });
         var backend = new WindowsServicingBackend(process.Object, Mock.Of<IDismProcessRunner>(), Mock.Of<IFileSystemService>());
         var request = new WindowsServicingRequest(WindowsServicingAction.Repair, AllowWindowsUpdate: allowDownload);
-        var result = await backend.RunStepAsync(WindowsServicingStep.RestoreHealth, request, CancellationToken.None);
+        var result = await backend.RunStepAsync(WindowsServicingStep.RestoreHealth, request, CancellationToken.None, percentages.Add);
         Assert.Equal(WindowsImageHealth.Repairable, result.Health); Assert.Equal("risultato Windows", result.Output);
+        Assert.Equal(new[] { 25.0 }, percentages);
         Assert.NotNull(encoded);
         var script = Encoding.Unicode.GetString(Convert.FromBase64String(encoded));
         var payload = script.Split("FromBase64String('")[1].Split("')")[0];
         using var data = JsonDocument.Parse(Convert.FromBase64String(payload));
         Assert.Equal(allowDownload, data.RootElement.GetProperty("AllowWindowsUpdate").GetBoolean());
+        Assert.True(data.RootElement.GetProperty("ReportProgress").GetBoolean());
         Assert.Contains("if (-not $request.AllowWindowsUpdate) { $parameters.LimitAccess=$true }", script);
         Assert.Contains("'/verifyonly'", script); Assert.Contains("'/scannow'", script);
         Assert.Contains("NoRestart=$true", script); Assert.Contains("StandardOutputEncoding = [Text.Encoding]::Unicode", script);
@@ -422,14 +454,17 @@ public sealed class WindowsServicingTests
     }
 
     [Theory]
-    [InlineData("Detect only", 2, false, false, 2, 1)]
-    [InlineData("Detect only", 3, false, false, 3, null)]
-    [InlineData("Detect only", 2, false, true, 2, null)]
-    [InlineData("Detect only", 2, true, false, null, null)]
-    [InlineData("Detect and Repair", 2, false, false, null, null)]
-    public async Task StoreScanUsesOnlyTheNewUnambiguousDetectionSummary(string operation, int total, bool duplicate, bool unidentified,
+    [InlineData("Detect only", 2, false, false, false, 2, 1)]
+    [InlineData("Detect only", 3, false, false, true, 3, 2)]
+    [InlineData("Detect only", 3, false, false, false, 3, null)]
+    [InlineData("Detect only", 3, false, true, false, 3, null)]
+    [InlineData("Detect only", 2, true, false, false, null, null)]
+    [InlineData("Detect and Repair", 2, false, false, false, null, null)]
+    public async Task StoreScanUsesOnlyTheNewUnambiguousDetectionSummary(string operation, int total, bool duplicate, bool unidentified, bool includesPackage,
         int? expectedProblems, int? expectedComponents)
     {
+        const string component = "amd64_microsoft-windows-example_31bf3856ad364e35_10.0.26100.1_none_23b3b3ece690d77b";
+        const string package = "Example-Package~31bf3856ad364e35~amd64~~10.0.26100.1";
         using var log = new MemoryStream();
         log.Write(Encoding.UTF8.GetBytes("Checking System Update Readiness.\nOperation: Detect only\nTotal Detected Corruption: 51\n"));
         var files = new Mock<IFileSystemService>();
@@ -441,8 +476,9 @@ public sealed class WindowsServicingTests
             {
                 var summary = $"""
                     2026-01-01 00:00:00, Info CBS    Checking System Update Readiness.
-                    (p) CSI Payload Corrupt (n) amd64_microsoft-windows-example_31bf3856ad364e35_10.0.26100.1_none_23b3b3ece690d77b\first.dll
-                    (p) CSI Payload Corrupt (n) amd64_microsoft-windows-example_31bf3856ad364e35_10.0.26100.1_none_23b3b3ece690d77b\second.dll
+                    (p) CSI Payload Corrupt (n) {component}\first.dll
+                    (p) CSI Payload Corrupt (n) {component}\second.dll
+                    {(includesPackage ? $"(p) CBS MUM Corrupt (n) {package}.mum\n" : "")}
                     {(unidentified ? "(p) CSI Store Metadata Corrupt\n" : "")}Summary:
                     Operation: {operation}
                     Total Detected Corruption: {total}
@@ -455,9 +491,18 @@ public sealed class WindowsServicingTests
         var result = await backend.RunStepAsync(WindowsServicingStep.ScanHealth, new(WindowsServicingAction.Diagnosis), CancellationToken.None);
 
         Assert.Equal(WindowsImageHealth.Repairable, result.Health);
-        Assert.Equal(expectedProblems.HasValue
-            ? new WindowsComponentStoreFindings(expectedProblems.Value, expectedComponents, expectedComponents == 1 ? "microsoft-windows-example" : null)
-            : null, result.StoreFindings);
+        if (expectedProblems is not { } problems)
+        {
+            Assert.Null(result.StoreFindings);
+            return;
+        }
+
+        var findings = Assert.IsType<WindowsComponentStoreFindings>(result.StoreFindings);
+        Assert.Equal(problems, findings.DetectedProblems);
+        Assert.Equal(expectedComponents, findings.AffectedComponents);
+        Assert.Equal(expectedComponents == 1 ? "microsoft-windows-example" : null, findings.SingleComponentName);
+        string[] expectedIdentities = includesPackage ? [component, package] : total == 2 || unidentified ? [component] : [];
+        Assert.Equal(expectedIdentities, findings.AffectedComponentIdentities);
     }
 
     [Theory]
@@ -592,7 +637,7 @@ public sealed class WindowsServicingTests
         using var cancellation = new CancellationTokenSource();
         var process = new Mock<IConsoleProcessExecutor>(MockBehavior.Strict);
         var runner = new Mock<IDismProcessRunner>(MockBehavior.Strict);
-        if (step == WindowsServicingStep.AnalyzeStore)
+        if (step is WindowsServicingStep.AnalyzeStore or WindowsServicingStep.RestoreHealth)
             process.Setup(executor => executor.ExecuteWithConsoleInterruptAsync(It.IsAny<string>(), It.IsAny<string>(), null, cancellation.Token))
                 .Callback(() => cancellation.Cancel())
                 .ThrowsAsync(new OperationCanceledException(cancellation.Token));

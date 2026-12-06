@@ -1,4 +1,7 @@
 using WinOptimizer.Core.Features.Common.Models;
+using WinOptimizer.Core.Features.Hardware;
+using WinOptimizer.Core.Features.Hardware.Amd;
+using WinOptimizer.Core.Features.Hardware.Intel;
 
 namespace WinOptimizer.Core.Features.Optimize.Models;
 
@@ -404,32 +407,7 @@ public static class PowerTemplates
         },
     };
 
-    public static readonly ComboBoxMetadata AmdPowerSlider = new()
-    {
-        Options = new[]
-        {
-            new ComboBoxOption
-            {
-                DisplayName = "Template_AmdPowerSlider_Option_0",
-                ValueMappings = new Dictionary<string, object?> { ["PowerCfgValue"] = 0 },
-            },
-            new ComboBoxOption
-            {
-                DisplayName = "Template_AmdPowerSlider_Option_1",
-                ValueMappings = new Dictionary<string, object?> { ["PowerCfgValue"] = 1 },
-            },
-            new ComboBoxOption
-            {
-                DisplayName = "Template_AmdPowerSlider_Option_2",
-                ValueMappings = new Dictionary<string, object?> { ["PowerCfgValue"] = 2 },
-            },
-            new ComboBoxOption
-            {
-                DisplayName = "Template_AmdPowerSlider_Option_3",
-                ValueMappings = new Dictionary<string, object?> { ["PowerCfgValue"] = 3 },
-            },
-        },
-    };
+    public static readonly ComboBoxMetadata AmdPowerSlider = AmdPowerSettings.PowerModeOverlayOptions;
 
     public static readonly ComboBoxMetadata JavaScriptTimers = new()
     {
@@ -448,71 +426,11 @@ public static class PowerTemplates
         },
     };
 
-    public static readonly ComboBoxMetadata IntelGraphics = new()
-    {
-        Options = new[]
-        {
-            new ComboBoxOption
-            {
-                DisplayName = "Template_IntelGraphics_Option_0",
-                ValueMappings = new Dictionary<string, object?> { ["PowerCfgValue"] = 0 },
-            },
-            new ComboBoxOption
-            {
-                DisplayName = "Template_IntelGraphics_Option_1",
-                ValueMappings = new Dictionary<string, object?> { ["PowerCfgValue"] = 1 },
-            },
-            new ComboBoxOption
-            {
-                DisplayName = "Template_IntelGraphics_Option_2",
-                ValueMappings = new Dictionary<string, object?> { ["PowerCfgValue"] = 2 },
-            },
-        },
-    };
+    public static readonly ComboBoxMetadata IntelGraphics = IntelPowerSettings.IntegratedGraphicsPowerOptions;
 
-    public static readonly ComboBoxMetadata AtiPowerPlay = new()
-    {
-        Options = new[]
-        {
-            new ComboBoxOption
-            {
-                DisplayName = "Template_AtiPowerPlay_Option_0",
-                ValueMappings = new Dictionary<string, object?> { ["PowerCfgValue"] = 0 },
-            },
-            new ComboBoxOption
-            {
-                DisplayName = "Template_AtiPowerPlay_Option_1",
-                ValueMappings = new Dictionary<string, object?> { ["PowerCfgValue"] = 1 },
-            },
-            new ComboBoxOption
-            {
-                DisplayName = "Template_AtiPowerPlay_Option_2",
-                ValueMappings = new Dictionary<string, object?> { ["PowerCfgValue"] = 2 },
-            },
-        },
-    };
+    public static readonly ComboBoxMetadata AtiPowerPlay = AmdPowerSettings.LegacyGraphicsPowerOptions;
 
-    public static readonly ComboBoxMetadata SwitchableGraphics = new()
-    {
-        Options = new[]
-        {
-            new ComboBoxOption
-            {
-                DisplayName = "Template_SwitchableGraphics_Option_0",
-                ValueMappings = new Dictionary<string, object?> { ["PowerCfgValue"] = 0 },
-            },
-            new ComboBoxOption
-            {
-                DisplayName = "Template_SwitchableGraphics_Option_1",
-                ValueMappings = new Dictionary<string, object?> { ["PowerCfgValue"] = 1 },
-            },
-            new ComboBoxOption
-            {
-                DisplayName = "Template_SwitchableGraphics_Option_2",
-                ValueMappings = new Dictionary<string, object?> { ["PowerCfgValue"] = 2 },
-            },
-        },
-    };
+    public static readonly ComboBoxMetadata SwitchableGraphics = HybridGraphicsSettings.SwitchableGraphicsOptions;
 
     public static readonly ComboBoxMetadata ProcessorBoostMode = new()
     {

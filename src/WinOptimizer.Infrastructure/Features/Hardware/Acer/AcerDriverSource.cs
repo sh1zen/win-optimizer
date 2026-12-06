@@ -1,12 +1,16 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using WinOptimizer.Core.Features.Drivers.Models;
+using WinOptimizer.Infrastructure.Features.Drivers;
 
-namespace WinOptimizer.Infrastructure.Features.Drivers;
+namespace WinOptimizer.Infrastructure.Features.Hardware.Acer;
 
 /// <summary>Reads Acer's public download table for the detected Windows PC model.</summary>
 internal sealed class AcerDriverSource(OfficialDriverHttp http) : OfficialDriverSource(http, DriverSources.Acer)
 {
+    internal static DriverDistributionRule DistributionRule { get; } = new(
+        host => host is "www.acer.com" or "global-download.acer.com");
+
     protected override Uri SupportPage { get; } = new("https://www.acer.com/us-en/support/drivers-and-manuals");
     private static readonly Regex Manufacturer = Rx(@"^\s*Acer\b");
     private static readonly Regex ModelFormat = Rx(@"^[a-z0-9][a-z0-9 ._-]{1,78}[a-z0-9]$");
@@ -56,7 +60,7 @@ internal sealed class AcerDriverSource(OfficialDriverHttp http) : OfficialDriver
             if (cells.Count != 7) continue;
             var rawLink = WebUtility.HtmlDecode(DownloadLink.Match(cells[6].Groups[1].Value).Groups[1].Value);
             if (!Uri.TryCreate(rawLink, UriKind.Absolute, out var payload) ||
-                payload.Host != "global-download.acer.com" || !OfficialDriverHttp.Approved(Source, payload) ||
+                payload.Host != "global-download.acer.com" || !DriverDistributionPolicy.Approved(Source, payload) ||
                 !payload.AbsolutePath.StartsWith("/GDFiles/Driver/", StringComparison.OrdinalIgnoreCase)) continue;
             var product = WebUtility.UrlDecode(ProductParameter.Match(payload.Query).Groups[1].Value);
             if (!MatchesModel(model, product)) continue;

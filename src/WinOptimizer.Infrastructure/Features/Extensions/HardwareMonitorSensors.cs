@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using LibreHardwareMonitor.Hardware;
 using LibreHardwareMonitor.PawnIo;
 using WinOptimizer.Core.Features.Extensions;
+using WinOptimizer.Infrastructure.Features.Hardware;
 
 namespace WinOptimizer.Infrastructure.Features.Extensions;
 
@@ -57,7 +58,7 @@ public sealed class HardwareMonitorSensors : IDisposable
                         metrics.Add(new(SystemMonitorMetricKind.Power, name, value));
                     else if (sensor.SensorType == SensorType.Voltage)
                         metrics.Add(new(SystemMonitorMetricKind.Voltage, name, value));
-                    else if (hardware.HardwareType is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel)
+                    else if (ComputerHardware.IsGraphicsAdapter(hardware.HardwareType))
                     {
                         if (sensor.SensorType == SensorType.Load && value is >= 0 and <= 100)
                             metrics.Add(new(SystemMonitorMetricKind.GpuUsage, name, value));

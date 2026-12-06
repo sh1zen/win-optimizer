@@ -6,6 +6,20 @@ using System.Text.Json;
 using WinOptimizer.Core.Features.Drivers.Models;
 using WinOptimizer.Infrastructure.Features.Drivers;
 using Xunit;
+using WinOptimizer.Infrastructure.Features.Hardware;
+using WinOptimizer.Infrastructure.Features.Hardware.Acer;
+using WinOptimizer.Infrastructure.Features.Hardware.Amd;
+using WinOptimizer.Infrastructure.Features.Hardware.AsRock;
+using WinOptimizer.Infrastructure.Features.Hardware.Asus;
+using WinOptimizer.Infrastructure.Features.Hardware.Dell;
+using WinOptimizer.Infrastructure.Features.Hardware.Gigabyte;
+using WinOptimizer.Infrastructure.Features.Hardware.Hp;
+using WinOptimizer.Infrastructure.Features.Hardware.Intel;
+using WinOptimizer.Infrastructure.Features.Hardware.Lenovo;
+using WinOptimizer.Infrastructure.Features.Hardware.Microsoft;
+using WinOptimizer.Infrastructure.Features.Hardware.Msi;
+using WinOptimizer.Infrastructure.Features.Hardware.Nvidia;
+using WinOptimizer.Infrastructure.Features.Hardware.Realtek;
 
 namespace WinOptimizer.Infrastructure.Tests.Drivers;
 
@@ -16,6 +30,17 @@ public sealed class DriverCatalogProviderTests : IDisposable
     private static readonly DriverSystemContext Windows = new() { Major = 10, Build = 26200, ProductType = 1, Architecture = "X64" };
     private static DriverInventory Inventory(DriverSystemContext system) =>
         new([new("gpu", "NVIDIA GeForce RTX 4090", "Display", "oem.inf", true, "31.0", [Hardware])], [], true, []) { System = system };
+
+    [Theory]
+    [InlineData(DriverSources.Amd, "https://drivers.amd.com/catalog.json", true)]
+    [InlineData(DriverSources.Amd, "http://drivers.amd.com/catalog.json", false)]
+    [InlineData(DriverSources.Amd, "https://drivers.amd.com:8443/catalog.json", false)]
+    [InlineData(DriverSources.Amd, "https://user@drivers.amd.com/catalog.json", false)]
+    [InlineData(DriverSources.Amd, "https://download.nvidia.com/catalog.json", false)]
+    [InlineData(DriverSources.MicrosoftCatalog, "https://cdn.download.windowsupdate.com/package.cab", true)]
+    [InlineData(DriverSources.MicrosoftCatalog, "https://cdn.download.windowsupdate.com.example.test/package.cab", false)]
+    public void DistributionPolicyRetainsEachPublishersHttpsBoundary(DriverSources source, string url, bool approved) =>
+        Assert.Equal(approved, DriverDistributionPolicy.Approved(source, new Uri(url)));
 
     [Theory]
     [InlineData("Acer", "Nitro AN515-58", "", "", "", DriverSources.Acer)]

@@ -27,6 +27,8 @@ Release for x64 by default.
 The build writes `build/win-optimizer.exe` and `build/logs/build.log`.
 The x86 build writes `build/x86/win-optimizer.exe` and
 `build/x86/logs/build.log`. Use a separate output folder for each architecture.
+The UI project imports [apphost compatibility properties](../src/WinOptimizer.Infrastructure/Features/Hardware/AppHostCompatibility.props)
+for both architectures.
 Use `-Clean` for a clean rebuild. Use `-MSBuildPath` to select MSBuild.
 Use `-NoRestore` for incremental code builds after a successful restore.
 Restore again after a dependency or SDK change.

@@ -10,6 +10,7 @@ using Microsoft.Win32;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.Core.Features.Common.Native;
+using WinOptimizer.Infrastructure.Features.Hardware;
 
 namespace WinOptimizer.Infrastructure.Features.Common.Services;
 
@@ -158,26 +159,13 @@ public class SystemInfoProvider : ISystemInfoProvider
                 // DeviceType
                 try
                 {
-                    if (property("PCSystemType") != null)
-                    {
-                        int pcSystemType = Convert.ToInt32(property("PCSystemType"));
-                        deviceType = pcSystemType switch
-                        {
-                            1 => "Desktop",
-                            2 => "Laptop",
-                            3 => "Workstation",
-                            4 => "Enterprise Server",
-                            5 => "SOHO Server",
-                            7 => "Performance Server",
-                            8 => "Slate",
-                            _ => $"Other ({pcSystemType})"
-                        };
-                    }
+                    if (property("PCSystemType") is { } systemType)
+                        deviceType = ComputerHardware.DescribeSystemType(Convert.ToInt32(systemType));
 
                     // Detect virtual machines from Model/Manufacturer
                     string model = (property("Model") as string ?? "").Trim();
                     string manufacturer = (property("Manufacturer") as string ?? "").Trim();
-                    if (IsVirtualMachine(model, manufacturer))
+                    if (ComputerHardware.IsVirtualMachine(model, manufacturer))
                         deviceType += " (Virtual Machine)";
                 }
                 catch { /* field failure */ }
@@ -232,25 +220,6 @@ public class SystemInfoProvider : ISystemInfoProvider
         }
     }
 
-    private static readonly int[] LaptopChassisTypes = { 3, 8, 9, 10, 11, 14, 30, 31, 32 };
-
-    private static readonly string[] VmIndicators =
-    {
-        "virtual", "vmware", "virtualbox", "vbox", "hyper-v",
-        "qemu", "kvm", "xen", "parallels", "bhyve"
-    };
-
-    private static bool IsVirtualMachine(string model, string manufacturer)
-    {
-        string combined = $"{model} {manufacturer}".ToLowerInvariant();
-        foreach (var indicator in VmIndicators)
-        {
-            if (combined.Contains(indicator))
-                return true;
-        }
-        return false;
-    }
-
     private string CollectDeviceTypeFromChassis()
     {
         try
@@ -262,7 +231,7 @@ public class SystemInfoProvider : ISystemInfoProvider
                     foreach (var chassisType in chassisTypes)
                     {
                         int type = Convert.ToInt32(chassisType);
-                        if (LaptopChassisTypes.Contains(type))
+                        if (ComputerHardware.IsLaptopChassis(type))
                             return "Laptop";
                     }
                     return "Desktop";
@@ -303,7 +272,7 @@ public class SystemInfoProvider : ISystemInfoProvider
                     continue;
 
                 string dacType = (property("AdapterDACType") as string ?? "").Trim();
-                string gpuType = ClassifyGpu(name, dacType);
+                string gpuType = ComputerHardware.IsIntegratedGraphics(name, dacType) ? "Integrated" : "Dedicated";
                 gpus.Add($"{name} ({gpuType})");
             }
 
@@ -313,25 +282,6 @@ public class SystemInfoProvider : ISystemInfoProvider
         {
             return "Unknown";
         }
-    }
-
-    private static string ClassifyGpu(string name, string dacType)
-    {
-        string nameLower = name.ToLowerInvariant();
-
-        // "Internal" DAC type is a strong signal for integrated
-        if (dacType.Equals("Internal", StringComparison.OrdinalIgnoreCase))
-            return "Integrated";
-
-        // Name-based heuristics for integrated GPUs
-        if (nameLower.Contains("intel") && (nameLower.Contains("uhd") || nameLower.Contains("hd graphics")
-            || nameLower.Contains("iris")))
-            return "Integrated";
-        if (nameLower.Contains("radeon") && nameLower.Contains("graphics")
-            && !nameLower.Contains("rx "))
-            return "Integrated";
-
-        return "Dedicated";
     }
 
     private static string CollectDotNetRuntime()

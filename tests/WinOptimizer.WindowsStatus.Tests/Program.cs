@@ -189,7 +189,8 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
             service.Setup(source => source.HasPendingRepairAsync()).ReturnsAsync(true);
             var releaseDism = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var releaseDiagnosis = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var releaseRepair = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var reportRetryPercent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var finishRetry = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var releaseAnalysisProgress = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var releaseAnalysis = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var interruptDiagnosis = false;
@@ -198,7 +199,10 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
             var needsRestart = false;
             var imageHealth = WindowsImageHealth.Healthy;
             var fileIntegrity = WindowsFileIntegrity.Healthy;
+            var affectedIdentities = Enumerable.Range(1, 18)
+                .Select(index => $"Example-Package-{index:D2}~0123456789abcdef~amd64~~10.0.26100.1").ToArray();
             var repairRequests = new List<WindowsServicingRequest>();
+            IProgress<WindowsServicingProgress>? localRepairProgress = null;
             service.Setup(source => source.RunAsync(It.IsAny<WindowsServicingRequest>(), It.IsAny<IProgress<WindowsServicingProgress>>(), It.IsAny<CancellationToken>()))
                 .Returns(async (WindowsServicingRequest request, IProgress<WindowsServicingProgress>? progress, CancellationToken token) =>
                 {
@@ -226,7 +230,11 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
                             steps =
                             [
                                 new(WindowsServicingStep.ScanHealth, true, 0, imageHealth, false, "DISM")
-                                { StoreFindings = imageHealth == WindowsImageHealth.Repairable ? new(2, 1, "microsoft-windows-example") : null },
+                                {
+                                    StoreFindings = imageHealth == WindowsImageHealth.Repairable && !needsRestart
+                                        ? new(affectedIdentities.Length, affectedIdentities.Length, null) { AffectedComponentIdentities = affectedIdentities }
+                                        : null
+                                },
                                 new(WindowsServicingStep.VerifyFiles, true, 0, WindowsImageHealth.Unknown, false, "SFC") { FileIntegrity = fileIntegrity }
                             ];
                             break;
@@ -234,20 +242,29 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
                             repairRequests.Add(request);
                             if (interruptRepair)
                             {
-                                await releaseRepair.Task;
-                                Assert.True(token.IsCancellationRequested);
-                                state = WindowsServicingState.Cancelled;
+                                progress?.Report(new(WindowsServicingStep.RepairFiles, 1, 3) { StepPercent = 34 });
+                                try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }
+                                catch (OperationCanceledException) when (token.IsCancellationRequested) { state = WindowsServicingState.Cancelled; }
                             }
                             else if (!request.AllowWindowsUpdate)
                             {
+                                localRepairProgress = progress;
+                                progress?.Report(new(WindowsServicingStep.RestoreHealth, 0, 1) { StepPercent = 72 });
                                 state = WindowsServicingState.Failed;
                                 steps = [new(WindowsServicingStep.RestoreHealth, false, unchecked((int)0x800f081f), WindowsImageHealth.Unknown, false, "Source missing")];
                             }
                             else
                             {
+                                progress?.Report(new(WindowsServicingStep.RestoreHealth, 0, 1));
+                                await reportRetryPercent.Task;
+                                progress?.Report(new(WindowsServicingStep.RestoreHealth, 0, 1) { StepPercent = 42 });
+                                localRepairProgress?.Report(new(WindowsServicingStep.RestoreHealth, 0, 1) { StepPercent = 95 });
+                                await finishRetry.Task;
                                 health = WindowsImageHealth.Healthy;
-                                steps = [new(WindowsServicingStep.VerifyFiles, true, 0, WindowsImageHealth.Unknown, false, "SFC")
-                                    { FileIntegrity = WindowsFileIntegrity.Healthy }];
+                                steps = request.SkipSfc
+                                    ? [new(WindowsServicingStep.RestoreHealth, true, 0, health, false, "DISM")]
+                                    : [new(WindowsServicingStep.VerifyFiles, true, 0, WindowsImageHealth.Unknown, false, "SFC")
+                                        { FileIntegrity = WindowsFileIntegrity.Healthy }];
                             }
                             pending = state != WindowsServicingState.Completed;
                             break;
@@ -290,6 +307,9 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
             tasks.Setup(source => source.CompleteTask()).Callback(() => activeTask = null);
             var dialogs = new Mock<IDialogService>();
             dialogs.Setup(source => source.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>())).ReturnsAsync(new ConfirmationResponse { Confirmed = true });
+            var repairDialog = new DialogService(localization.Object, Mock.Of<ILogService>(), tasks.Object) { XamlRoot = shell.XamlRoot };
+            dialogs.Setup(source => source.ShowConfirmationAsync(It.Is<ConfirmationRequest>(value => value.Message == strings["WindowsStatus_ConfirmRepair"])))
+                .Returns((ConfirmationRequest request) => repairDialog.ShowConfirmationAsync(request));
             var notices = new ScanCancellationNotifications();
             using var vm = new WindowsStatusViewModel(service.Object, dialogs.Object, localization.Object, Mock.Of<IApplicationModeService>(),
                 new ExtensionTestDispatcher(), tasks.Object, notices);
@@ -499,15 +519,37 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
             await InvokeServicingAsync(PrimaryButton(page, strings), vm, WindowsServicingAction.Diagnosis);
             report = Assert.IsType<WindowsStatusResultsPage>(frame.Content);
             await Task.Delay(50);
-            Assert.Equal(string.Format(strings["WindowsStatus_AffectedComponentCount"], 1), Assert.IsType<TextBlock>(report.FindName("ProblemCount")).Text);
-            Assert.Equal("microsoft-windows-example", Assert.IsType<TextBlock>(report.FindName("ProblemCategory")).Text);
+            Assert.Equal(string.Format(strings["WindowsStatus_AffectedComponentCount"], affectedIdentities.Length),
+                Assert.IsType<TextBlock>(report.FindName("ProblemCount")).Text);
+            Assert.Equal(Visibility.Collapsed, Assert.IsType<TextBlock>(report.FindName("ProblemCategory")).Visibility);
+            var affectedList = Assert.IsType<ListView>(report.FindName("AffectedComponentsList"));
+            Assert.Equal(Visibility.Visible, affectedList.Visibility);
+            Assert.Equal(affectedIdentities, affectedList.Items.Cast<string>());
+            foreach (var width in new[] { 480, 1100 })
+            {
+                _window!.AppWindow.ResizeClient(new SizeInt32(width, 1000));
+                await Task.Delay(100);
+                shell.UpdateLayout();
+                var scroll = Assert.Single(Descendants(affectedList).OfType<ScrollViewer>());
+                Assert.True(scroll.ScrollableHeight > 0);
+                affectedList.ScrollIntoView(affectedIdentities[0], ScrollIntoViewAlignment.Leading);
+                await Task.Delay(100);
+                Assert.Contains(Descendants(affectedList).OfType<TextBlock>(), row => row.Text == affectedIdentities[0]);
+                affectedList.ScrollIntoView(affectedIdentities[^1], ScrollIntoViewAlignment.Leading);
+                for (var attempt = 0; attempt < 50 && scroll.VerticalOffset == 0; attempt++) await Task.Delay(10);
+                Assert.True(scroll.VerticalOffset > 0);
+                Assert.Contains(Descendants(affectedList).OfType<TextBlock>(), row => row.Text == affectedIdentities[^1]);
+            }
             var repair = Assert.IsType<Button>(report.FindName("ReportRepairButton"));
+            var reportCard = Assert.IsType<Border>(report.FindName("ReportCard"));
+            Assert.Equal(Visibility.Visible, reportCard.Visibility);
             Assert.Equal(Visibility.Visible, repair.Visibility);
             Assert.True(repair.IsEnabled);
 
             interruptRepair = true;
             var diagnosis = vm.Report;
             Assert.IsAssignableFrom<IInvokeProvider>(new ButtonAutomationPeer(repair).GetPattern(PatternInterface.Invoke)).Invoke();
+            await ConfirmRepairAsync(shell.XamlRoot, strings["WindowsStatus_IncludeSfc"], includeSfc: true);
             for (var attempt = 0; attempt < 100 && !vm.IsOperationRunning; attempt++) await Task.Delay(10);
             Assert.True(vm.IsOperationRunning);
             var repairProgress = Assert.Single(Descendants(report).OfType<WindowsStatusProgressView>());
@@ -515,11 +557,18 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
             await Task.Delay(50);
             shell.UpdateLayout();
             Assert.Equal(Visibility.Visible, repairProgress.Visibility);
+            Assert.Equal(strings["WindowsStatus_StepRepairFiles"], vm.ProgressTitle);
+            var localBar = Assert.IsType<ProgressBar>(repairProgress.FindName("OperationProgressBar"));
+            Assert.False(localBar.IsIndeterminate);
+            Assert.Equal(34, localBar.Value);
+            Assert.Equal($"{string.Format(strings["WindowsStatus_RepairStepCount"], 2, 3)} · {0.34:P0}", vm.ProgressCaption);
+            Assert.Equal(Visibility.Collapsed, reportCard.Visibility);
+            Assert.Same(diagnosis, vm.Report);
             Assert.Same(vm.CancelOperationCommand, cancelRepair.Command);
             cancelRepair.Command.Execute(null);
-            Assert.Equal(strings["WindowsStatus_StopAfterRepairStep"], vm.ProgressCaption);
+            Assert.Equal(strings["Progress_Cancelling"], vm.ProgressCaption);
+            Assert.Equal(Visibility.Collapsed, reportCard.Visibility);
             Assert.False(toast.IsOpen);
-            releaseRepair.SetResult();
             await Assert.IsAssignableFrom<Task>(vm.RunCommand.ExecutionTask).WaitAsync(TimeSpan.FromSeconds(5));
             for (var attempt = 0; attempt < 100 && !toast.IsOpen; attempt++) await Task.Delay(10);
             Assert.True(toast.IsOpen);
@@ -538,11 +587,41 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
             report = Assert.IsType<WindowsStatusResultsPage>(frame.Content);
             await Task.Delay(50);
             repair = Assert.IsType<Button>(report.FindName("ReportRepairButton"));
-            await InvokeServicingAsync(repair, vm, WindowsServicingAction.Repair);
+            var repairing = InvokeServicingAsync(repair, vm, WindowsServicingAction.Repair);
+            await ConfirmRepairAsync(shell.XamlRoot, strings["WindowsStatus_IncludeSfc"], includeSfc: false);
+            var retryProgress = Assert.Single(Descendants(report).OfType<WindowsStatusProgressView>());
+            var retryBar = Assert.IsType<ProgressBar>(retryProgress.FindName("OperationProgressBar"));
+            var retryCaption = Assert.IsType<TextBlock>(retryProgress.FindName("OperationProgressCaption"));
+            try
+            {
+                for (var attempt = 0; attempt < 100 && (repairRequests.Count < 3 || vm.OperationProgress is null); attempt++)
+                    await Task.Delay(10);
+                var firstStep = string.Format(strings["WindowsStatus_RepairStepCount"], 1, 1);
+                Assert.Equal(strings["WindowsStatus_WindowsUpdateRepair"], vm.OperationLabel);
+                Assert.Equal(strings["WindowsStatus_StepRestoreHealth"], vm.ProgressTitle);
+                Assert.True(retryBar.IsIndeterminate);
+                Assert.Equal(firstStep, retryCaption.Text);
+
+                reportRetryPercent.SetResult();
+                for (var attempt = 0; attempt < 100 && retryBar.IsIndeterminate; attempt++) await Task.Delay(10);
+                Assert.False(retryBar.IsIndeterminate);
+                Assert.Equal(42, retryBar.Value);
+                Assert.Equal($"{firstStep} · {0.42:P0}", retryCaption.Text);
+            }
+            finally
+            {
+                reportRetryPercent.TrySetResult();
+                finishRetry.TrySetResult();
+            }
+            await repairing;
             Assert.Same(report, frame.Content);
+            Assert.Equal(Visibility.Visible, Assert.IsType<Border>(report.FindName("ReportCard")).Visibility);
+            Assert.Equal(Visibility.Collapsed, Assert.Single(Descendants(report).OfType<WindowsStatusProgressView>()).Visibility);
             Assert.Equal(new[] { false, false, true }, repairRequests.Select(request => request.AllowWindowsUpdate));
+            Assert.Equal(new[] { false, true, true }, repairRequests.Select(request => request.SkipSfc));
             Assert.Equal(Visibility.Collapsed, repair.Visibility);
-            Assert.Equal(strings["WindowsStatus_HealthVerified"], Assert.IsType<TextBlock>(report.FindName("ReportMessage")).Text);
+            Assert.Equal(Visibility.Collapsed, Assert.IsType<ListView>(report.FindName("AffectedComponentsList")).Visibility);
+            Assert.Equal(strings["WindowsStatus_StoreRepairCompleted"], Assert.IsType<TextBlock>(report.FindName("ReportMessage")).Text);
             dialogs.Verify(source => source.ShowConfirmationAsync(It.Is<ConfirmationRequest>(value =>
                 value.Message == strings["WindowsStatus_WindowsUpdateAllowed"] && value.ConfirmButtonText == strings["Button_Download"])), Times.Once);
 
@@ -555,6 +634,8 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
             await Task.Delay(50);
             Assert.Equal(strings["WindowsStatus_RestartRequiredTitle"], Assert.IsType<TextBlock>(report.FindName("ReportHeading")).Text);
             Assert.Equal(Visibility.Collapsed, Assert.IsType<Button>(report.FindName("ReportRepairButton")).Visibility);
+            Assert.Equal(Visibility.Collapsed, Assert.IsType<ListView>(report.FindName("AffectedComponentsList")).Visibility);
+            Assert.Equal(strings["WindowsStatus_ProblemCategory"], Assert.IsType<TextBlock>(report.FindName("ProblemCategory")).Text);
 
             var restartReport = vm.Report;
             frame.GoBack();
@@ -583,7 +664,31 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
             fixture.ViewModel = null;
             foreach (var source in sources) source.Dispose();
         }
-        Console.WriteLine("PASS: diagnosis, Windows Update consent, safe repair cancellation, component-store maintenance, and responsive English/Italian layouts.");
+        Console.WriteLine("PASS: diagnosis, SFC switch, Windows Update consent, safe repair cancellation, component-store maintenance, and responsive English/Italian layouts.");
+    }
+
+    private static async Task ConfirmRepairAsync(XamlRoot root, string switchLabel, bool includeSfc)
+    {
+        Border? dialog = null;
+        for (var attempt = 0; attempt < 100 && dialog is null; attempt++)
+        {
+            dialog = VisualTreeHelper.GetOpenPopupsForXamlRoot(root)
+                .SelectMany(popup => popup.Child is { } child ? Descendants(child).Prepend(child) : []).OfType<Border>()
+                .SingleOrDefault(border => border.Name == "BackgroundElement" &&
+                    Descendants(border).OfType<ToggleSwitch>().Any(toggle => AutomationProperties.GetName(toggle) == switchLabel));
+            if (dialog is null) await Task.Delay(20);
+        }
+
+        Assert.NotNull(dialog);
+        var sfc = Assert.Single(Descendants(dialog).OfType<ToggleSwitch>());
+        Assert.True(sfc.IsOn);
+        if (!includeSfc)
+        {
+            Assert.IsAssignableFrom<IToggleProvider>(new ToggleSwitchAutomationPeer(sfc).GetPattern(PatternInterface.Toggle)).Toggle();
+            Assert.False(sfc.IsOn);
+        }
+        var confirm = Assert.Single(Descendants(dialog).OfType<Button>(), button => button.Name == "PrimaryButton");
+        Assert.IsAssignableFrom<IInvokeProvider>(new ButtonAutomationPeer(confirm).GetPattern(PatternInterface.Invoke)).Invoke();
     }
 
     private static async Task WaitForLoadedAsync(FrameworkElement element)

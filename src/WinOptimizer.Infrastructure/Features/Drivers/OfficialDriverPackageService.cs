@@ -7,6 +7,8 @@ using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Drivers.Interfaces;
 using WinOptimizer.Core.Features.Drivers.Models;
 using WinOptimizer.Core.Features.Drivers.Services;
+using WinOptimizer.Infrastructure.Features.Hardware;
+using WinOptimizer.Infrastructure.Features.Hardware.Drivers;
 
 namespace WinOptimizer.Infrastructure.Features.Drivers;
 
@@ -138,7 +140,7 @@ internal sealed class OfficialDriverPackageService(OfficialDriverHttp http, Wind
     private async Task<FileEvidence> FetchAsync(DriverSourceReference reference, DriverPayload payload, string destination, long limit,
         Action<long, long?>? progress, CancellationToken ct)
     {
-        if (!OfficialDriverHttp.Approved(reference.Source, payload.Url))
+        if (!DriverDistributionPolicy.Approved(reference.Source, payload.Url))
             throw new DriverScanException("The package distribution host is outside the official source boundary.");
         var name = Uri.UnescapeDataString(payload.Url.Segments[^1]);
         var path = DriverArchive.EntryPath(destination, name);

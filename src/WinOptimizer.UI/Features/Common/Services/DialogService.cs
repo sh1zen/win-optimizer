@@ -234,6 +234,21 @@ public class DialogService : IDialogService
                 contentPanel.Children.Add(checkBox);
             }
 
+            ToggleSwitch? toggle = null;
+            if (!string.IsNullOrEmpty(confirmationRequest.SwitchText))
+            {
+                var label = confirmationRequest.SwitchText;
+                toggle = new ToggleSwitch
+                {
+                    Header = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap },
+                    IsOn = confirmationRequest.SwitchInitiallyOn,
+                    OnContent = _localization.GetString("Common_On"),
+                    OffContent = _localization.GetString("Common_Off")
+                };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, label);
+                contentPanel.Children.Add(toggle);
+            }
+
             var dialog = PopupHandler.CreateDialog(new PopupDialogOptions
             {
                 Title = string.IsNullOrEmpty(confirmationRequest.Title)
@@ -249,7 +264,8 @@ public class DialogService : IDialogService
             return new ConfirmationResponse
             {
                 Confirmed = result == ContentDialogResult.Primary,
-                CheckboxChecked = checkBox?.IsChecked == true
+                CheckboxChecked = checkBox?.IsChecked == true,
+                SwitchOn = toggle?.IsOn == true
             };
         }, new ConfirmationResponse { Confirmed = false, CheckboxChecked = false });
     }

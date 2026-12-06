@@ -97,8 +97,11 @@ internal sealed class WindowsServicingBackend(IConsoleProcessExecutor processes,
                 int.TryParse(line.AsSpan(ProgressPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var percent) && percent <= 100)
                 progress(percent);
         };
-        var result = await processes.ExecuteWithStreamingAsync(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
-            "-NoProfile -NonInteractive -EncodedCommand " + encoded, onOutputLine, ct: cancellationToken).ConfigureAwait(false);
+        var executable = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+        var argumentsForTool = "-NoProfile -NonInteractive -EncodedCommand " + encoded;
+        var result = step == WindowsServicingStep.RestoreHealth
+            ? await processes.ExecuteWithConsoleInterruptAsync(executable, argumentsForTool, onOutputLine, cancellationToken).ConfigureAwait(false)
+            : await processes.ExecuteWithStreamingAsync(executable, argumentsForTool, onOutputLine, ct: cancellationToken).ConfigureAwait(false);
         var toolOutput = progress == null ? result.StandardOutput : string.Join('\n', result.StandardOutput.Split('\n')
             .Where(line => !line.StartsWith(ProgressPrefix, StringComparison.Ordinal)));
         if (!result.Succeeded)

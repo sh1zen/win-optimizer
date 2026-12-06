@@ -1,10 +1,14 @@
 using WinOptimizer.Core.Features.Drivers.Models;
+using WinOptimizer.Infrastructure.Features.Drivers;
 
-namespace WinOptimizer.Infrastructure.Features.Drivers;
+namespace WinOptimizer.Infrastructure.Features.Hardware.Intel;
 
 /// <summary>Reads official Intel family pages only for related devices on the current PC.</summary>
 internal sealed class IntelDriverSource(OfficialDriverHttp http) : OfficialDriverSource(http, DriverSources.Intel)
 {
+    internal static DriverDistributionRule DistributionRule { get; } = new(
+        host => host is "www.intel.com" or "downloadmirror.intel.com" or "downloadcenter.intel.com");
+
     protected override Uri SupportPage { get; } = new("https://www.intel.com/content/www/us/en/download-center/home.html");
     private const string Downloads = "https://www.intel.com/content/www/us/en/download/";
     private sealed record Family(string Name, string Page, DriverDevice[] Devices);
