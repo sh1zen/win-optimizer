@@ -159,6 +159,8 @@ public sealed class AppColorPreferencesViewModelTests
         var highContrastSelectionColor = highContrastSelection.Color;
         var highContrastIconBackground = ((SolidColorBrush)highContrast["PageIconBackgroundBrush"]).Color;
         var highContrastIconForeground = ((SolidColorBrush)highContrast["PageIconForegroundBrush"]).Color;
+        var highContrastBanner = ((SolidColorBrush)highContrast["ScanIllustratedHeroBrush"]).Color;
+        var highContrastBannerStroke = ((SolidColorBrush)highContrast["ScanIllustratedHeroStroke"]).Color;
         foreach (var color in Enum.GetValues<AppColor>())
         {
             _resources.Apply(color);
@@ -178,6 +180,8 @@ public sealed class AppColorPreferencesViewModelTests
             Assert.Equal(highContrastSelectionColor, highContrastSelection.Color);
             Assert.Equal(highContrastIconBackground, ((SolidColorBrush)highContrast["PageIconBackgroundBrush"]).Color);
             Assert.Equal(highContrastIconForeground, ((SolidColorBrush)highContrast["PageIconForegroundBrush"]).Color);
+            Assert.Equal(highContrastBanner, ((SolidColorBrush)highContrast["ScanIllustratedHeroBrush"]).Color);
+            Assert.Equal(highContrastBannerStroke, ((SolidColorBrush)highContrast["ScanIllustratedHeroStroke"]).Color);
         }
     }
 

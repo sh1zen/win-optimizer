@@ -71,14 +71,20 @@ public sealed class DriverScanServiceTests
     [Fact]
     public async Task ScanReportsMilestonesInWorkflowOrder()
     {
-        var phases = new List<DriverScanPhase>();
+        DriverDevice[] devices = [Device("oem1.inf")];
+        Inventory(devices, []);
+        var updates = new List<DriverScanProgress>();
         var progress = new Mock<IProgress<DriverScanProgress>>();
         progress.Setup(reporter => reporter.Report(It.IsAny<DriverScanProgress>()))
-            .Callback<DriverScanProgress>(value => phases.Add(value.Phase));
+            .Callback<DriverScanProgress>(updates.Add);
+        _updates.Setup(source => source.SearchAsync(It.IsAny<DriverDiscoveryContext>(), progress.Object, It.IsAny<CancellationToken>()))
+            .Callback(() => Assert.Same(devices, updates[^1].DetectedDevices))
+            .ReturnsAsync(new DriverUpdateSearchResult([], []));
 
         await _scanner.ScanAsync(new(), progress.Object, CancellationToken.None);
 
-        Assert.Equal([DriverScanPhase.DetectDevices, DriverScanPhase.CheckSources, DriverScanPhase.PrepareResults], phases);
+        Assert.Equal([DriverScanPhase.DetectDevices, DriverScanPhase.CheckSources, DriverScanPhase.PrepareResults],
+            updates.Select(value => value.Phase));
     }
 
     [Fact]

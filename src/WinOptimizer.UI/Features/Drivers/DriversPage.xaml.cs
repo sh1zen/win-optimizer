@@ -1,8 +1,10 @@
+using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Navigation;
 using WinOptimizer.UI.Features.Drivers.ViewModels;
+using WinOptimizer.UI.Helpers;
 
 namespace WinOptimizer.UI.Features.Drivers;
 
@@ -17,8 +19,27 @@ public sealed partial class DriversPage : Page
     {
         ViewModel = viewModel;
         InitializeComponent();
-        ResultsPanel.Child = new DriverResultsView(viewModel);
-        Loaded += async (_, _) => await ViewModel.InitializeAsync();
+        Loaded += Page_Loaded;
+        Unloaded += (_, _) => ViewModel.PropertyChanged -= OnReportChanged;
+    }
+
+    private async void Page_Loaded(object sender, RoutedEventArgs e)
+    {
+        ViewModel.PropertyChanged += OnReportChanged;
+        EnsureResultsView();
+        try { await StartupUiCoordinator.RunAfterFirstRenderAsync(this, ViewModel.InitializeAsync); }
+        catch (OperationCanceledException) { }
+    }
+
+    private void OnReportChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(DriversViewModel.HasReport)) EnsureResultsView();
+    }
+
+    private void EnsureResultsView()
+    {
+        if (ViewModel.HasReport && ResultsPanel.Child is null)
+            ResultsPanel.Child = new DriverResultsView(ViewModel);
     }
 
     /// <summary>Adapts actions and category navigation to the available page width.</summary>

@@ -34,15 +34,8 @@ public sealed partial class SectionPageView : UserControl
     public IReadOnlyList<SectionNavigationItem> Items { get; private set; } = [];
     public Icon Icon { get; private set; }
 
-    public static readonly DependencyProperty OverviewFooterProperty = DependencyProperty.Register(
-        nameof(OverviewFooter), typeof(UIElement), typeof(SectionPageView), new PropertyMetadata(null));
-
-    /// <summary>Allows a section owner to add a tool destination below its settings categories.</summary>
-    public UIElement? OverviewFooter
-    {
-        get => (UIElement?)GetValue(OverviewFooterProperty);
-        set => SetValue(OverviewFooterProperty, value);
-    }
+    /// <summary>Lets each section owner place shortcuts after its settings categories in the same grid.</summary>
+    public UIElementCollection OverviewCards => CardGrid.Children;
 
     public SectionPageView()
     {
@@ -66,6 +59,14 @@ public sealed partial class SectionPageView : UserControl
             viewModel.GetSectionViewModel(route.Section.Key)
                 ?? throw new InvalidOperationException($"Missing feature for section {route.Section.Key}."),
             localization, review)).ToArray();
+
+        var template = (DataTemplate)Resources["SectionCardTemplate"];
+        for (int index = 0; index < Items.Count; index++)
+        {
+            var card = (NavigationCard)template.LoadContent();
+            card.DataContext = Items[index];
+            OverviewCards.Insert(index, card);
+        }
     }
 
     /// <summary>Initializes settings and scopes subscriptions to the cached page's active navigation lifetime.</summary>

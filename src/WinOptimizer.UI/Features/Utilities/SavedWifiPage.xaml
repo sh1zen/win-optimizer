@@ -3,7 +3,6 @@
     <ScrollViewer Style="{StaticResource PageScrollViewerStyle}">
         <StackPanel Style="{StaticResource PageStackStyle}">
             <common:PageHeader Title="{x:Bind ViewModel.Title, Mode=OneWay}" Description="{x:Bind ViewModel.Description, Mode=OneWay}" Icon="Wifi"/>
-            <HyperlinkButton Content="{x:Bind ViewModel.BackLabel, Mode=OneWay}" Click="Back_Click"/>
             <StackPanel Orientation="Horizontal" Spacing="12">
                 <Button Content="{x:Bind ViewModel.RefreshLabel, Mode=OneWay}" Command="{x:Bind ViewModel.RefreshCommand}"/>
                 <ProgressRing IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" Width="24" Height="24"/>

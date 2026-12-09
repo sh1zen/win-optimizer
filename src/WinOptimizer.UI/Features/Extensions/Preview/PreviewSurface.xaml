@@ -56,6 +56,15 @@
             </StackPanel>
             <Border x:Name="DragArea" Grid.Column="1" Background="Transparent"/>
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <StackPanel x:Name="SelectionControls" Orientation="Horizontal" Spacing="4" Visibility="Collapsed">
+                    <Button x:Name="PreviousItem" Style="{StaticResource PreviewActionButton}" Click="PreviousItemClicked">
+                        <fluent:FluentIcon Icon="ChevronLeft" FontSize="16"/>
+                    </Button>
+                    <TextBlock x:Name="ItemNumber" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+                    <Button x:Name="NextItem" Style="{StaticResource PreviewActionButton}" Click="NextItemClicked">
+                        <fluent:FluentIcon Icon="ChevronRight" FontSize="16"/>
+                    </Button>
+                </StackPanel>
                 <StackPanel x:Name="PageControls" Orientation="Horizontal" Spacing="4" Visibility="Collapsed">
                     <Button x:Name="PreviousPage" Style="{StaticResource PreviewActionButton}" Click="PreviousPageClicked">
                         <fluent:FluentIcon Icon="ChevronLeft" FontSize="16"/>

@@ -44,6 +44,7 @@ public sealed class UtilityCompositionTests
         Assert.IsType<FrameworkChargeDevice>(provider.GetRequiredService<IFrameworkChargeDevice>());
         Assert.IsType<SurfaceChargeDevice>(provider.GetRequiredService<ISurfaceChargeDevice>());
         Assert.IsType<ConnectionTrafficService>(provider.GetRequiredService<IConnectionTrafficService>());
+        Assert.IsType<ConnectionHistoryCache>(provider.GetRequiredService<IConnectionHistoryCache>());
         Assert.Collection(provider.GetServices<IBatteryFirmwareProvider>(),
             item => Assert.IsType<DellBatteryFirmware>(item), item => Assert.IsType<HpBatteryFirmware>(item),
             item => Assert.IsType<AsusBatteryFirmware>(item), item => Assert.IsType<AcerBatteryFirmware>(item),

@@ -21,7 +21,6 @@ public sealed record DriverScanOptions
     public DriverSources Sources { get; init; } = DriverSources.All;
     public bool? UseAutomaticSources { get; init; }
     public NvidiaChannels NvidiaChannels { get; init; } = NvidiaChannels.Both;
-    public int AutomaticVerificationLimit { get; init; } = 4;
 
     /// <summary>Old settings saved the default as a mask with every source enabled.</summary>
     public bool DetectSourcesAutomatically() => UseAutomaticSources ?? (Sources is DriverSources.All or PreviousAllSources);

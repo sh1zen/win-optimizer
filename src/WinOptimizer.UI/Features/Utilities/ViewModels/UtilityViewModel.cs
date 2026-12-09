@@ -42,7 +42,7 @@ public abstract partial class UtilityViewModel : ObservableObject, IDisposable
     }
 
     protected string Text(string key) => _localization.GetString(key);
-    protected abstract void NotifyActions();
+    protected virtual void NotifyActions() { }
     partial void OnIsBusyChanged(bool value) => NotifyActions();
 
     /// <summary>Lets the existing shutdown hook drain an in-flight write without saving an uncommitted draft.</summary>

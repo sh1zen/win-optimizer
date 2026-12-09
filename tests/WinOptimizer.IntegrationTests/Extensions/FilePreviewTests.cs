@@ -62,6 +62,69 @@ public sealed class FilePreviewTests : IDisposable
     }
 
     [Fact]
+    public async Task FolderTotalsIncludeMoreThanOneHundredThousandDescendants()
+    {
+        var nested = _root.CreateSubdirectory("Nested");
+        var deep = nested.CreateSubdirectory("Deep");
+        for (int i = 0; i < 100_000; i++)
+            File.Create(Path.Combine(nested.FullName, $"file-{i:D6}")).Dispose();
+        const int payloadBytes = 16 * 1024;
+        await File.WriteAllBytesAsync(Path.Combine(deep.FullName, "payload.bin"), new byte[payloadBytes]);
+
+        var preview = await _loader.ReadAsync(_root.FullName, default);
+
+        var details = Assert.IsType<PreviewFolderDetails>(preview.FolderDetails);
+        Assert.False(preview.IsPartial);
+        Assert.Equal(100_001, details.FileCount);
+        Assert.Equal(2, details.FolderCount);
+        Assert.Equal(payloadBytes, preview.Bytes);
+        Assert.True(details.AllocatedBytes >= payloadBytes);
+        Assert.Equal(new PreviewEntry("Nested", true, null), Assert.Single(preview.Entries!));
+        Assert.False(details.IsListingTruncated);
+    }
+
+    [Fact]
+    public async Task FolderAllocationIncludesNamedStreamsAndMatchesTheShellForSmallFiles()
+    {
+        var path = Path.Combine(_root.FullName, "content.bin");
+        var small = Path.Combine(_root.FullName, "small.txt");
+        await File.WriteAllBytesAsync(path, new byte[5251]);
+        await File.WriteAllBytesAsync(small, [1, 2, 3]);
+        await File.WriteAllBytesAsync(path + ":larger", new byte[128 * 1024]);
+        var streamName = new string('s', 120);
+        for (int i = 0; i < 20; i++)
+            await File.WriteAllBytesAsync($"{path}:{streamName}-{i}", [1, 2, 3]);
+
+        var shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application", throwOnError: true)!)!;
+        object? folder = null;
+        long expected;
+        try
+        {
+            folder = ((dynamic)shell).NameSpace(_root.FullName);
+            expected = Allocation("content.bin") + Allocation("small.txt");
+        }
+        finally
+        {
+            if (folder is not null) Marshal.ReleaseComObject(folder);
+            Marshal.ReleaseComObject(shell);
+        }
+
+        var preview = await _loader.ReadAsync(_root.FullName, default);
+
+        Assert.Equal(5254, preview.Bytes);
+        Assert.Equal(2, preview.FolderDetails?.FileCount);
+        Assert.True(expected >= 128 * 1024);
+        Assert.Equal(expected, preview.FolderDetails?.AllocatedBytes);
+
+        long Allocation(string name)
+        {
+            var item = ((dynamic)folder!).ParseName(name);
+            try { return (long)(ulong)item.ExtendedProperty("System.FileAllocationSize"); }
+            finally { Marshal.ReleaseComObject(item); }
+        }
+    }
+
+    [Fact]
     public async Task UnicodeTextPreviewIsBoundedAndReportsItsExcerpt()
     {
         var sample = Path.Combine(_root.FullName, "Unicode_日本語.txt");

@@ -2,10 +2,12 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Management;
 using WinOptimizer.Core.Features.Utilities;
 using WinOptimizer.UI.Features.Common.Interfaces;
+using WinOptimizer.UI.Features.Customize.Interfaces;
 using WinOptimizer.UI.Features.Utilities.ViewModels;
 
 namespace WinOptimizer.UI.Features.Management.ViewModels;
@@ -14,8 +16,10 @@ namespace WinOptimizer.UI.Features.Management.ViewModels;
 public partial class ProcessMonitorViewModel : UtilityViewModel
 {
     private readonly IProcessMonitorService _service;
+    private readonly IProgramIconSource _iconSource;
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
     private readonly Dictionary<ProcessIdentity, ProcessDisplayRow> _all = [];
+    private readonly Dictionary<string, Task<ImageSource?>> _appIcons = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<ProcessIdentity> _collapsed = [];
     private IReadOnlyDictionary<ProcessIdentity, ProcessIdentity> _parents = new Dictionary<ProcessIdentity, ProcessIdentity>();
     private CancellationTokenSource? _lifetime;
@@ -87,7 +91,12 @@ public partial class ProcessMonitorViewModel : UtilityViewModel
     public bool CanStopNetwork => IsIdle && _capturing;
 
     public ProcessMonitorViewModel(IProcessMonitorService service, ILocalizationService localization, IApplicationModeService mode,
-        IDispatcherService dispatcher, ITaskProgressService tasks) : base(localization, mode, dispatcher, tasks, "Nav_Management") => _service = service;
+        IDispatcherService dispatcher, ITaskProgressService tasks, IProgramIconSource iconSource)
+        : base(localization, mode, dispatcher, tasks, "Nav_Management")
+    {
+        _service = service;
+        _iconSource = iconSource;
+    }
 
     /// <summary>Starts only page-visible polling and waits for any previous page lifetime to drain.</summary>
     public async Task ActivateAsync()
@@ -147,11 +156,22 @@ public partial class ProcessMonitorViewModel : UtilityViewModel
             _snapshot = snapshot;
             var identities = snapshot.Processes.Select(metric => metric.Reading.Identity).ToHashSet();
             foreach (var id in _all.Keys.Where(id => !identities.Contains(id)).ToArray()) { _all.Remove(id); _collapsed.Remove(id); }
+            var liveIconPaths = _appIcons.Count > 0 ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) : null;
             foreach (var metric in snapshot.Processes)
             {
-                if (_all.TryGetValue(metric.Reading.Identity, out var row)) row.Apply(metric);
+                var path = metric.Reading.ImagePath;
+                liveIconPaths?.Add(path);
+                if (_all.TryGetValue(metric.Reading.Identity, out var row))
+                {
+                    row.Apply(metric);
+                    if (row.RequestedIconPath is { } requested && !StringComparer.OrdinalIgnoreCase.Equals(requested, path))
+                        _ = LoadAppIconAsync(row);
+                }
                 else _all.Add(metric.Reading.Identity, new(metric));
             }
+            if (liveIconPaths is not null)
+                foreach (var path in _appIcons.Keys.Where(path => !liveIconPaths.Contains(path)).ToArray())
+                    _appIcons.Remove(path);
             _parents = ProcessHierarchy.Parents(snapshot.Processes); FilterRows();
             if (SelectedAlive && !IsBusy)
             {
@@ -165,6 +185,27 @@ public partial class ProcessMonitorViewModel : UtilityViewModel
         catch (Exception ex) when (ex is UtilityOperationException or IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
         { if (!token.IsCancellationRequested) { Status = ex.Message; IsError = true; } }
         finally { _sampling = false; }
+    }
+
+    /// <summary>Shares the executable artwork among realized rows and guards against a late result for an old path.</summary>
+    internal async Task LoadAppIconAsync(ProcessDisplayRow row)
+    {
+        var path = row.Metric.Reading.ImagePath;
+        if (StringComparer.OrdinalIgnoreCase.Equals(row.RequestedIconPath, path)) return;
+        row.RequestedIconPath = path;
+        row.AppIcon = null;
+        if (path.Length == 0) return;
+
+        if (!_appIcons.TryGetValue(path, out var request))
+        {
+            request = _iconSource.LoadAsync(path);
+            _appIcons.Add(path, request);
+        }
+
+        var icon = await request;
+        if (StringComparer.OrdinalIgnoreCase.Equals(row.RequestedIconPath, path)
+            && ReferenceEquals(_appIcons.GetValueOrDefault(path), request))
+            row.AppIcon = icon;
     }
 
     public Task SelectAsync(ProcessDisplayRow row)
@@ -351,7 +392,11 @@ public partial class ProcessMonitorViewModel : UtilityViewModel
 /// <summary>Updates measurements in place while preserving the process identity used by selection and the tree.</summary>
 public sealed class ProcessDisplayRow(ProcessMetric metric) : ObservableObject
 {
+    private ImageSource? _appIcon;
+
     public ProcessMetric Metric { get; private set; } = metric;
+    internal string? RequestedIconPath { get; set; }
+    public ImageSource? AppIcon { get => _appIcon; internal set => SetProperty(ref _appIcon, value); }
     public ProcessIdentity Identity => Metric.Reading.Identity;
     public string Name => Metric.Reading.Name;
     public string SearchContent => $"{Name}\n{Identity.Pid}\n{Metric.Reading.ImagePath}";

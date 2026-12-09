@@ -1319,6 +1319,19 @@ public partial class SettingItemViewModel : BaseViewModel
                 LastApplyFailed = true;
                 _logService.Log(LogLevel.Warning, $"Setting '{SettingId}' apply failed: {result.ErrorMessage}. Reverting UI state.");
                 OnPropertyChanged(nameof(IsSelected));
+                if (SettingId == SettingIds.TaskbarWidgets)
+                {
+                    var message = _localizationService.GetString("Setting_taskbar-widgets_WindowsSettingsMessage");
+                    var response = await _dialogService.ShowConfirmationAsync(new ConfirmationRequest
+                    {
+                        Title = Name,
+                        Message = message,
+                        ConfirmButtonText = _localizationService.GetString("Logs_Topic_Settings"),
+                        CancelButtonText = _localizationService.GetString("Button_Cancel")
+                    });
+                    if (response.Confirmed && !await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:taskbar")))
+                        await _dialogService.ShowErrorAsync(message, Name);
+                }
                 return;
             }
 

@@ -65,6 +65,8 @@ internal static class ProgramSearchCatalog
         Add<NetworkOptimizePage>("Nav_Internet", description: "OptimizeNetwork_TitleDescription", keywords: ["OptimizeNetwork_Title"]);
         Add<NetworkOptimizePage>("SpeedTest_Title", "Nav_Internet", "SpeedTest_Description");
         AddTools<NetworkOptimizePage>("Nav_Internet", "Connection_Dns", "OptimizeNetwork_offload-task_Title", "Connection_Vpn");
+        Add<ConnectionPage>("Utilities_Connection", "Nav_Internet", "Utilities_ConnectionDescription");
+        Add<SavedWifiPage>("Connection_SavedWifi", "Nav_Internet", "Connection_SavedWifiDescription");
         Add<FeaturesOptimizePage>("OptimizeFeatures_Title", "Nav_Optimize", "OptimizeFeatures_TitleDescription");
         AddTools<FeaturesOptimizePage>("OptimizeFeatures_Title", "OptimizeFeatures_OptionalServices", "OptimizeFeatures_Telemetry",
             "OptimizeFeatures_Cortana", "OptimizeFeatures_Copilot", "OptimizeFeatures_ActivityHistory", "OptimizeFeatures_Advertising");
@@ -86,8 +88,6 @@ internal static class ProgramSearchCatalog
         Add<EnvironmentEditorPage>("Utilities_Environment", "Nav_Management", "Utilities_EnvironmentDescription");
         Add<HostsEditorPage>("Utilities_Hosts", "Nav_Management", "Utilities_HostsDescription");
         Add<BatteryChargePage>("Utilities_Battery", "Nav_Management", "Utilities_BatteryDescription");
-        Add<ConnectionPage>("Utilities_Connection", "Nav_Management", "Utilities_ConnectionDescription");
-        Add<SavedWifiPage>("Connection_SavedWifi", "Utilities_Connection", "Connection_SavedWifiDescription");
         Add<AutorunsPage>("Autoruns_Title", "Nav_Management", "Autoruns_TitleDescription");
         Add<ProcessMonitorPage>("ProcessMonitor_Title", "Nav_Management", "ProcessMonitor_TitleDescription");
 

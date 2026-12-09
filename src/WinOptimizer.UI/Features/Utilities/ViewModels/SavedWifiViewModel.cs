@@ -18,13 +18,12 @@ public sealed class SavedWifiCard(SavedWifiProfile profile, string passwordLabel
 /// <summary>Reads only on page entry/refresh and releases credential references when leaving the page.</summary>
 public partial class SavedWifiViewModel(ISavedWifiService service, ILocalizationService localization,
     IApplicationModeService mode, IDispatcherService dispatcher, ITaskProgressService tasks)
-    : UtilityViewModel(localization, mode, dispatcher, tasks, "Nav_Management")
+    : UtilityViewModel(localization, mode, dispatcher, tasks, "Nav_Internet")
 {
     private SavedWifiSnapshot? _snapshot;
     private CancellationToken _session;
     private int _generation;
     protected override string TitleKey => "Connection_SavedWifi";
-    public string BackLabel => Text("Utilities_Connection");
     public string EmptyLabel => Text("Connection_NoSavedWifi");
     public bool ShowEmpty => _snapshot is { Profiles.Count: 0, Diagnostic.Length: 0 };
     public string Diagnostic => _snapshot?.Diagnostic ?? "";

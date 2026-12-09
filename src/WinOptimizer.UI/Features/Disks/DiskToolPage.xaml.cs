@@ -30,6 +30,7 @@ public sealed partial class DiskToolPage : Page
     public string ToolTitle => T(_tool.TitleKey());
     public string ToolDescription => T(_tool.DescriptionKey());
     public Icon ToolIcon => _tool.GetIcon();
+    public string ToolPathLabel => T(_tool == DiskTool.Delete ? "Disks_FilePath" : "Disks_Path");
 
     public DiskToolPage()
     {
@@ -60,8 +61,8 @@ public sealed partial class DiskToolPage : Page
         _mode.ModeChanged += Mode_Changed;
         Bindings.Update();
         ApplyMode();
-        if (_tool == DiskTool.Hash && App.Services.GetService<IMainWindowProvider>()?.MainWindow is { } window)
-            _fileDrop = new WindowsFileDrop(window, HashDropArea, SetHashTargets);
+        if (_tool == DiskTool.Hash)
+            _fileDrop = new WindowsFileDrop(HashDropArea, SetHashTargets);
         await ViewModel.WaitForOperationAsync();
         if (IsLoaded) await RefreshInventoryAsync(preserveResult: true);
     }
@@ -87,7 +88,6 @@ public sealed partial class DiskToolPage : Page
     {
         var tool = _tool;
         PathPanel.Visibility = Visible(tool is DiskTool.Delete or DiskTool.Permissions or DiskTool.Shadow);
-        InputCard.MaxWidth = tool == DiskTool.Hash ? 720 : double.PositiveInfinity;
         FolderPicker.Visibility = Visible(tool != DiskTool.Delete);
         DeletePanel.Visibility = Visible(tool == DiskTool.Delete);
         PermissionsPanel.Visibility = Visible(tool == DiskTool.Permissions);
@@ -98,6 +98,34 @@ public sealed partial class DiskToolPage : Page
     }
 
     private static Visibility Visible(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
+
+    private void ToolBanner_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var showArtwork = e.NewSize.Width >= 620;
+        ArtworkColumn.Width = showArtwork ? new GridLength(2, GridUnitType.Star) : new GridLength(0);
+        ToolArtwork.Visibility = Visible(showArtwork);
+        ((Grid)sender).ColumnSpacing = showArtwork ? 16 : 0;
+    }
+
+    private void ToolWorkspace_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var compact = e.NewSize.Width < 840;
+        ActionsColumn.Width = compact ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
+        Grid.SetColumn(ActionsCard, compact ? 0 : 1);
+        Grid.SetRow(ActionsCard, compact ? 1 : 0);
+        ToolWorkspace.ColumnSpacing = compact ? 0 : 12;
+        ToolWorkspace.RowSpacing = compact ? 12 : 0;
+    }
+
+    private void PathFields_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var compact = e.NewSize.Width < 508;
+        Grid.SetColumnSpan(TargetPath, compact ? 2 : 1);
+        Grid.SetColumn(PathPickers, compact ? 0 : 1);
+        Grid.SetColumnSpan(PathPickers, compact ? 2 : 1);
+        Grid.SetRow(PathPickers, compact ? 1 : 0);
+        ((Grid)sender).RowSpacing = compact ? 8 : 0;
+    }
 
     private void SelectFile_Click(object sender, RoutedEventArgs e)
     {

@@ -144,7 +144,7 @@ public sealed class DriverCatalogProviderTests : IDisposable
         Assert.Equal("561.3", record.PackageVersion);
         Assert.True(record.ClaimsWhql);
         Assert.True(record.LicenseRequired);
-        Assert.Equal("www.nvidia.com", record.ScanLicensePage?.Host);
+        Assert.Equal("www.nvidia.com", record.LicensePage?.Host);
         Assert.Equal(1100L << 20, result.Updates[0].SizeBytes);
         Assert.Equal(DriverCertification.Unverified, result.Updates[0].Certification);
         var lookup = Assert.Single(requests, uri => uri.Host == "gfwsl.geforce.com").Query;
@@ -286,6 +286,74 @@ public sealed class DriverCatalogProviderTests : IDisposable
         Assert.Equal(2, update.Catalog.Payloads.Length);
         Assert.Equal("SHA256", Assert.Single(update.Catalog.Payloads[0].Hashes).Algorithm);
         Assert.Empty(update.Version);
+    }
+
+    [Fact]
+    public async Task MicrosoftCatalogOverlapsThreeSearchesAndResolvesRepeatedListingsInHardwareOrder()
+    {
+        const string listing = "6c078f26-1eb9-48ce-bb43-6979bb672469";
+        string[] ids = [Hardware, @"PCI\VEN_8086&DEV_2723", @"USB\VID_1234&PID_5678", @"PCI\VEN_1002&DEV_164E"];
+        var inventory = Inventory(Windows) with
+        {
+            Devices = ids.Select(id => new DriverDevice(id, id, "Display", "", true, "", [id])).ToArray()
+        };
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var searches = 0;
+        var details = 0;
+        var dialogs = 0;
+        using var http = new OfficialDriverHttp(new HttpClient(new FakeHttp(async (request, ct) =>
+        {
+            switch (request.RequestUri!.AbsolutePath)
+            {
+                case "/Search.aspx":
+                    if (Interlocked.Increment(ref searches) == 3) started.SetResult();
+                    await release.Task.WaitAsync(ct);
+                    return Response($"""
+                        <tr id="{listing}_R0"><td></td><td>Display driver</td><td>Windows 11</td>
+                        <td>Drivers (Video)</td><td>7/21/2026</td><td>32.0.16.1088</td><td>Download</td></tr>
+                        """);
+                case "/ScopedViewInline.aspx":
+                    details++;
+                    return Response($"""
+                        <div id="archDiv"><span>Architecture:</span>AMD64</div>
+                        <div id="driverhwIDs"><div>{WebUtility.HtmlEncode(Hardware)}</div></div>
+                        """);
+                case "/DownloadDialog.aspx":
+                    dialogs++;
+                    return Response($"""
+                        downloadInformation[0].updateID ='{listing}';
+                        downloadInformation[0].files[0].url = 'https://catalog.s.download.windowsupdate.com/drivers/a.cab';
+                        """);
+                default: throw new InvalidOperationException(request.RequestUri.AbsolutePath);
+            }
+        })), Path.Combine(_workspace.Root, "cache"));
+
+        using var cancellation = new CancellationTokenSource();
+        var scan = new MicrosoftDriverCatalogSource(http).SearchAsync(new(inventory, new()), null, cancellation.Token);
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(3, Volatile.Read(ref searches));
+            Assert.False(scan.IsCompleted);
+            release.SetResult();
+
+            var result = await scan;
+            Assert.Equal(DriverSourceState.Success, result.State);
+            Assert.Equal(Hardware, Assert.Single(result.Updates).Catalog!.Family);
+            Assert.Equal(4, searches);
+            Assert.Equal(1, details);
+            Assert.Equal(1, dialogs);
+        }
+        finally
+        {
+            if (!scan.IsCompleted)
+            {
+                await cancellation.CancelAsync();
+                try { await scan; }
+                catch (OperationCanceledException) { }
+            }
+        }
     }
 
     [Theory]
@@ -440,14 +508,14 @@ public sealed class DriverCatalogProviderTests : IDisposable
     private static HttpResponseMessage Response(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8) };
 
     private OfficialDriverHttp Transport(Func<HttpRequestMessage, HttpResponseMessage> handler, TimeProvider? clock = null) =>
-        new(new HttpClient(new FakeHttp(handler)), Path.Combine(_workspace.Root, "cache"), clock);
+        new(new HttpClient(new FakeHttp((request, _) => Task.FromResult(handler(request)))), Path.Combine(_workspace.Root, "cache"), clock);
 
     public void Dispose() => _workspace.Dispose();
 
-    private sealed class FakeHttp(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    private sealed class FakeHttp(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(respond(request));
+            respond(request, cancellationToken);
     }
 
     private sealed class TestClock : TimeProvider

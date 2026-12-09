@@ -230,7 +230,8 @@
                         <toolkit:WrapPanel Orientation="Horizontal" HorizontalSpacing="12" VerticalSpacing="6"
                                            Visibility="{x:Bind ViewModel.IsCandidateCategory, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <Border Padding="10,5" BorderThickness="1" BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}" CornerRadius="8"
-                                    VerticalAlignment="Center">
+                                    VerticalAlignment="Center"
+                                    Visibility="{x:Bind ViewModel.IsVerifiedCandidateCategory, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
                                 <StackPanel Orientation="Horizontal" Spacing="7">
                                     <fluent:FluentIcon Icon="ShieldCheckmark" IconVariant="Regular" FontSize="17" VerticalAlignment="Center"/>
                                     <TextBlock Text="{x:Bind ViewModel.ReportFilterLabel, Mode=OneWay}" VerticalAlignment="Center"/>

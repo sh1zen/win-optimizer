@@ -15,32 +15,25 @@
             <Grid>
                 <!-- Overview Content (visible when not on detail page) -->
                 <Grid x:Name="OverviewContent">
-                    <ScrollView Padding="{StaticResource ScrollContentPadding}" x:Name="OverviewScrollView">
-                        <!-- Wrap StackPanel in Grid to avoid visual glitches with MaxWidth -->
-                        <Grid>
-                        <StackPanel Spacing="{StaticResource PageCardSpacing}">
-
-                            <!-- WIM Utility Card -->
-                            <common:NavigationCard Title="{x:Bind ViewModel.WimUtilDisplayName}" Description="{x:Bind ViewModel.WimUtilDescription}" Click="WimUtilCard_Click"><common:NavigationCard.Icon><PathIcon Data="{StaticResource WimUtilIconPath}"/>
-                                </common:NavigationCard.Icon></common:NavigationCard>
-
-                            <!-- Autounattend XML Generator Card -->
-                            <common:NavigationCard Title="{x:Bind ViewModel.AutounattendXmlDisplayName}" Description="{x:Bind ViewModel.AutounattendXmlDescription}" Click="AutounattendXmlCard_Click"><common:NavigationCard.Icon><PathIcon Data="{StaticResource AutounattendXmlIconPath}"/>
-                                </common:NavigationCard.Icon></common:NavigationCard>
-
-                            <common:NavigationCard Title="{x:Bind ViewModel.RestoreDisplayName}" Description="{x:Bind ViewModel.RestoreDescription}" Click="RestoreCard_Click">
+                    <ScrollView Padding="{StaticResource ScrollContentPadding}" x:Name="OverviewScrollView" HorizontalScrollMode="Disabled">
+                        <common:UniformWrapPanel x:Name="CardGrid" Style="{StaticResource CatalogGridStyle}">
+                            <common:NavigationCard IsTile="True" Title="{x:Bind ViewModel.WimUtilDisplayName}" Description="{x:Bind ViewModel.WimUtilDescription}" Click="WimUtilCard_Click">
+                                <common:NavigationCard.Icon><PathIcon Data="{StaticResource WimUtilIconPath}"/></common:NavigationCard.Icon>
+                            </common:NavigationCard>
+                            <common:NavigationCard IsTile="True" Title="{x:Bind ViewModel.AutounattendXmlDisplayName}" Description="{x:Bind ViewModel.AutounattendXmlDescription}" Click="AutounattendXmlCard_Click">
+                                <common:NavigationCard.Icon><PathIcon Data="{StaticResource AutounattendXmlIconPath}"/></common:NavigationCard.Icon>
+                            </common:NavigationCard>
+                            <common:NavigationCard IsTile="True" Title="{x:Bind ViewModel.RestoreDisplayName}" Description="{x:Bind ViewModel.RestoreDescription}" Click="RestoreCard_Click">
                                 <common:NavigationCard.Icon><PathIcon Data="{StaticResource RestoreIconPath}"/></common:NavigationCard.Icon>
                             </common:NavigationCard>
 
-                            <common:NavigationCard Title="{x:Bind ViewModel.SystemInformationDisplayName}" Description="{x:Bind ViewModel.SystemInformationDescription}" Click="SystemInformationCard_Click">
+                            <common:NavigationCard IsTile="True" Title="{x:Bind ViewModel.SystemInformationDisplayName}" Description="{x:Bind ViewModel.SystemInformationDescription}" Click="SystemInformationCard_Click">
                                 <common:NavigationCard.Icon><PathIcon Data="{StaticResource SystemInformationIconPath}"/></common:NavigationCard.Icon>
                             </common:NavigationCard>
-                            <common:NavigationCard Title="{x:Bind ViewModel.ExperimentalDisplayName}" Description="{x:Bind ViewModel.ExperimentalDescription}" Click="ExperimentalCard_Click">
+                            <common:NavigationCard IsTile="True" Title="{x:Bind ViewModel.ExperimentalDisplayName}" Description="{x:Bind ViewModel.ExperimentalDescription}" Click="ExperimentalCard_Click">
                                 <common:NavigationCard.Icon><PathIcon Data="{StaticResource FlaskIconPath}"/></common:NavigationCard.Icon>
                             </common:NavigationCard>
-
-                        </StackPanel>
-                        </Grid>
+                        </common:UniformWrapPanel>
                     </ScrollView>
                 </Grid>
 

@@ -8,14 +8,39 @@
 - Set an 80% charge limit or restore full charging on compatible Lenovo ThinkPad, Legion, and LOQ laptops.
 - Extend direct charge-limit control to supported MSI and Framework devices, newer HP Battery Health Manager modes, and more Lenovo Legion and LOQ models.
 - Set an 80% charge limit on compatible LG, Dynabook, Toshiba, and Microsoft Surface devices. Restore full charging on compatible LG laptops.
+- Browse multiple selected files and folders in one Preview popup.
+- Show app icons in the Process monitor list.
 
 ### Changed
 
+- Open Stats and Saved Wi-Fi passwords from icon buttons in the Internet header. Use the app's Back button to return.
+- Show Stats before loading traffic data and request the usage history in fewer Windows calls.
+- Preload the saved Stats chart from Internet. Show it while Windows refreshes the history each time Stats opens.
 - List the affected Windows components in a scrollable area on the Repair results page.
 - Add a switch for SFC in the Windows repair confirmation.
 - Replace the diagnosis card with progress while Windows repair runs.
 - Interrupt the active DISM or SFC phase when the user cancels Windows repair.
 - Show the active repair step and native progress, including on a Windows Update retry.
+- Read folder size and size on disk faster in Preview.
+- Show installed driver versions in **View details** during a driver scan.
+- Check driver metadata during scans and download packages only when selected.
+- Use a full-width tool grid, illustrated tool pages, dedicated action and result cards, and adaptable recovery filters in Disks.
+
+### Fixed
+
+- Update illustrated banner backgrounds and outlines when the app color changes.
+- Accept File Explorer drops on the SHA-256 page when the app runs as administrator.
+
+- Keep File Recovery rows above the selection bar and reduce the space below the results.
+- Show full capacity values on File Recovery drive cards.
+- Calculate complete Preview folder totals for large trees and show size on disk on FAT volumes.
+- Show the Drivers overview before loading saved scan preferences.
+- Speed up driver scans with parallel Microsoft Update Catalog searches.
+- Read the Windows 11 Widgets button preference and offer Windows Taskbar settings when Windows rejects an app change.
+
+### Removed
+
+- Remove the SFC /SCANNOW, Repair Windows Image, and CHKDSK context-menu options from File Explorer customization and bundled presets.
 
 ## [v26.12.05] - 2026-12-05
 

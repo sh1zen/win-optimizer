@@ -90,12 +90,21 @@ public sealed partial class PreviewApplication
             var opacityValue = (TextBlock)options.FindName("OpacityValue");
             var opacityRange = (IRangeValueProvider)new SliderAutomationPeer(opacitySlider).GetPattern(PatternInterface.RangeValue);
             var error = (InfoBar)overview.FindName("PreviewError");
-            var cardsPanel = (StackPanel)error.Parent;
+            var cardsPanel = (UniformWrapPanel)overview.FindName("CardGrid");
             var cards = cardsPanel.Children.OfType<NavigationCard>().ToArray();
+            cardsPanel.Width = 940;
+            overview.UpdateLayout();
+            Require(cards.Length == 3 && cards.All(card => card.IsTile), "Extensions should display three navigation tiles.");
+            var nextCard = cards[1].TransformToVisual(cards[0]).TransformPoint(default);
+            Require(Math.Abs(nextCard.Y) < 1 && Math.Abs(nextCard.X - cards[0].ActualWidth - 12) < 1,
+                "Extensions tiles should share a row with a 12-DIP gap at a wide width.");
+
+            cardsPanel.Width = 460;
             overview.UpdateLayout();
             CheckCardGap(cards[0], cards[1]);
             CheckCardGap(cards[1], cards[2]);
-            Console.WriteLine("PASS: Extensions cards have uniform vertical spacing.");
+            cardsPanel.ClearValue(FrameworkElement.WidthProperty);
+            Console.WriteLine("PASS: Extensions tiles reflow with uniform spacing.");
             Require(overviewSwitch.IsOn && detailSwitch.IsOn && requests.Count == 0,
                 "Loading Preview did not show the active shortcut on both pages without writing it.");
             Require(opacityRange.Minimum == 0 && opacityRange.Maximum == 10 && opacitySlider.StepFrequency == 1 &&

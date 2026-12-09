@@ -39,13 +39,38 @@ internal sealed class MicrosoftDriverCatalogSource(OfficialDriverHttp http)
         if (hardware.Length > 12) query.Partial($"Searched up to 12 of {hardware.Length} relevant hardware IDs.");
         var checkedRecords = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var system = inventory.System;
-        foreach (var id in hardware.Take(12))
+        var presentIds = inventory.Devices.Where(device => device.Present).SelectMany(DriverCatalogMatching.Identifiers)
+            .Select(identifier => identifier.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var batch in hardware.Take(12).Chunk(3))
+        {
+            var pages = await Task.WhenAll(batch.Select(FetchSearchPageAsync)).ConfigureAwait(false);
+            for (var index = 0; index < batch.Length; index++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var (url, metadata, error) = pages[index];
+                var id = batch[index];
+                if (metadata is null)
+                {
+                    query.Failure($"{id}: {error}");
+                    continue;
+                }
+                query.RecordFetch(url, metadata);
+                await CollectListingsAsync(id, metadata.Text).ConfigureAwait(false);
+            }
+        }
+
+        async Task<(Uri Url, OfficialDriverHttp.Metadata? Metadata, string? Error)> FetchSearchPageAsync(string id)
         {
             ct.ThrowIfCancellationRequested();
-            var search = new Uri(SupportPage, "Search.aspx?q=" + Arg(id));
+            var url = new Uri(SupportPage, "Search.aspx?q=" + Arg(id));
+            try { return (url, await query.FetchAsync(url, ct).ConfigureAwait(false), null); }
+            catch (Exception ex) when (IsSourceError(ex)) { return (url, null, ex.Message); }
+        }
+
+        async Task CollectListingsAsync(string id, string html)
+        {
             try
             {
-                var html = await query.HtmlAsync(search, ct).ConfigureAwait(false);
                 var rows = ParseRows(html);
                 var candidates = rows.Select(row => (Row: row, Audiences: Audience.Matches(row.Os).Cast<Match>()
                         .Where(audience => audience.Groups[1].Value == (Windows11(system) ? "11" : "10")).ToArray()))
@@ -77,8 +102,7 @@ internal sealed class MicrosoftDriverCatalogSource(OfficialDriverHttp http)
                         { "AMD64" or "X64" => "X64", "ARM64" => "Arm64", "X86" => "X86", _ => "" };
                         if (arch.Length == 0) throw new DriverScanException($"Microsoft Catalog reported an unknown architecture: {architecture}.");
                         var target = windowsTarget with { Architecture = arch };
-                        if (!DriverCatalogMatching.Targets(target, system) || !inventory.Devices.Where(device => device.Present)
-                            .SelectMany(DriverCatalogMatching.Identifiers).Any(deviceId => ids.Contains(deviceId.Value, StringComparer.OrdinalIgnoreCase)))
+                        if (!DriverCatalogMatching.Targets(target, system) || !ids.Any(presentIds.Contains))
                             continue;
                         var form = "updateIDs=" + Arg(JsonSerializer.Serialize(new[] { new { size = 0, updateID = row.Id, uidInfo = row.Id } }));
                         var payloads = ParsePayloads(await query.HtmlAsync(descriptor, ct, form).ConfigureAwait(false), row.Id);

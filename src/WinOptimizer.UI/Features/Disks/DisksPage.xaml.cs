@@ -1,16 +1,15 @@
 using CommunityToolkit.Mvvm.Input;
 using FluentIcons.Common;
-using FluentIcons.WinUI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using WinOptimizer.Core.Features.Common.Interfaces;
-using WinOptimizer.UI.Features.Common.Controls;
 using WinOptimizer.UI.Features.Common.Helpers;
 
 namespace WinOptimizer.UI.Features.Disks;
 
-/// <summary>Lists the disk tools using the app's shared navigation cards.</summary>
+/// <summary>Arranges the disks catalog in a responsive grid of tool cards.</summary>
 public sealed partial class DisksPage : Page
 {
     private readonly ILocalizationService _localization = App.Services.GetRequiredService<ILocalizationService>();
@@ -24,14 +23,16 @@ public sealed partial class DisksPage : Page
         PageScrollHelper.Attach(this, PageScroll);
         foreach (var tool in DiskToolCatalog.Tools)
         {
-            var card = new NavigationCard
+            var card = new Button
             {
                 Tag = tool,
-                Icon = new FluentIcon { Icon = tool.GetIcon(), IconVariant = IconVariant.Regular, FontSize = 28 },
+                Style = (Style)Resources["DiskTileStyle"],
+                ContentTemplate = (DataTemplate)Resources["ToolTile"],
                 Command = new RelayCommand(() => OpenTool(tool))
             };
             ToolCards.Children.Add(card);
         }
+        ArrangeCards(1);
 
         Loaded += Page_Loaded;
         Unloaded += Page_Unloaded;
@@ -49,11 +50,41 @@ public sealed partial class DisksPage : Page
     private void RefreshText()
     {
         Bindings.Update();
-        foreach (var card in ToolCards.Children.OfType<NavigationCard>())
+        foreach (var card in ToolCards.Children.Cast<Button>())
         {
             var tool = (DiskTool)card.Tag;
-            card.Title = _localization.GetString(tool.TitleKey());
-            card.Description = _localization.GetString(tool.DescriptionKey());
+            var title = _localization.GetString(tool.TitleKey());
+            var description = _localization.GetString(tool.DescriptionKey());
+            card.Content = new DiskToolTile(title, description, tool.GetIcon());
+            AutomationProperties.SetName(card, title);
+            AutomationProperties.SetHelpText(card, description);
+        }
+    }
+
+    private void ToolCards_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var columns = e.NewSize.Width switch
+        {
+            >= 1280 => 4,
+            >= 944 => 3,
+            >= 588 => 2,
+            _ => 1
+        };
+        if (ToolCards.ColumnDefinitions.Count != columns) ArrangeCards(columns);
+    }
+
+    private void ArrangeCards(int columns)
+    {
+        ToolCards.ColumnDefinitions.Clear();
+        ToolCards.RowDefinitions.Clear();
+        for (var column = 0; column < columns; column++)
+            ToolCards.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (var index = 0; index < ToolCards.Children.Count; index++)
+        {
+            if (index % columns == 0) ToolCards.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var card = (Button)ToolCards.Children[index];
+            Grid.SetRow(card, index / columns);
+            Grid.SetColumn(card, index % columns);
         }
     }
 
@@ -63,3 +94,5 @@ public sealed partial class DisksPage : Page
             frame.Navigate(tool.PageType(), tool);
     }
 }
+
+internal sealed record DiskToolTile(string Title, string Description, Icon Icon);

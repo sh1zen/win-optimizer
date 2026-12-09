@@ -23,16 +23,14 @@ public interface IDriverUpdateSource
 
 public interface IDriverPackageService
 {
-    Task<DriverPackageResult> AcquireAsync(DriverUpdate update, DriverInventory inventory, bool download,
+    Task<DriverPackageResult> AcquireAsync(DriverUpdate update, DriverInventory inventory, DriverScanOptions options,
         IProgress<DriverScanProgress>? progress, CancellationToken ct, bool licenseAccepted = false);
 }
 
 public interface IDriverScanService
 {
     Task<DriverSources> DetectSourcesAsync(CancellationToken ct);
-    Task<DriverScanReport> ScanAsync(DriverScanOptions options, IProgress<DriverScanProgress>? progress, CancellationToken ct,
-        ConfirmDriverLicenseAsync? confirmLicense = null);
+    Task<DriverScanReport> ScanAsync(DriverScanOptions options, IProgress<DriverScanProgress>? progress, CancellationToken ct);
 }
 
 /// <summary>Requests permission to acquire packages covered by the publisher's license for the current scan.</summary>
-public delegate Task<bool> ConfirmDriverLicenseAsync(Uri licensePage, CancellationToken ct);

@@ -14,9 +14,9 @@ driver settings to return to automatic selection. See the
 
 | Source | Coverage |
 | --- | --- |
-| Windows Update | Native public WUA search, optional offers, per-offer results and exports of bundled payloads. Manual acquisition requests the exact offer revision. |
-| Microsoft Update Catalog | Searches up to 12 detected IDs and examines up to six first-page listings per ID to retain up to two resolved offers. Uses the build requirements for the running Windows generation, reads the declared architecture and hardware IDs, and resolves files and digests through the official download dialog. |
-| NVIDIA | Resolves the detected GPU through NVIDIA’s product matrix. Queries Windows and architecture-specific Game Ready and Studio releases, plus professional and legacy branches where the product can be identified. The scan asks for license acceptance before acquiring packages. |
+| Windows Update | Native public WUA metadata search with optional offers. Explicit acquisition requests the exact offer revision and exports bundled payloads. |
+| Microsoft Update Catalog | Searches up to 12 detected IDs, up to three at a time. Examines up to six first-page listings per ID to retain up to two resolved offers in hardware order. Uses the build requirements for the running Windows generation, reads the declared architecture and hardware IDs, and resolves files and digests through the official download dialog. |
+| NVIDIA | Resolves the detected GPU through NVIDIA’s product matrix. Queries Windows and architecture-specific Game Ready and Studio releases, plus professional and legacy branches where the product can be identified. Explicit downloads request license acceptance. |
 | AMD | Resolves the detected GPU or APU and identified board chipset through AMD’s product directory. Reads matching Windows release cards and chipset component versions from release notes. Keeps Adrenalin branches and optional releases separate. |
 | Intel | Scoped download pages for Arc and Core Ultra graphics, Intel 7th–14th generation graphics families, Wi-Fi, Bluetooth, AX200 legacy releases, Ethernet and chipset INF packages. |
 | Realtek | Public PCIe Ethernet metadata and legacy Windows 10 HDA releases. The publisher’s interactive download step opens in the browser. Components without a usable public catalog can be reviewed through Microsoft or the PC maker. |
@@ -44,15 +44,19 @@ Drivers Settings reads names and channel options from the
 
 ## Matching and verification
 
-The scan uses exact PnP identifiers in signed INF Models sections applicable to the
-running Windows version. Windows Update offers also carry native applicability.
+Discovery collects source metadata, package descriptors, and declared device IDs.
+Windows Update offers also carry native applicability. The pending list shows
+offers that pass the source's target and identifier checks.
+
+After the user selects a download, verification uses exact PnP identifiers in
+signed INF Models sections applicable to the running Windows version.
 Device-specific hardware IDs retain subsystem and revision fields. The comparison
 uses the installed device's driver date and version and the matching DDInstall
 section's `DriverVer`, inheriting the INF's global value when needed.
 Software-component drivers are compared with their own installed bindings. Component
 details show the Models section, version, and signed catalog evidence.
 
-The scan selects a verified upgrade per device and comparable release channel,
+The app selects a verified upgrade per device and comparable release channel,
 preferring device-specific matches before newer dates and versions. OEM
 recommendations come from publisher metadata.
 
@@ -60,12 +64,9 @@ The default filter requires verified WHQL evidence for matching INF/catalog pair
 Turning off the filter also admits valid Authenticode signatures from publishers
 in the Windows Trusted Publishers store. A publisher WHQL claim and a valid
 installer or catalog signature are displayed separately.
-The scan can inspect up to four Windows Update offers and four eligible HTTP packages by
-default. Automatic HTTP inspection allows up to 2 GiB for NVIDIA and 256 MiB for
-other sources. The scan prioritizes recent offers for distinct targets, verifies
-up to two HTTP packages at once, and waits for each operation to finish or for the
-user to cancel the scan. **Sources** shows coverage and the reasons for package rejection.
-**Download selected** starts a cancellable operation.
+**Sources** shows metadata coverage. **Download selected** starts a cancellable
+operation with a 2 GiB transfer limit per package. The app applies the matching
+and certification rules before publishing the verified package.
 
 ## Acquisition and cache
 

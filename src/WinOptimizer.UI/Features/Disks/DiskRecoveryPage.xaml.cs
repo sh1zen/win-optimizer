@@ -122,9 +122,10 @@ public sealed partial class DiskRecoveryPage : Page
     private async void Scan_Click(object sender, RoutedEventArgs e)
     {
         if (Volumes.SelectedItem is not RecoveryVolumeRow { Volume.CanScan: true } row) return;
+        var deepScan = ReferenceEquals(sender, StartDeepScan);
         var browser = await RunWithProgressAsync("Recovery_Scanning", async (progress, ct) =>
         {
-            var scan = await _tools.ScanDeletedFilesAsync(row.Volume.Root, progress, ct);
+            var scan = await _tools.ScanDeletedFilesAsync(row.Volume.Root, progress, ct, deepScan);
             return await Task.Run(() => new RecoveryBrowser(scan, ct), ct);
         });
         if (browser is null) return;
@@ -265,6 +266,7 @@ public sealed partial class DiskRecoveryPage : Page
             if (request.IsCancellationRequested || browser != _browser) return;
             var unknown = T("Recovery_UnknownFolder");
             var estimated = T("Recovery_Estimated");
+            var signature = T("Recovery_FoundBySignature");
             var restored = T("Recovery_RestoredItem");
             var culture = CultureInfo.CurrentCulture;
             _visible = matches.Select(item =>
@@ -275,8 +277,9 @@ public sealed partial class DiskRecoveryPage : Page
                 var qualityLabel = QualityLabel(item.Quality);
                 var details = Path.Join(path, item.Name);
                 if (complete) details += Environment.NewLine + restored;
-                if (item.IsEstimated) details += Environment.NewLine + estimated;
-                return new RecoveryFileRow(item, path, details, estimated, qualityLabel, selectable,
+                var estimateLabel = item.FoundBySignature ? signature : estimated;
+                if (item.IsEstimated) details += Environment.NewLine + estimateLabel;
+                return new RecoveryFileRow(item, path, details, estimateLabel, qualityLabel, selectable,
                     _selected.Contains(item.Id), SelectionChanged, culture);
             }).ToArray();
             FileList.ItemsSource = _visible;
@@ -411,10 +414,10 @@ public sealed partial class DiskRecoveryPage : Page
         var busy = Operation.IsBusy;
         VolumeChooser.Visibility = Visible(!scan);
         Results.Visibility = Visible(scan);
-        RefreshVolumes.Visibility = StartScan.Visibility = Visible(!scan);
+        RefreshVolumes.Visibility = StartScan.Visibility = StartDeepScan.Visibility = Visible(!scan);
         ChangeSource.Visibility = Visible(scan);
         RefreshVolumes.IsEnabled = ChangeSource.IsEnabled = !busy && !_choosingDestination;
-        StartScan.IsEnabled = !busy && Volumes.SelectedItem is RecoveryVolumeRow { Volume.CanScan: true };
+        StartScan.IsEnabled = StartDeepScan.IsEnabled = !busy && Volumes.SelectedItem is RecoveryVolumeRow { Volume.CanScan: true };
         Volumes.IsEnabled = FileList.IsEnabled = Folders.IsEnabled = CompactFolders.IsEnabled =
             Search.IsEnabled = FileTypes.IsEnabled = Qualities.IsEnabled = FolderBreadcrumb.IsEnabled =
             FolderLocations.IsEnabled = !busy && !_choosingDestination;
@@ -440,6 +443,22 @@ public sealed partial class DiskRecoveryPage : Page
             Volumes.SelectedItem is RecoveryVolumeRow row ? row.Name + " · " + row.Format : T("Recovery_ChooseDrive");
     }
 
+    private void ScanBanner_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        ScanArtwork.Visibility = Visible(e.NewSize.Width >= 620);
+
+    private void FilterToolbar_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var compact = e.NewSize.Width < 580;
+        Grid.SetColumnSpan(Search, compact ? 4 : 2);
+        Grid.SetRow(FileTypes, compact ? 1 : 0);
+        Grid.SetRow(Qualities, compact ? 1 : 0);
+        Grid.SetColumn(FileTypes, compact ? 0 : 2);
+        Grid.SetColumn(Qualities, compact ? 2 : 3);
+        Grid.SetColumnSpan(FileTypes, compact ? 2 : 1);
+        Grid.SetColumnSpan(Qualities, compact ? 2 : 1);
+        ((Grid)sender).RowSpacing = compact ? 8 : 0;
+    }
+
     private void ResultsLayout_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         var narrow = e.NewSize.Width < 680;
@@ -451,6 +470,9 @@ public sealed partial class DiskRecoveryPage : Page
         Grid.SetRow(FilePane, narrow ? 1 : 0);
         FilePane.Margin = narrow ? new Thickness(12, 4, 12, 0) : new Thickness(0, 0, 12, 0);
     }
+
+    private void FileList_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        FileListClip.Rect = new(0, 0, e.NewSize.Width, e.NewSize.Height);
 
     private static Visibility Visible(bool show) => show ? Visibility.Visible : Visibility.Collapsed;
 

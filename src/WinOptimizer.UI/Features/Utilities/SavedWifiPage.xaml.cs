@@ -36,10 +36,4 @@ public sealed partial class SavedWifiPage : Page
         ViewModel.Clear();
         ViewModel.Dispose();
     }
-
-    private void Back_Click(object sender, RoutedEventArgs e)
-    {
-        if (Frame.CanGoBack) Frame.GoBack();
-        else Frame.Navigate(typeof(ConnectionPage));
-    }
 }

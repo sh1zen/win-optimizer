@@ -13,6 +13,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Moq;
 using Windows.Graphics;
+using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.UI.Features.Common.Controls;
@@ -20,6 +21,7 @@ using WinOptimizer.UI.Features.Common.Helpers;
 using WinOptimizer.UI.Features.Common.Models;
 using WinOptimizer.UI.Features.Common.Resources;
 using WinOptimizer.Core.Features.Common.Models;
+using WinOptimizer.Core.Features.Customize.Models;
 using WinOptimizer.Core.Features.Extensions;
 using WinOptimizer.UI.Features.Extensions.Preview;
 using WinOptimizer.UI.Features.Optimize.ViewModels;
@@ -79,8 +81,10 @@ public sealed partial class PreviewApplication : Microsoft.UI.Xaml.Application
                 await CheckFramesAsync(shell);
                 await CheckTaskOutputAsync(shell);
                 await CheckTechnicalDetailsAsync(shell);
+                await CheckRejectedWidgetsChangeAsync(shell);
                 CheckFirstPreviewAfterMinimize();
                 await CheckFilePreviewAsync(shell);
+                await CheckPreviewSelectionAsync(shell);
                 await CheckExtensionSettingsAsync(shell);
                 await CheckNotchCalendarLayoutAsync();
                 await CheckNotchBatteriesLayoutAsync();
@@ -273,6 +277,61 @@ public sealed partial class PreviewApplication : Microsoft.UI.Xaml.Application
         {
             surface.Clear();
             shell.Children.Remove(layout);
+        }
+    }
+
+    private static async Task CheckPreviewSelectionAsync(Grid shell)
+    {
+        var surface = new PreviewSurface(ExtensionLocalization(), Mock.Of<IProcessExecutor>(), () => { }, _ => { });
+        shell.Children.Add(surface);
+        try
+        {
+            await LoadedAsync(surface);
+            var controls = (FrameworkElement)surface.FindName("SelectionControls");
+            var previous = (Button)surface.FindName("PreviousItem");
+            var next = (Button)surface.FindName("NextItem");
+            var position = (TextBlock)surface.FindName("ItemNumber");
+            var heading = (TextBlock)surface.FindName("NameLabel");
+            var requests = new List<(string Path, CancellationToken Token)>();
+            surface.ItemRequested += (path, token) => requests.Add((path, token));
+            const string folder = @"C:\sample\Folder";
+            const string text = @"C:\sample\example.txt";
+            const string pdf = @"C:\sample\example.pdf";
+
+            surface.SetSelection([folder, text, pdf]);
+            Require(controls.Visibility == Visibility.Visible && requests.Select(request => request.Path).SequenceEqual([folder]) &&
+                position.Text == "1 / 3" && !previous.IsEnabled && next.IsEnabled && heading.Text == "Folder",
+                "The mixed selection did not start with the first folder and its item navigation.");
+
+            var forward = (IInvokeProvider)new ButtonAutomationPeer(next).GetPattern(PatternInterface.Invoke);
+            var back = (IInvokeProvider)new ButtonAutomationPeer(previous).GetPattern(PatternInterface.Invoke);
+            forward.Invoke();
+            Require(requests[0].Token.IsCancellationRequested && requests[1].Path == text &&
+                position.Text == "2 / 3" && previous.IsEnabled && next.IsEnabled && heading.Text == "example.txt",
+                "Moving to the file did not cancel the old item or update the same surface.");
+            await surface.PresentAsync(new(text, "example.txt", PreviewKind.Text, default, null, Text: "Sample text"), requests[1].Token);
+            Require(((TextBlock)surface.FindName("Excerpt")).Text == "Sample text",
+                "The new item content did not appear on the existing surface.");
+
+            forward.Invoke();
+            Require(requests[1].Token.IsCancellationRequested && requests[2].Path == pdf && position.Text == "3 / 3" && !next.IsEnabled,
+                "The final item did not disable forward navigation.");
+            back.Invoke();
+            Require(requests[2].Token.IsCancellationRequested && requests[3].Path == text && position.Text == "2 / 3",
+                "Back did not return to the prior selection.");
+
+            surface.Clear();
+            Require(requests[3].Token.IsCancellationRequested && controls.Visibility == Visibility.Collapsed,
+                "Closing did not cancel the item and clear the selection controls.");
+            surface.SetSelection([text]);
+            Require(requests[4].Path == text && controls.Visibility == Visibility.Collapsed,
+                "Opening a single file retained the previous selection controls.");
+            Console.WriteLine("PASS: one Preview surface navigates a mixed selection and cancels the previous item.");
+        }
+        finally
+        {
+            surface.Clear();
+            shell.Children.Remove(surface);
         }
     }
 
@@ -513,6 +572,46 @@ public sealed partial class PreviewApplication : Microsoft.UI.Xaml.Application
     }
 
     /// <summary>Measures the actual grouped settings cards before and after filtering a middle row.</summary>
+    private async Task CheckRejectedWidgetsChangeAsync(Grid shell)
+    {
+        var widgets = TaskbarCustomizations.GetTaskbarCustomizations()
+            .Settings.Single(setting => setting.Id == SettingIds.TaskbarWidgets);
+        var application = new Mock<ISettingApplicationService>(MockBehavior.Strict);
+        application.Setup(service => service.ApplySettingAsync(It.Is<ApplySettingRequest>(
+                request => request.SettingId == widgets.Id && request.Enable)))
+            .ReturnsAsync(OperationResult.Failed("Access denied"));
+        var prompt = new TaskCompletionSource<ConfirmationRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dialog = new Mock<IDialogService>(MockBehavior.Strict);
+        dialog.Setup(service => service.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>()))
+            .Callback<ConfirmationRequest>(request => prompt.TrySetResult(request))
+            .ReturnsAsync(new ConfirmationResponse { Confirmed = false });
+        var localization = new Mock<ILocalizationService>();
+        localization.Setup(service => service.GetString(It.IsAny<string>())).Returns((string key) => key);
+        using var viewModel = new SettingItemViewModel(new SettingItemViewModelConfig
+        {
+            SettingDefinition = widgets,
+            SettingId = widgets.Id,
+            Name = widgets.Name,
+            Description = widgets.Description,
+            InputType = widgets.InputType
+        }, application.Object, Mock.Of<ILogService>(), new ExtensionTestDispatcher(), dialog.Object, localization.Object);
+        var templates = new SettingTemplates();
+        var row = new ContentControl { Content = viewModel, ContentTemplate = (DataTemplate)templates["SettingItemTemplate"] };
+        shell.Children.Clear();
+        shell.Children.Add(row);
+        await LoadedAsync(row);
+        shell.UpdateLayout();
+
+        var toggle = Descendants<ToggleSwitch>(row).Single();
+        toggle.IsOn = true;
+        var request = await prompt.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Require(request.Title == widgets.Name && request.Message == "Setting_taskbar-widgets_WindowsSettingsMessage",
+            "The rejected Widgets change did not offer Windows Taskbar settings.");
+        Require(!viewModel.IsSelected && !toggle.IsOn && viewModel.LastApplyFailed,
+            "The Widgets switch did not restore its previous state after rejection.");
+        shell.Children.Clear();
+    }
+
     private static async Task CheckFilteredSettingsSpacingAsync(Grid shell, SettingItemViewModel first,
         SettingItemViewModel middle, SettingItemViewModel last)
     {

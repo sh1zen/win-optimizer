@@ -35,10 +35,9 @@ public partial class DriversViewModel : ObservableObject, IDisposable
     private readonly HashSet<DriverResultItem> _visibleSelectableRows = [];
     private int _visibleSelectedCount;
     private bool _disposed;
-    private string _scanPackageActivity = "";
     public DriverSettingsViewModel Settings { get; }
     public ObservableCollection<SelectableResultGroup> ResultGroups { get; } = [];
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsIdle), nameof(ShowEmptyState), nameof(ShowScanInformation), nameof(HasStatus))]
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsIdle), nameof(HasStatus))]
     public partial bool IsBusy { get; private set; }
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasStatus))] public partial string Status { get; private set; } = "";
     [ObservableProperty]
@@ -46,16 +45,22 @@ public partial class DriversViewModel : ObservableObject, IDisposable
     public partial string Notices { get; private set; } = "";
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsScanning), nameof(CanCancelScan), nameof(ScanTitle), nameof(HasScanDescription),
-        nameof(DetectMilestone), nameof(SourcesMilestone), nameof(ResultsMilestone), nameof(ScanActivity))]
-    [NotifyCanExecuteChangedFor(nameof(CancelScanCommand), nameof(ShowScanDetailsCommand))]
+        nameof(DetectMilestone), nameof(SourcesMilestone), nameof(ResultsMilestone), nameof(ScanActivity),
+        nameof(ShowEmptyState), nameof(ShowScanInformation), nameof(ScanDriversMessage))]
+    [NotifyCanExecuteChangedFor(nameof(CancelScanCommand))]
     public partial DriverScanPhase ScanPhase { get; private set; }
+
+    [ObservableProperty] public partial bool AreScanDetailsOpen { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasScanDrivers))]
+    public partial IReadOnlyList<DriverScanRow> ScanDrivers { get; private set; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCancelScan), nameof(ScanFooterHint))]
     [NotifyCanExecuteChangedFor(nameof(CancelScanCommand))]
     public partial bool IsScanCancelling { get; private set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasDeviceSearch), nameof(IsCandidateCategory), nameof(CategorySummary), nameof(SelectAllLabel))]
+    [NotifyPropertyChangedFor(nameof(HasDeviceSearch), nameof(IsCandidateCategory), nameof(IsVerifiedCandidateCategory), nameof(CategorySummary), nameof(SelectAllLabel))]
     public partial SelectableResultGroup? SelectedGroup { get; set; }
     [ObservableProperty] public partial string DeviceQuery { get; set; } = "";
     [ObservableProperty]
@@ -63,7 +68,7 @@ public partial class DriversViewModel : ObservableObject, IDisposable
     public partial IReadOnlyList<DriverResultItem> VisibleRows { get; private set; } = [];
     public bool IsIdle => !IsBusy;
     public bool HasReport => _report is not null;
-    public bool ShowEmptyState => !HasReport && IsIdle;
+    public bool ShowEmptyState => !HasReport && !IsScanning;
     public bool HasStatus => IsIdle && !string.IsNullOrWhiteSpace(Status);
     public bool HasNotices => !string.IsNullOrWhiteSpace(Notices);
     public bool ShowStandaloneNotices => HasNotices && !HasLimitedCoverage;
@@ -74,7 +79,7 @@ public partial class DriversViewModel : ObservableObject, IDisposable
     public string CategoryEmptyTitle => Text(UpdatesUnavailable ? "Drivers_UpdatesUnavailableTitle" : "Drivers_CategoryEmpty");
     public string CategoryEmptyDescription => UpdatesUnavailable ? Text("Drivers_UpdatesUnavailable") :
         HasDeviceSearch && !string.IsNullOrWhiteSpace(DeviceQuery) ? Text("Drivers_NoDevicesMatch") :
-        _report is { ExcludedUpdates: > 0, Options.OnlyWhqlUpdates: true } && IsCandidateCategory
+        _report is { ExcludedUpdates: > 0, Options.OnlyWhqlUpdates: true } && IsVerifiedCandidateCategory
             ? Text("Drivers_FilterWhql") : Text("Drivers_CategoryEmptyDescription");
     public bool HasRescanHint => _report is not null && _report.Options != Settings.Options;
     public string Heading => Text("Nav_Drivers");
@@ -98,6 +103,10 @@ public partial class DriversViewModel : ObservableObject, IDisposable
     public string ScanDescription => Text("Drivers_CheckingSourcesDescription");
     public string ScanActivityLabel => Text("Drivers_RecentActivity");
     public string ScanDetailsLabel => Text("Drivers_ViewDetails");
+    public string ScanDeviceLabel => Text("Drivers_ColumnDevice");
+    public string ScanDriverVersionLabel => Text("SystemInfo_Field_DriverVersion");
+    public bool HasScanDrivers => ScanDrivers.Count > 0;
+    public string ScanDriversMessage => Text(ScanPhase == DriverScanPhase.DetectDevices ? "Drivers_Inventory" : "Dialog_NoDrivers");
     public string CancelScanLabel => Text("Drivers_CancelScan");
     public string ScanFooterHint => Text(IsScanCancelling ? "Progress_Cancelling" : "Drivers_ScanResultsHint");
     public DriverScanMilestone DetectMilestone => Milestone(DriverScanPhase.DetectDevices, "Drivers_DetectDevicesStep");
@@ -110,7 +119,7 @@ public partial class DriversViewModel : ObservableObject, IDisposable
         DriverScanPhase.CheckSources => [
             new(Text("Drivers_DevicesDetected"), Icon.Desktop),
             new(Text("Drivers_DriverVersionsLoaded"), Icon.Layer),
-            new(_scanPackageActivity.Length > 0 ? _scanPackageActivity : Text("Drivers_SearchingUpdates"), Icon.Cloud, true)],
+            new(Text("Drivers_SearchingUpdates"), Icon.Cloud, true)],
         _ => [
             new(Text("Drivers_DevicesDetected"), Icon.Desktop),
             new(Text("Drivers_DriverVersionsLoaded"), Icon.Layer),
@@ -143,7 +152,8 @@ public partial class DriversViewModel : ObservableObject, IDisposable
         UnusedPackageCount, DisconnectedDeviceCount, _report.Updates.Count);
     public int UnusedPackageCount => _report?.UnreferencedPackages.Count ?? 0;
     public int DisconnectedDeviceCount => _report?.DisconnectedDevices.Count ?? 0;
-    public string OfficialUpdatesMetric => _report is { UpdatesChecked: true } report ? report.Updates.Count.ToString("N0") : "—";
+    public string OfficialUpdatesMetric => _report is { UpdatesChecked: true } report
+        ? (report.Updates.Count + report.PendingUpdates.Count).ToString("N0") : "—";
     public string RescanHint => HasRescanHint ? Text("Drivers_Rescan") : "";
     public string NameLabel => Text("Drivers_Name");
     public string DriverLabel => Text("Drivers_ColumnDriver");
@@ -156,7 +166,8 @@ public partial class DriversViewModel : ObservableObject, IDisposable
     public string DeviceSearchLabel => Text("Drivers_SearchDevices");
     public string DeviceResultCount => string.Format(Text("Drivers_DeviceResults"), VisibleRows.Count, SelectedGroup?.Items.Count ?? 0);
     public bool HasDeviceSearch => SelectedGroup?.LabelKey == "Drivers_Disconnected";
-    public bool IsCandidateCategory => SelectedGroup?.LabelKey == "Drivers_Updates";
+    public bool IsCandidateCategory => SelectedGroup?.LabelKey is "Drivers_Updates" or "Drivers_VerificationPending";
+    public bool IsVerifiedCandidateCategory => SelectedGroup?.LabelKey == "Drivers_Updates";
     public string CategorySummary
     {
         get
@@ -219,7 +230,8 @@ public partial class DriversViewModel : ObservableObject, IDisposable
 
     public async Task InitializeAsync()
     {
-        if (!await Settings.LoadAsync() && !_disposed) Status = Settings.Status;
+        if (_disposed) return;
+        if (!await Settings.LoadOptionsAsync() && !_disposed) Status = Settings.Status;
     }
 
     [RelayCommand]
@@ -231,7 +243,7 @@ public partial class DriversViewModel : ObservableObject, IDisposable
         CancellationTokenSource? owner = null;
         try
         {
-            if (!await Settings.LoadAsync()) { Status = Settings.Status; return; }
+            if (!await Settings.LoadOptionsAsync()) { Status = Settings.Status; return; }
             if (!await Settings.FlushAsync()) { Status = Settings.Status; return; }
             if (_disposed) return;
             if (_tasks.IsTaskRunning) { Status = Text("Cleaner_Wait"); return; }
@@ -241,7 +253,6 @@ public partial class DriversViewModel : ObservableObject, IDisposable
             owner = _tasks.StartTask(Heading, isIndeterminate: true);
             _operation = owner;
             Status = Text("Drivers_Inventory");
-            _scanPackageActivity = "";
             ScanPhase = DriverScanPhase.DetectDevices;
             var scanOwner = owner;
             using var cancellationRegistration = scanOwner.Token.Register(() => _dispatcher.RunOnUIThread(() =>
@@ -249,7 +260,7 @@ public partial class DriversViewModel : ObservableObject, IDisposable
                 if (!_disposed && ReferenceEquals(_operation, scanOwner)) IsScanCancelling = true;
             }));
             var options = Settings.Options;
-            var report = await _scanner.ScanAsync(options, CreateProgress(owner), owner.Token, ConfirmScanLicenseAsync);
+            var report = await _scanner.ScanAsync(options, CreateProgress(owner), owner.Token);
             owner.Token.ThrowIfCancellationRequested();
             if (_disposed) return;
             _report = report;
@@ -276,38 +287,16 @@ public partial class DriversViewModel : ObservableObject, IDisposable
                 if (ReferenceEquals(_tasks.CurrentTaskCancellationSource, owner)) _tasks.CompleteTask();
             }
             ScanPhase = DriverScanPhase.None;
+            AreScanDetailsOpen = false;
+            ScanDrivers = [];
             IsScanCancelling = false;
             IsBusy = false;
         }
     }
 
-    /// <summary>Lets the user review the publisher's terms before a licensed package is retrieved.</summary>
-    private async Task<bool> ConfirmScanLicenseAsync(Uri page, CancellationToken ct)
-    {
-        if (!page.IsAbsoluteUri || page.Scheme != Uri.UriSchemeHttps) return false;
-        var accepted = false;
-        await _dispatcher.RunOnUIThreadAsync(async () =>
-        {
-            if (_disposed || ct.IsCancellationRequested) return;
-            var result = await _dialogs.ShowConfirmationAsync(new ConfirmationRequest
-            {
-                Title = Text("Drivers_LicenseRequired"), Message = Text("Drivers_ScanLicenseConfirm"),
-                ReferenceLink = (page, Text("Drivers_OpenSupport")),
-                ConfirmButtonText = Text("Button_Continue"), CancelButtonText = CancelLabel
-            });
-            accepted = result.Confirmed;
-        }).WaitAsync(ct);
-        return accepted;
-    }
-
     /// <summary>Routes the page action to the shared task's cancellation source.</summary>
     [RelayCommand(CanExecute = nameof(CanCancelScan))]
     private void CancelScan() => _operation?.Cancel();
-
-    /// <summary>Opens the live scan output through the shared task details dialog.</summary>
-    [RelayCommand(CanExecute = nameof(IsScanning))]
-    private Task ShowScanDetailsAsync() => _dialogs.ShowTaskOutputDialogAsync(
-        Text("Dialog_TerminalOutput_Title"), _tasks.GetTerminalOutputLines());
 
     /// <summary>Projects the active phase into the step indicator.</summary>
     private DriverScanMilestone Milestone(DriverScanPhase phase, string label) =>
@@ -404,6 +393,9 @@ public partial class DriversViewModel : ObservableObject, IDisposable
         }));
         AddGroup("Drivers_Updates", report.Updates
             .OrderByDescending(match => match.Applicability).Select(CandidateRow));
+        if (report.PendingUpdates.Count > 0)
+            AddGroup("Drivers_VerificationPending", report.PendingUpdates
+                .OrderByDescending(match => match.Applicability).Select(CandidateRow));
         if (report.Sources.Count > 0) AddGroup("Drivers_Sources", report.Sources.Select(outcome =>
         {
             var name = DriverSourceCatalog.GetName(outcome.Source);
@@ -439,7 +431,7 @@ public partial class DriversViewModel : ObservableObject, IDisposable
         var icon = key switch
         {
             "Drivers_Disconnected" => FluentIcons.Common.Icon.PlugConnected,
-            "Drivers_Updates" => Icon.ArrowSync,
+            "Drivers_Updates" or "Drivers_VerificationPending" => Icon.ArrowSync,
             "Drivers_Sources" => Icon.Database,
             _ => FluentIcons.Common.Icon.HardDrive
         };
@@ -476,10 +468,17 @@ public partial class DriversViewModel : ObservableObject, IDisposable
             var gated = rows.Where(row => row.Candidate?.Update.Catalog?.LicenseRequired == true).ToArray();
             if (gated.Length > 0)
             {
+                var pages = gated.Select(row => row.Candidate!.Update.Catalog!)
+                    .Select(catalog => catalog.LicensePage ?? catalog.References[0].LandingPage).Distinct().ToArray();
                 var confirmation = await _dialogs.ShowConfirmationAsync(new ConfirmationRequest
                 {
                     Title = Text("Drivers_LicenseRequired"), Message = Text("Drivers_LicenseConfirm"),
-                    Items = gated.Select(row => $"{row.Name}\n{row.Candidate!.Update.Catalog!.References[0].LandingPage}").ToArray(),
+                    ReferenceLink = pages is [Uri page] ? (page, Text("Drivers_OpenSupport")) : null,
+                    Items = gated.Select(row =>
+                    {
+                        var catalog = row.Candidate!.Update.Catalog!;
+                        return $"{row.Name}\n{catalog.LicensePage ?? catalog.References[0].LandingPage}";
+                    }).ToArray(),
                     ConfirmButtonText = DownloadLabel, CancelButtonText = CancelLabel
                 });
                 if (!confirmation.Confirmed || _disposed || lifetime.IsCancellationRequested) return;
@@ -496,7 +495,7 @@ public partial class DriversViewModel : ObservableObject, IDisposable
                 if (row.Candidate is not { } candidate) continue;
                 try
                 {
-                    var acquired = await _packages.AcquireAsync(candidate.Update, report.Inventory, true, CreateProgress(owner),
+                    var acquired = await _packages.AcquireAsync(candidate.Update, report.Inventory, report.Options, CreateProgress(owner),
                         owner.Token, licenseAccepted: gated.Contains(row));
                     owner.Token.ThrowIfCancellationRequested();
                     if (_operation != owner || _disposed) return;
@@ -516,12 +515,21 @@ public partial class DriversViewModel : ObservableObject, IDisposable
                 .Where(row => row.IsDownloadSelected && !changed.ContainsKey(row.Candidate!))
                 .Select(row => row.Candidate!.Update).ToHashSet();
             var category = SelectedGroup?.LabelKey;
-            var reviewed = report.Updates.Select(match => changed.GetValueOrDefault(match, match.Update));
+            var reviewed = report.Updates.Select(match => changed.GetValueOrDefault(match, match.Update))
+                .Concat(report.PendingUpdates.Where(changed.ContainsKey).Select(match => changed[match]));
             var (updates, excluded) = DriverCatalogMatching.ClassifyCandidates(reviewed, report.Inventory, report.Options, owner.Token);
-            _report = report with { Updates = updates, ExcludedUpdates = report.ExcludedUpdates + excluded };
+            _report = report with
+            {
+                Updates = updates,
+                PendingUpdates = report.PendingUpdates.Where(match => !changed.ContainsKey(match)).ToArray(),
+                ExcludedUpdates = report.ExcludedUpdates + excluded
+            };
             ClearResults();
             PublishRows(_report);
-            if (ResultGroups.FirstOrDefault(group => group.LabelKey == category) is { } selectedGroup) SelectedGroup = selectedGroup;
+            if (ResultGroups.FirstOrDefault(group => group.LabelKey == category) is { } selectedGroup)
+                SelectedGroup = selectedGroup;
+            else if (category == "Drivers_VerificationPending")
+                SelectedGroup = ResultGroups.First(group => group.LabelKey == "Drivers_Updates");
             foreach (var row in ResultGroups.SelectMany(result => result.Items).OfType<DriverResultItem>())
             {
                 row.IsSelected = row.Target is not null && removalSelection.Contains(row.Target);
@@ -693,11 +701,16 @@ public partial class DriversViewModel : ObservableObject, IDisposable
         _dispatcher.RunOnUIThread(() =>
         {
             if (_disposed || _operation != owner || owner.IsCancellationRequested) return;
+            if (value.DetectedDevices is { } devices)
+            {
+                ScanDrivers = devices.Where(device => device.Present && (device.InfName.Length > 0 || device.Version.Length > 0))
+                    .OrderBy(device => device.Name, StringComparer.CurrentCultureIgnoreCase)
+                    .Select(device => new DriverScanRow(device.Name, device.Version.Length > 0 ? device.Version : Text("Drivers_Unknown")))
+                    .ToArray();
+            }
             if (IsScanning && value.Phase > ScanPhase) ScanPhase = value.Phase;
             double? progress = value.Total > 0 ? Math.Clamp(value.Completed * 100d / value.Total, 0, 100) : null;
-            var activity = value.ActivePackageStages.Count > 0
-                ? string.Join(" · ", value.ActivePackageStages.Select(Text)) : Text(value.Stage);
-            var status = activity + (value.Total > 0 ? $" ({value.Completed}/{value.Total})" : "");
+            var status = Text(value.Stage) + (value.Total > 0 ? $" ({value.Completed}/{value.Total})" : "");
             if (value.BytesTransferred is long bytes)
             {
                 status += $" · {DriverResultItem.FormatSize(bytes)}";
@@ -706,12 +719,6 @@ public partial class DriversViewModel : ObservableObject, IDisposable
                     status += $" / {DriverResultItem.FormatSize(total)}";
                     if (!IsScanning) progress = Math.Clamp(bytes * 100d / total, 0, 100);
                 }
-            }
-            if (ScanPhase == DriverScanPhase.CheckSources && value.Stage is
-                "Drivers_VerifyingPackages" or "Drivers_Downloading" or "Drivers_ExtractingPackage" or "Drivers_VerifyingInfs")
-            {
-                _scanPackageActivity = status;
-                OnPropertyChanged(nameof(ScanActivity));
             }
             _tasks.UpdateDetailedProgress(new TaskProgressDetail
             {
@@ -774,6 +781,8 @@ public partial class DriversViewModel : ObservableObject, IDisposable
 
 /// <summary>A labeled step with its status icon for the scan progress card.</summary>
 public sealed record DriverScanMilestone(string Label, Icon Icon, bool IsCurrent);
+
+public sealed record DriverScanRow(string Device, string Version);
 
 /// <summary>A completed or active operation shown in recent scan activity.</summary>
 public sealed record DriverScanActivity(string Text, Icon Icon, bool IsActive = false)

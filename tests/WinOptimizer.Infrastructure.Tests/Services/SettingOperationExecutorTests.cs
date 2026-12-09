@@ -1,9 +1,11 @@
 using FluentAssertions;
 using Microsoft.Win32;
 using Moq;
+using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
+using WinOptimizer.Core.Features.Customize.Models;
 using WinOptimizer.Infrastructure.Features.Common.Services;
 using Xunit;
 
@@ -77,6 +79,46 @@ public class SettingOperationExecutorTests
         Description = $"Description for {id}",
         InputType = inputType,
     };
+
+    [Theory]
+    [InlineData(true, 0, true, 1, true)]
+    [InlineData(false, 1, true, 0, true)]
+    [InlineData(true, 0, false, 0, false)]
+    [InlineData(false, 1, true, 1, false)]
+    public async Task ShowWidgets_RestartsExplorerOnlyAfterAConfirmedChange(
+        bool enable, int before, bool writeSucceeded, int after, bool expectedSuccess)
+    {
+        var widgets = TaskbarCustomizations.GetTaskbarCustomizations()
+            .Settings.Single(setting => setting.Id == SettingIds.TaskbarWidgets);
+        var preference = widgets.RegistrySettings.Single();
+        _mockRegistry.SetupSequence(registry => registry.GetValue(preference.KeyPath, preference.ValueName!))
+            .Returns(before)
+            .Returns(after);
+        _mockRegistry.Setup(registry => registry.ApplySetting(preference, enable, null)).Returns(writeSucceeded);
+
+        var result = await _executor.ApplySettingOperationsAsync(widgets, enable, null);
+
+        result.Success.Should().Be(expectedSuccess);
+        if (!expectedSuccess) result.ErrorMessage.Should().Contain("Windows Settings");
+        _mockRegistry.Verify(registry => registry.ApplySetting(preference, enable, null), Times.Once);
+        _mockRestart.Verify(restart => restart.HandleProcessAndServiceRestartsAsync(widgets),
+            expectedSuccess ? Times.Once() : Times.Never());
+    }
+
+    [Fact]
+    public async Task ShowWidgets_AlreadyMatches_SkipsWriteAndRestart()
+    {
+        var widgets = TaskbarCustomizations.GetTaskbarCustomizations()
+            .Settings.Single(setting => setting.Id == SettingIds.TaskbarWidgets);
+        var preference = widgets.RegistrySettings.Single();
+        _mockRegistry.Setup(registry => registry.GetValue(preference.KeyPath, preference.ValueName!)).Returns(0);
+
+        var result = await _executor.ApplySettingOperationsAsync(widgets, false, null);
+
+        result.Success.Should().BeTrue();
+        _mockRegistry.Verify(registry => registry.ApplySetting(preference, false, null), Times.Never);
+        _mockRestart.Verify(restart => restart.HandleProcessAndServiceRestartsAsync(widgets), Times.Never);
+    }
 
     [Fact]
     public async Task ApplySettingOperationsAsync_ResetToDefault_WritesDefaultValueInsteadOfDisabledValue()

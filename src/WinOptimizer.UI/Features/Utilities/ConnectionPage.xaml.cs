@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Shapes;
 using Windows.Foundation;
 using WinOptimizer.UI.Features.Common.Helpers;
 using WinOptimizer.UI.Features.Utilities.ViewModels;
+using WinOptimizer.UI.Helpers;
 
 namespace WinOptimizer.UI.Features.Utilities;
 
@@ -15,6 +16,7 @@ namespace WinOptimizer.UI.Features.Utilities;
 public sealed partial class ConnectionPage : Page
 {
     private CancellationTokenSource? _session;
+    private bool _canDrawCharts;
     public ConnectionViewModel ViewModel { get; } = App.Services.GetRequiredService<ConnectionViewModel>();
 
     public ConnectionPage()
@@ -31,17 +33,27 @@ public sealed partial class ConnectionPage : Page
         using var session = new CancellationTokenSource();
         _session = session;
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
-        DrawCharts();
-        var loading = ViewModel.LoadAsync();
         try
         {
-            while (!session.IsCancellationRequested)
-            {
-                await ViewModel.SampleTrafficAsync(session.Token);
-                await Task.Delay(TimeSpan.FromSeconds(2), session.Token);
-            }
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(this, () => LoadStatsAsync(session.Token));
         }
         catch (OperationCanceledException) when (session.IsCancellationRequested) { }
+    }
+
+    private async Task LoadStatsAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        _canDrawCharts = true;
+        DrawCharts();
+        var loading = ViewModel.LoadAsync(cancellationToken);
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                await ViewModel.SampleTrafficAsync(cancellationToken);
+                await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+            }
+        }
         finally { await loading; }
     }
 
@@ -49,11 +61,9 @@ public sealed partial class ConnectionPage : Page
     {
         _session?.Cancel();
         _session = null;
+        _canDrawCharts = false;
         ViewModel.PropertyChanged -= ViewModel_PropertyChanged;
     }
-
-    /// <summary>Opens saved Wi-Fi credentials within the existing shell navigation journal.</summary>
-    private void SavedWifi_Click(object sender, RoutedEventArgs e) => Frame.Navigate(typeof(SavedWifiPage));
 
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -73,7 +83,7 @@ public sealed partial class ConnectionPage : Page
     /// <summary>Uses the same rate scale for upload/download and breaks lines at missing samples.</summary>
     private void DrawLiveChart()
     {
-        if (LiveChart == null || SentLegend == null || ReceivedLegend == null) return;
+        if (!_canDrawCharts) return;
         DrawGrid(LiveChart);
         var width = LiveChart.ActualWidth;
         if (width <= 0 || ViewModel.LiveCapturedAt is not { } at) return;
@@ -106,7 +116,7 @@ public sealed partial class ConnectionPage : Page
     /// <summary>Stacks upload above download in one accessible, keyboard-focusable bar per day.</summary>
     private void DrawDailyChart()
     {
-        if (DailyChart == null || SentLegend == null || ReceivedLegend == null) return;
+        if (!_canDrawCharts) return;
         DrawGrid(DailyChart);
         var days = ViewModel.HistoryDays;
         if (DailyChart.ActualWidth <= 0 || days.Count == 0) return;

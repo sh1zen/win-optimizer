@@ -1,3 +1,4 @@
+using System.Globalization;
 using Moq;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Utilities;
@@ -10,44 +11,153 @@ namespace WinOptimizer.UI.Tests.ViewModels;
 public sealed class ConnectionViewModelTests
 {
     private readonly Mock<IConnectionTrafficService> _traffic = new();
+    private readonly Mock<IConnectionHistoryCache> _cache = new();
     private readonly Mock<ILocalizationService> _localization = new();
     private readonly Mock<IApplicationModeService> _mode = new();
 
     public ConnectionViewModelTests()
     {
         _localization.Setup(value => value.GetString(It.IsAny<string>())).Returns((string key) => key);
+        _localization.Setup(value => value.GetString("Connection_CapturedAt")).Returns("Updated {0}");
         _localization.SetupGet(value => value.CurrentLanguage).Returns("en");
-        _traffic.Setup(value => value.ReadHistoryAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new ConnectionUsageHistory(
-            DateTimeOffset.UtcNow, Enumerable.Range(0, 30).Select(index =>
-                new ConnectionDailyUsage(new DateOnly(2026, 10, 20).AddDays(index - 29), 1024, 2048, 1, 1)).ToArray(), ""));
     }
 
-    private ConnectionViewModel Create() => new(_traffic.Object,
+    private ConnectionViewModel Create() => new(_traffic.Object, _cache.Object,
         _localization.Object, _mode.Object, new ExtensionTestDispatcher(), Mock.Of<ITaskProgressService>());
 
     [Fact]
-    public void SectionTitleFollowsManagementLocalization()
+    public void SectionTitleFollowsInternetLocalization()
     {
-        _localization.Setup(value => value.GetString("Nav_Management")).Returns("Management");
+        _localization.Setup(value => value.GetString("Nav_Internet")).Returns("Internet");
         using var vm = Create();
-        Assert.Equal("Management", vm.SectionTitle);
+        Assert.Equal("Internet", vm.SectionTitle);
         var notifications = new List<string?>();
         vm.PropertyChanged += (_, e) => notifications.Add(e.PropertyName);
-        _localization.Setup(value => value.GetString("Nav_Management")).Returns("Gestione");
+        _localization.Setup(value => value.GetString("Nav_Internet")).Returns("インターネット");
         _localization.Raise(value => value.LanguageChanged += null, EventArgs.Empty);
-        Assert.Equal("Gestione", vm.SectionTitle);
+        Assert.Equal("インターネット", vm.SectionTitle);
         Assert.Contains(string.Empty, notifications);
         _traffic.VerifyNoOtherCalls();
     }
 
     [Fact]
-    public async Task LoadReusesHistoryAfterTheFirstRead()
+    public async Task ReopeningStatsShowsTheLastChartWhileStartingAnotherWindowsRead()
     {
+        var capturedAt = DateTimeOffset.Now;
+        var today = DateOnly.FromDateTime(capturedAt.DateTime);
+        var first = new ConnectionUsageHistory(capturedAt, Enumerable.Range(0, 30).Select(index =>
+            new ConnectionDailyUsage(today.AddDays(index - 29), 1024, 2048, 1, 1)).ToArray(), "");
+        var pendingRefresh = new TaskCompletionSource<ConnectionUsageHistory>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var firstVisit = new CancellationTokenSource();
+        using var secondVisit = new CancellationTokenSource();
+        _traffic.Setup(traffic => traffic.ReadHistoryAsync(firstVisit.Token)).ReturnsAsync(first);
+        _traffic.Setup(traffic => traffic.ReadHistoryAsync(secondVisit.Token)).Returns(pendingRefresh.Task);
         using var vm = Create();
-        await vm.LoadAsync(); await vm.LoadAsync();
+        await vm.LoadAsync(firstVisit.Token);
+        firstVisit.Cancel();
+        var refresh = vm.LoadAsync(secondVisit.Token);
+
+        Assert.False(refresh.IsCompleted);
+        Assert.True(vm.IsHistoryLoading);
+        Assert.Same(first.Days, vm.HistoryDays);
         Assert.Equal(30, vm.HistoryDays.Count); Assert.Equal("90.00 KiB", vm.HistoryTotal);
         Assert.Equal(3072m, vm.HistoryMaximumBytes); Assert.Equal("3.00 KiB", vm.HistoryScale);
-        _traffic.Verify(value => value.ReadHistoryAsync(It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal("Connection_SentBytes: 30.00 KiB · Connection_ReceivedBytes: 60.00 KiB", vm.HistorySummary);
+        _traffic.Verify(traffic => traffic.ReadHistoryAsync(firstVisit.Token), Times.Once);
+        _traffic.Verify(traffic => traffic.ReadHistoryAsync(secondVisit.Token), Times.Once);
+        _cache.Verify(cache => cache.ReadAsync(It.IsAny<CancellationToken>()), Times.Once);
+
+        pendingRefresh.SetResult(first with { CapturedAt = capturedAt.AddSeconds(1) });
+        await refresh.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(vm.IsHistoryLoading);
+    }
+
+    [Fact]
+    public async Task OpeningStatsSharesThePreloadAndShowsTheSavedChartUntilWindowsReturns()
+    {
+        var capturedAt = DateTimeOffset.Now;
+        var today = DateOnly.FromDateTime(capturedAt.DateTime);
+        var cached = new ConnectionUsageHistory(capturedAt, [new(today, 32, 64, 1, 1)], "");
+        var fresh = new ConnectionUsageHistory(cached.CapturedAt.AddMinutes(1), [new(today, 64, 128, 1, 1)], "");
+        var pendingCache = new TaskCompletionSource<ConnectionUsageHistory?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pendingWindows = new TaskCompletionSource<ConnectionUsageHistory>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var refreshStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _cache.Setup(cache => cache.ReadAsync(It.IsAny<CancellationToken>())).Returns(pendingCache.Task);
+        _traffic.Setup(traffic => traffic.ReadHistoryAsync(It.IsAny<CancellationToken>())).Returns(() =>
+        {
+            refreshStarted.SetResult();
+            return pendingWindows.Task;
+        });
+        using var vm = Create();
+        var preloading = vm.PreloadHistoryAsync();
+        var load = vm.LoadAsync();
+        Assert.False(load.IsCompleted);
+        _cache.Verify(cache => cache.ReadAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _traffic.VerifyNoOtherCalls();
+
+        pendingCache.SetResult(cached);
+        await preloading.WaitAsync(TimeSpan.FromSeconds(5));
+        await refreshStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(load.IsCompleted);
+        Assert.True(vm.HasHistorySnapshot);
+        Assert.True(vm.IsHistoryLoading);
+        Assert.Equal(cached.Days, vm.HistoryDays);
+        Assert.Equal(Timestamp(cached.CapturedAt), vm.HistoryCapturedAt);
+        _cache.Verify(cache => cache.SaveAsync(It.IsAny<ConnectionUsageHistory>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        pendingWindows.SetResult(fresh);
+        await load.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(fresh.Days, vm.HistoryDays);
+        Assert.Equal(Timestamp(fresh.CapturedAt), vm.HistoryCapturedAt);
+        Assert.False(vm.IsHistoryLoading);
+        _cache.Verify(cache => cache.SaveAsync(fresh, It.IsAny<CancellationToken>()), Times.Once);
+
+        static string Timestamp(DateTimeOffset at) => "Updated " + at.ToLocalTime().ToString("G", CultureInfo.GetCultureInfo("en"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FailedRefreshKeepsTheCachedChartAndItsTimestamp(bool throws)
+    {
+        var cached = new ConnectionUsageHistory(DateTimeOffset.UnixEpoch, [new(new(1970, 1, 1), 32, 64, 1, 1)], "");
+        _cache.Setup(cache => cache.ReadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(cached);
+        var read = _traffic.Setup(traffic => traffic.ReadHistoryAsync(It.IsAny<CancellationToken>()));
+        if (throws) read.ThrowsAsync(new UtilityOperationException("History denied"));
+        else read.ReturnsAsync(new ConnectionUsageHistory(cached.CapturedAt.AddHours(1), [new(new(1970, 1, 1), null, null, 0, 1)], "History denied"));
+        using var vm = Create();
+
+        await vm.LoadAsync();
+
+        Assert.Equal(cached.Days, vm.HistoryDays);
+        Assert.Contains(cached.CapturedAt.ToLocalTime().ToString("G", CultureInfo.GetCultureInfo("en")), vm.HistoryCapturedAt);
+        Assert.Equal("History denied", vm.HistoryDiagnostic);
+        _cache.Verify(cache => cache.SaveAsync(It.IsAny<ConnectionUsageHistory>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task LeavingCancelsRefreshAndAQuickReturnWaitsToStartItsOwnRead()
+    {
+        using var firstVisit = new CancellationTokenSource();
+        using var nextVisit = new CancellationTokenSource();
+        var pending = new TaskCompletionSource<ConnectionUsageHistory>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var old = new ConnectionUsageHistory(DateTimeOffset.UnixEpoch, [new(new(1970, 1, 1), 32, 64, 1, 1)], "");
+        var next = old with { CapturedAt = old.CapturedAt.AddMinutes(1) };
+        _traffic.Setup(traffic => traffic.ReadHistoryAsync(firstVisit.Token)).Returns(pending.Task);
+        _traffic.Setup(traffic => traffic.ReadHistoryAsync(nextVisit.Token)).ReturnsAsync(next);
+        using var vm = Create();
+        var leaving = vm.LoadAsync(firstVisit.Token);
+        firstVisit.Cancel();
+        var returning = vm.LoadAsync(nextVisit.Token);
+        _traffic.Verify(traffic => traffic.ReadHistoryAsync(nextVisit.Token), Times.Never);
+        pending.SetResult(old);
+
+        await Task.WhenAll(leaving, returning).WaitAsync(TimeSpan.FromSeconds(5));
+
+        _traffic.Verify(traffic => traffic.ReadHistoryAsync(firstVisit.Token), Times.Once);
+        _traffic.Verify(traffic => traffic.ReadHistoryAsync(nextVisit.Token), Times.Once);
+        _cache.Verify(cache => cache.SaveAsync(old, It.IsAny<CancellationToken>()), Times.Never);
+        _cache.Verify(cache => cache.SaveAsync(next, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

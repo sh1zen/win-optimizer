@@ -56,17 +56,6 @@ Support depends on the device, firmware, and drivers. See
 On a compatible Samsung Galaxy Book, use the battery protection controls in
 [Samsung Settings or Book Settings](https://www.samsung.com/us/support/troubleshoot/TSG10001493/).
 
-## Check network connections
-
-Open **Connection** to see 30 days of usage and a live 15-minute traffic
-window while the page is open.
-
-Open **Saved Wi-Fi passwords** to see profiles, adapter and security data, and
-readable passwords. Windows permissions control access. The page identifies
-open networks, enterprise authentication, and unavailable keys separately.
-The app clears credentials from memory when you leave the page. Use the
-signed-in account to open the inventory.
-
 ## Manage startup entries
 
 Open **Autorun management** to see user, shared, and system startup entries.
@@ -79,7 +68,8 @@ To open the app at sign-in, see
 ## Monitor processes
 
 Use **Process monitor** to see the process tree, CPU, memory, I/O, process
-details, and TCP or UDP ports.
+details, and TCP or UDP ports. Each row shows the executable icon when available
+or a generic app icon.
 
 See [process measurements and permissions](../src/WinOptimizer.Infrastructure/Features/Management/PROCESS-MONITOR.md)
 for sort options, open-file queries, and network traffic.

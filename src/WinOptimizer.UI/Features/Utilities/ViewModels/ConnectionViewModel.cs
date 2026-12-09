@@ -1,6 +1,5 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Utilities;
 using WinOptimizer.UI.Features.Common.Interfaces;
@@ -15,8 +14,13 @@ public sealed record ConnectionTrafficStat(string Label, string Value);
 public partial class ConnectionViewModel : UtilityViewModel
 {
     private readonly IConnectionTrafficService _traffic;
+    private readonly IConnectionHistoryCache _cache;
     private readonly ILocalizationService _localization;
+    private Task _cacheLoad = Task.CompletedTask;
+    private Task _historyLoad = Task.CompletedTask;
+    private CancellationToken _historyVisit;
     private ConnectionUsageHistory? _history;
+    private HistoryTotals _historyTotals;
     private ConnectionLiveTraffic? _live;
     private LiveSummary _liveSummary;
     protected override string TitleKey => "Utilities_Connection";
@@ -33,19 +37,28 @@ public partial class ConnectionViewModel : UtilityViewModel
     public bool HasLiveDiagnostic => LiveDiagnostic.Length > 0;
     public string HistoryDiagnostic { get; private set; } = "";
     public bool HasHistoryDiagnostic => HistoryDiagnostic.Length > 0;
+    public bool HasHistorySnapshot => _history?.HasMeasurements == true;
+    public string HistoryCapturedAt
+    {
+        get
+        {
+            if (_history is not { HasMeasurements: true } history) return "";
+            var culture = Culture;
+            return string.Format(culture, Text("Connection_CapturedAt"), history.CapturedAt.ToLocalTime().ToString("G", culture));
+        }
+    }
     public IReadOnlyList<ConnectionDailyUsage> HistoryDays => _history?.Days ?? [];
     public IReadOnlyList<ConnectionTrafficInterval> LiveIntervals => _live?.Intervals ?? [];
     public DateTimeOffset? LiveCapturedAt => _live?.CapturedAt;
     public decimal LiveMaximumRate => _liveSummary.MaximumRate;
     public string LiveScale => FormatRate(LiveMaximumRate);
     /// <summary>The largest daily total sets the shared scale for stacked upload/download segments.</summary>
-    public decimal HistoryMaximumBytes => HistoryDays.Select(day => (day.BytesSent ?? 0) + (day.BytesReceived ?? 0)).DefaultIfEmpty().Max();
+    public decimal HistoryMaximumBytes => _historyTotals.MaximumBytes;
     public string HistoryScale => FormatBytes(HistoryMaximumBytes, Culture);
     public string HistoryStart => HistoryDays.FirstOrDefault()?.Date.ToString("d MMM", Culture) ?? "";
     public string HistoryEnd => HistoryDays.LastOrDefault()?.Date.ToString("d MMM", Culture) ?? "";
-    public string HistoryTotal => HistoryDays.Any(day => day.BytesSent.HasValue)
-        ? FormatBytes(HistoryDays.Sum(day => (day.BytesSent ?? 0) + (day.BytesReceived ?? 0)), Culture) : Text("Utilities_Unknown");
-    public string HistorySummary => $"{SentLabel}: {FormatHistoryTotal(sent: true)} · {ReceivedLabel}: {FormatHistoryTotal(sent: false)}";
+    public string HistoryTotal => FormatOptionalBytes(_historyTotals.Total);
+    public string HistorySummary => $"{SentLabel}: {FormatOptionalBytes(_historyTotals.Sent)} · {ReceivedLabel}: {FormatOptionalBytes(_historyTotals.Received)}";
     public string LiveCoverage => _live?.Intervals.LastOrDefault() is { } latest
         ? string.Format(Culture, Text("Connection_Coverage"), latest.MeasuredAdapters, latest.TotalAdapters) : Text("Connection_Waiting");
     public IReadOnlyList<ConnectionTrafficStat> LiveStats
@@ -62,42 +75,57 @@ public partial class ConnectionViewModel : UtilityViewModel
             ];
         }
     }
-    public string SavedWifiLabel => Text("Connection_SavedWifi");
     private CultureInfo Culture => CultureInfo.GetCultureInfo(string.IsNullOrWhiteSpace(_localization.CurrentLanguage)
         ? CultureInfo.CurrentCulture.Name : _localization.CurrentLanguage);
 
-    public ConnectionViewModel(IConnectionTrafficService traffic, ILocalizationService localization, IApplicationModeService mode,
-        IDispatcherService dispatcher, ITaskProgressService tasks) : base(localization, mode, dispatcher, tasks, "Nav_Management")
-    { _traffic = traffic; _localization = localization; }
+    public ConnectionViewModel(IConnectionTrafficService traffic, IConnectionHistoryCache cache, ILocalizationService localization, IApplicationModeService mode,
+        IDispatcherService dispatcher, ITaskProgressService tasks) : base(localization, mode, dispatcher, tasks, "Nav_Internet")
+    { _traffic = traffic; _cache = cache; _localization = localization; }
 
-    /// <summary>Reuses successful history on navigation and retries when a read failed.</summary>
-    public Task LoadAsync()
+    /// <summary>Loads the saved chart without starting a Windows usage query.</summary>
+    public Task PreloadHistoryAsync()
     {
-        if (RefreshCommand.ExecutionTask is { IsCompleted: false } loading) return loading;
-        return _history == null && RefreshCommand.CanExecute(null)
-            ? RefreshCommand.ExecuteAsync(null) : Task.CompletedTask;
+        if (HasHistorySnapshot) return Task.CompletedTask;
+        if (!_cacheLoad.IsCompleted) return _cacheLoad;
+        return _cacheLoad = ReadCachedHistoryAsync();
     }
-    [RelayCommand(CanExecute = nameof(IsIdle))]
-    private Task RefreshAsync() => ExecuteAsync(RefreshHistoryAsync);
 
-    /// <summary>Publishes the daily chart and its diagnostic independently of live samples.</summary>
-    private async Task RefreshHistoryAsync()
+    private async Task ReadCachedHistoryAsync()
     {
-        IsHistoryLoading = true;
+        if (await _cache.ReadAsync(CancellationToken.None) is { } cached) ShowHistory(cached);
+    }
+
+    /// <summary>Shows the last snapshot and refreshes it once per visible visit.</summary>
+    public Task LoadAsync(CancellationToken cancellationToken = default)
+    {
+        if (!_historyLoad.IsCompleted && _historyVisit == cancellationToken) return _historyLoad;
+        _historyVisit = cancellationToken;
+        return _historyLoad = LoadHistoryAsync(_historyLoad, cancellationToken);
+    }
+
+    private async Task LoadHistoryAsync(Task previous, CancellationToken cancellationToken)
+    {
+        await previous;
+        if (cancellationToken.IsCancellationRequested) return;
         try
         {
-            _history = await _traffic.ReadHistoryAsync(CancellationToken.None);
-            HistoryDiagnostic = _history.Diagnostic;
-            OnPropertyChanged(nameof(HistoryDays));
-            OnPropertyChanged(nameof(HistoryTotal));
-            OnPropertyChanged(nameof(HistorySummary));
-            OnPropertyChanged(nameof(HistoryMaximumBytes));
-            OnPropertyChanged(nameof(HistoryScale));
-            OnPropertyChanged(nameof(HistoryStart));
-            OnPropertyChanged(nameof(HistoryEnd));
+            await PreloadHistoryAsync().WaitAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            IsHistoryLoading = true;
+            var fresh = await _traffic.ReadHistoryAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            HistoryDiagnostic = fresh.Diagnostic;
+            var hasMeasurements = fresh.HasMeasurements;
+            if (hasMeasurements || !HasHistorySnapshot) ShowHistory(fresh);
+            if (hasMeasurements) await _cache.SaveAsync(fresh, CancellationToken.None);
         }
-        catch (Exception ex) when (ex is UtilityOperationException or IOException or UnauthorizedAccessException or InvalidOperationException)
-        { HistoryDiagnostic = ex.Message; }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is UtilityOperationException or IOException or UnauthorizedAccessException or InvalidOperationException
+            or ArgumentException or System.ComponentModel.Win32Exception or System.Security.SecurityException)
+        {
+            if (!cancellationToken.IsCancellationRequested) HistoryDiagnostic = ex.Message;
+        }
         finally
         {
             OnPropertyChanged(nameof(HistoryDiagnostic));
@@ -106,7 +134,31 @@ public partial class ConnectionViewModel : UtilityViewModel
         }
     }
 
-    protected override void NotifyActions() => RefreshCommand.NotifyCanExecuteChanged();
+    private void ShowHistory(ConnectionUsageHistory history)
+    {
+        decimal sent = 0, received = 0, total = 0, maximum = 0;
+        var hasBytes = false;
+        foreach (var day in history.Days)
+        {
+            var dailyTotal = (day.BytesSent ?? 0) + (day.BytesReceived ?? 0);
+            hasBytes |= day.BytesSent.HasValue;
+            sent += day.BytesSent ?? 0;
+            received += day.BytesReceived ?? 0;
+            total += dailyTotal;
+            maximum = Math.Max(maximum, dailyTotal);
+        }
+        _historyTotals = new(maximum, hasBytes ? sent : null, hasBytes ? received : null, hasBytes ? total : null);
+        _history = history;
+        OnPropertyChanged(nameof(HistoryDays));
+        OnPropertyChanged(nameof(HistoryTotal));
+        OnPropertyChanged(nameof(HistorySummary));
+        OnPropertyChanged(nameof(HistoryMaximumBytes));
+        OnPropertyChanged(nameof(HistoryScale));
+        OnPropertyChanged(nameof(HistoryStart));
+        OnPropertyChanged(nameof(HistoryEnd));
+        OnPropertyChanged(nameof(HistoryCapturedAt));
+        OnPropertyChanged(nameof(HasHistorySnapshot));
+    }
 
     /// <summary>Publishes lightweight samples for the live traffic chart.</summary>
     public async Task SampleTrafficAsync(CancellationToken cancellationToken)
@@ -143,13 +195,12 @@ public partial class ConnectionViewModel : UtilityViewModel
     }
 
     private readonly record struct LiveSummary(decimal MaximumRate, decimal? Sent, decimal? Received);
+    private readonly record struct HistoryTotals(decimal MaximumBytes, decimal? Sent, decimal? Received, decimal? Total);
 
     public string DayDetails(ConnectionDailyUsage day) => day.Date.ToString("D", Culture) + "\n" +
         $"{SentLabel}: {FormatOptionalBytes(day.BytesSent)}\n{ReceivedLabel}: {FormatOptionalBytes(day.BytesReceived)}\n" +
         string.Format(Culture, Text("Connection_ProfileCoverage"), day.ReportingProfiles, day.TotalProfiles);
 
-    private string FormatHistoryTotal(bool sent) => HistoryDays.Any(day => day.BytesSent.HasValue)
-        ? FormatBytes(HistoryDays.Sum(day => (sent ? day.BytesSent : day.BytesReceived) ?? 0), Culture) : Text("Utilities_Unknown");
     private string FormatOptionalBytes(decimal? value) => value.HasValue ? FormatBytes(value.Value, Culture) : Text("Utilities_Unknown");
     private string FormatRate(decimal? value) => value.HasValue ? FormatBytes(value.Value, Culture) + "/s" : Text("Connection_Waiting");
 }

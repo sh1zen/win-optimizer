@@ -4,6 +4,7 @@ using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Management;
 using WinOptimizer.Core.Features.Utilities;
 using WinOptimizer.UI.Features.Common.Interfaces;
+using WinOptimizer.UI.Features.Customize.Interfaces;
 using WinOptimizer.UI.Features.Management.ViewModels;
 using WinOptimizer.UI.Tests.Helpers;
 using Xunit;
@@ -18,6 +19,7 @@ public sealed class ProcessMonitorViewModelTests
     private readonly Mock<IProcessMonitorService> _service = new();
     private readonly Mock<ILocalizationService> _localization = new();
     private readonly Mock<IApplicationModeService> _mode = new();
+    private readonly Mock<IProgramIconSource> _icons = new(MockBehavior.Strict);
     private ProcessMetric[] _metrics = [Metric(Parent, "Parent", 0), Metric(Child, "Worker", 10)];
     private bool _capturing;
     private int _fileReads;
@@ -43,7 +45,8 @@ public sealed class ProcessMonitorViewModelTests
 
     private static ProcessNetworkSnapshot Network(ProcessNetworkState state) => new(Parent, DateTimeOffset.Now.AddSeconds(-2), DateTimeOffset.Now, state,
         [new("TCP", "198.51.100.20", 4096, 8192, 10, DateTimeOffset.Now)], 0, 0, false, "");
-    private ProcessMonitorViewModel Create() => new(_service.Object, _localization.Object, _mode.Object, new ExtensionTestDispatcher(), Mock.Of<ITaskProgressService>());
+    private ProcessMonitorViewModel Create() => new(_service.Object, _localization.Object, _mode.Object,
+        new ExtensionTestDispatcher(), Mock.Of<ITaskProgressService>(), _icons.Object);
 
     [Fact]
     public void ConstructionDoesNotSampleCaptureOrAcceptLicenses()

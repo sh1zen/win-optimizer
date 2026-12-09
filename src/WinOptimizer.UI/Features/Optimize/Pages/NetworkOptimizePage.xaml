@@ -57,7 +57,23 @@
     </Page.Resources>
     <ScrollViewer Style="{StaticResource PageScrollViewerStyle}">
         <StackPanel Style="{StaticResource PageStackStyle}">
-            <common:PageHeader Title="{x:Bind ViewModel.SectionTitle}" Icon="Globe" DescriptionVisibility="Collapsed"/>
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <common:PageHeader Title="{x:Bind ViewModel.SectionTitle}" Icon="Globe" DescriptionVisibility="Collapsed"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button x:Name="SavedWifiButton" Width="36" Height="32" Padding="0" Click="SavedWifi_Click"
+                            AutomationProperties.Name="{x:Bind ViewModel.SavedWifiLabel}" ToolTipService.ToolTip="{x:Bind ViewModel.SavedWifiLabel}">
+                        <fluent:FluentIcon Icon="Key" IconVariant="Regular" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                    </Button>
+                    <Button x:Name="ConnectionButton" Width="36" Height="32" Padding="0" Click="Connection_Click"
+                            AutomationProperties.Name="{x:Bind ViewModel.ConnectionLabel}" ToolTipService.ToolTip="{x:Bind ViewModel.ConnectionLabel}">
+                        <fluent:FluentIcon Icon="DataBarVertical" IconVariant="Regular" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                    </Button>
+                </StackPanel>
+            </Grid>
             <InfoBar IsOpen="{x:Bind ViewModel.ShowModeNotice}" Visibility="{x:Bind ViewModel.ShowModeNotice}" Message="{x:Bind ViewModel.ModeNotice}" IsClosable="False"/>
             <InfoBar IsOpen="{x:Bind ViewModel.HasStatus}" Visibility="{x:Bind ViewModel.HasStatus}" Message="{x:Bind ViewModel.Status}" Severity="{x:Bind ViewModel.StatusSeverity}" IsClosable="False"/>
             <Grid x:Name="InternetSummary" RowSpacing="12" SizeChanged="InternetSummary_SizeChanged">
@@ -152,7 +168,7 @@
                     </StackPanel>
                 </Border>
             </Grid>
-            <StackPanel x:Name="NetworkSettingsSection" Spacing="12" Margin="0,12,0,0">
+            <StackPanel x:Name="NetworkSettingsSection" Spacing="12" Margin="0,36,0,0">
                 <Grid ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>

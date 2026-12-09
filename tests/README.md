@@ -42,6 +42,16 @@ Startup and Software & Apps share `NativeTestCases` for fact/inline-data executi
 and fixture disposal on the WinUI dispatcher.
 The application owns Windows App SDK runtime initialization for these hosts.
 The Startup host checks Dashboard drive readings on navigation and Refresh.
+It checks navigation from Internet to Stats and Saved Wi-Fi, including shell
+Back from each page. The Network host checks that the two Internet header icons
+stay on one row at compact and desktop widths. It checks their tooltips and
+accessible names in English and Italian.
+The Startup host verifies that Stats renders before it reads history and shows
+the cached chart, capture time, and live traffic while Windows history loads.
+The Network host checks history totals, cache preload from Internet, cached
+rendering during refresh, a new read on reopening, and cancellation.
+Infrastructure traffic tests check calendar boundaries and Windows request
+batching. Cache tests reopen the saved file and check recovery and write order.
 It also verifies that a failed telemetry sample clears the reading and the next
 sample restores it. It checks exclusive Experimental Features selection,
 separate cards, and rediscovery after a rejected change.
@@ -49,8 +59,10 @@ The Startup host checks column alignment, row density,
 and the display of event log results at desktop and compact widths.
 The Startup, Security, and Windows servicing hosts exercise
 scan commands and full-width banners in Cleaner, Drivers, Security, Repair,
-and File Recovery. The Security host checks the scan actions and category cards
-at compact and desktop widths. The Windows servicing host checks the order of
+and File Recovery. The Startup host checks drive capacity labels, scrolling
+results, and selection bar spacing at compact and desktop widths. The Security
+host checks the scan actions and category cards at compact and desktop widths.
+The Windows servicing host checks the order of
 options and statistics. It also scrolls through the affected component list at
 compact and desktop widths and checks the report when no identities are available.
 The host checks that repair progress hides the diagnosis card. It checks the SFC
@@ -58,7 +70,8 @@ switch and the Windows Update retry label, step count, and native percentage.
 The servicing tests cover DISM-only execution, progress per step, outcomes, and
 cancellation during both DISM and SFC repair with the verification marker retained.
 The Popup host checks the right edge of switches in regular, expandable, and
-child setting rows. The context-menu host uses an embedded executable icon to
+child setting rows. It checks the Windows Settings prompt for a rejected Widgets
+change. The context-menu host uses an embedded executable icon to
 check local extraction and the fallback for an unavailable icon.
 
 ## Focused checks
@@ -79,17 +92,17 @@ Native UI hosts:
 
 | Area | Command |
 | --- | --- |
-| Internet speed test, network tuning, DNS and VPN controls, and Connection traffic | `./tests/run-network-tests.ps1` |
+| Internet speed test, network tuning, DNS and VPN controls, and Stats | `./tests/run-network-tests.ps1` |
 | Security | `./tests/run-security-tests.ps1` |
 | Context menus | `./tests/run-context-menu-tests.ps1` |
 | Software & Apps, inventory updates and post-uninstall reconciliation | `./tests/run-software-apps-tests.ps1` |
 | Autoruns inventory, inline registration details, startup controls and deletion, state indicators, app icons, and responsive layout | `./tests/run-autoruns-tests.ps1` |
-| Process monitor | `./tests/run-process-monitor-tests.ps1` |
+| Process monitor, including tree icons, sort controls, and responsive inspector | `./tests/run-process-monitor-tests.ps1` |
 | SysMonitor preferences and widget scaling | `./tests/run-system-monitor-tests.ps1` |
 | Windows servicing | `./tests/run-windows-status-tests.ps1` |
-| Popups, technical details, Preview and Notch | `./tests/run-popup-tests.ps1` |
+| Popups, technical details, Extensions tile layout, Preview and Notch | `./tests/run-popup-tests.ps1` |
 | Topic journal and history | `./tests/run-journal-tests.ps1` |
-| Startup, safe close/restart, widget shutdown, battery controls, update presentation, support links, backup/task ownership, environment drafts, window placement, Cleaner, Drivers, disk recovery, WIM, navigation, saved Wi-Fi, settings and icons | `./tests/run-startup-tests.ps1` |
+| Startup, safe close/restart, widget shutdown, battery controls, update presentation, support links, backup/task ownership, environment drafts, window placement, Cleaner, Drivers, Disks, WIM, navigation and overview tile layout, saved Wi-Fi, settings and icons | `./tests/run-startup-tests.ps1` |
 
 Windows PowerShell fixtures with fake OS boundaries:
 
@@ -105,9 +118,17 @@ Disk file tests use real temporary files and simulate Restart Manager at the
 lock-session boundary. Recovery tests use in-memory NTFS, FAT and exFAT
 fixtures. They check read-only listing, allocation-based quality, source-volume
 staging, selected output, and cancellation without mounting a volume. Recycle
-Bin fixtures check original Desktop paths, missing payloads, and changed file
-identities. The startup host checks child folders, breadcrumb navigation,
+Bin fixtures check original Desktop paths, missing payloads, changed file
+identities, and exclusion of raw index files. NTFS fixtures check data extents
+with stale, reused, and changed extension records. The startup host checks
+the Deep scan action, signature results, child folders, breadcrumb navigation,
 Desktop shortcuts, quality filtering, and file health with a fake disk service.
+Deep scan fixtures cover discovery without metadata on NTFS, FAT, and exFAT.
+They check damaged signatures, allocation changes, duplicate ranges,
+cancellation, and byte-for-byte restore. Sparse test volumes exercise the
+larger scan limit and ZIP64 data offsets. The disk fixtures also check
+document package classification and bound the read count for small files
+found in one discovery block.
 
 Registry service and context-menu tests exercise native `RegistryKey` APIs on
 empty temporary hives opened with `RegLoadAppKey`. Each fixture owns its handles
@@ -196,11 +217,13 @@ Quote combined filters containing `|` in PowerShell.
 | Battery firmware, telemetry, OEM support, and utility registrations | `FullyQualifiedName~Utilities.Battery\|FullyQualifiedName~BatteryFirmwareTests\|FullyQualifiedName~UtilityCompositionTests` |
 | Windows servicing and cancellation | `FullyQualifiedName~WindowsServicingTests\|FullyQualifiedName~ProcessExecutorTests\|FullyQualifiedName~DismProcessRunnerTests` |
 | Optimize orchestration, fake native scripts and speed measurement | `FullyQualifiedName~OptimizationToolsServiceTests\|FullyQualifiedName~NetworkTuningTests\|FullyQualifiedName~InternetSpeedTestTests` |
+| Stats history snapshots and Windows usage reads | `FullyQualifiedName~ConnectionHistoryCacheTests\|FullyQualifiedName~ConnectionTrafficServiceTests` |
 | Security Windows boundary | `FullyQualifiedName~WindowsSecurityBackendTests` |
 | Driver inventory, provider response fixtures, cache and package acquisition, and fake Windows Update scripts | `FullyQualifiedName~Drivers` |
 | Autoruns | `FullyQualifiedName~Autorun` |
 | Disk tools, deleted-file scanning, and selected recovery | `FullyQualifiedName~DiskToolsTests\|FullyQualifiedName~DiskRecoveryTests` |
 | Shared task ownership, queue progress and terminal output | `FullyQualifiedName~TaskProgressServiceTests` |
+| Widgets writes, verification, restart and legacy policy cleanup | `FullyQualifiedName~SettingOperationExecutorTests\|FullyQualifiedName~PolicyCleanupServiceTests` |
 
 To display the isolated 1,000-file workload timings and allocations:
 
@@ -224,12 +247,14 @@ dotnet test ./tests/WinOptimizer.IntegrationTests/WinOptimizer.IntegrationTests.
 ```
 
 The startup host covers Drivers preferences, separate download and removal
-selection and task cancellation. Infrastructure tests run the driver script
-fixtures in Windows PowerShell with owned temporary directories and fake Windows
-boundaries.
+selection, the driver list in **View details**, task cancellation, and license
+review after selecting a package to download.
+Infrastructure tests run the driver script fixtures in Windows PowerShell with
+owned temporary directories and fake Windows boundaries. The Windows Update
+fixture checks metadata scans and exact-revision acquisition.
 
 ```powershell
-dotnet test $infrastructureTests --filter 'FullyQualifiedName~UpdateScript_SearchesOptionalOffers|FullyQualifiedName~InventoryScript_MeasuresOnlySelectedPackages'
+dotnet test $infrastructureTests --filter 'FullyQualifiedName~UpdateScript_SearchesWithoutDownloads|FullyQualifiedName~InventoryScript_MeasuresOnlySelectedPackages'
 ```
 
 
@@ -247,6 +272,11 @@ Use an installed or portable build for these checks. See the
 2. Select a File Explorer folder with subfolders. Open its preview.
    Compare size and counts with Windows **Properties**. Open **Folder
    contents** to verify the direct entries.
+   Repeat with a large folder. Select a mix of files and folders and press
+   **Space**. Verify that one popup opens and that **Previous item** and
+   **Next item** keep the position and preview content in sync. Move away
+   from the large folder while its preview loads. Verify that the next
+   item stays visible when the folder scan stops.
 3. Open previews for Unicode text, a DOCX, a two-page PDF, a PNG, and an audio
    file. Verify the content, PDF page controls, and playback. Verify the
    result for a shortcut to the text file, a broken shortcut, and an

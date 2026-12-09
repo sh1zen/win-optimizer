@@ -22,6 +22,7 @@ internal sealed class FatRecovery : RecoveryFileSystem
     private readonly byte[] _fatEntry = new byte[4];
     private readonly byte[] _allocation = new byte[64 * 1024];
     private List<RecoveryRun>? _bitmap;
+    internal override RecoveryClusterLayout ClusterLayout => new(_dataOffset, 2, _clusterCount);
 
     public FatRecovery(IRecoveryVolume volume, byte[] boot, Encoding shortNames)
         : base(volume, GetClusterSize(boot))
@@ -396,7 +397,8 @@ internal sealed class FatRecovery : RecoveryFileSystem
         throw new InvalidDataException("The exFAT allocation bitmap cannot be read.");
     }
 
-    protected override long CountFreeClusters(long cluster, long count, bool fresh, CancellationToken ct)
+    internal override long CountFreeClusters(long cluster, long count, bool fresh, CancellationToken ct,
+        Span<bool> freeMap = default)
     {
         if (count == 0) return 0;
         long free = 0;
@@ -410,8 +412,14 @@ internal sealed class FatRecovery : RecoveryFileSystem
                 var endByte = (cluster + block - 1) * _fatBits / 8 + (_fatBits == 32 ? 4 : 2);
                 if (endByte > _fatLength) return free;
                 Volume.Read(_fatOffset + firstByte, _allocation, 0, (int)(endByte - firstByte));
-                for (var index = cluster; index < cluster + block; index++)
-                    if (DecodeFatEntry(_allocation, index, (int)(index * _fatBits / 8 - firstByte)) == 0) free++;
+                for (var index = 0; index < block; index++)
+                {
+                    var current = cluster + index;
+                    var clear = DecodeFatEntry(_allocation, current, (int)(current * _fatBits / 8 - firstByte)) == 0;
+                    if (!freeMap.IsEmpty) freeMap[index] = clear;
+                    if (clear) free++;
+                }
+                if (!freeMap.IsEmpty) freeMap = freeMap[(int)block..];
                 count -= block;
                 cluster += block;
             }
@@ -430,7 +438,9 @@ internal sealed class FatRecovery : RecoveryFileSystem
                 var available = Math.Min(count, Math.Min(run.Length - skip, _allocation.Length) * 8 - firstBit);
                 var bytes = (int)((firstBit + available + 7) / 8);
                 Volume.Read(run.Offset + skip, _allocation, 0, bytes);
-                free += CountClearBits(_allocation, firstBit, available);
+                var statuses = freeMap.IsEmpty ? default : freeMap[..(int)available];
+                free += CountClearBits(_allocation, firstBit, available, statuses);
+                freeMap = freeMap[statuses.Length..];
                 count -= available;
                 skip += bytes;
                 firstBit = 0;

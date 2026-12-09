@@ -14,7 +14,9 @@ public partial class DriverSettingsViewModel : ObservableObject, IDisposable
     private readonly IUserPreferencesService _preferences;
     private readonly ILocalizationService _localization;
     private readonly IDriverScanService _scanner;
+    private Task<bool>? _optionsLoadTask;
     private Task<bool>? _loadTask;
+    private bool _optionsLoaded;
     private bool _applyingOptions;
     private readonly PreferenceSaveQueue<DriverScanOptions> _saves;
     private DriverScanOptions _draft = new();
@@ -49,7 +51,25 @@ public partial class DriverSettingsViewModel : ObservableObject, IDisposable
         _localization.LanguageChanged += OnLanguageChanged;
     }
 
-    /// <summary>Coalesces explicit initialization from the Settings and Drivers pages.</summary>
+    /// <summary>Loads the scan policy without probing for the source switches shown in settings.</summary>
+    internal Task<bool> LoadOptionsAsync() => _optionsLoaded ? Task.FromResult(true) :
+        _optionsLoadTask is { IsCompleted: false } ? _optionsLoadTask : _optionsLoadTask = LoadOptionsCoreAsync();
+
+    private async Task<bool> LoadOptionsCoreAsync()
+    {
+        try
+        {
+            Options = await _preferences.GetPreferenceAsync("Drivers", new DriverScanOptions());
+            _optionsLoaded = true;
+            Status = "";
+            OnPropertyChanged(nameof(Options));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or DriverScanException)
+        { Status = ex.Message; return false; }
+    }
+
+    /// <summary>Initializes the editable source and channel switches.</summary>
     public Task<bool> LoadAsync() => IsLoaded ? Task.FromResult(true) :
         _loadTask is { IsCompleted: false } ? _loadTask : _loadTask = LoadCoreAsync();
 
@@ -58,14 +78,12 @@ public partial class DriverSettingsViewModel : ObservableObject, IDisposable
         IsBusy = true;
         try
         {
-            var options = await _preferences.GetPreferenceAsync("Drivers", new DriverScanOptions());
-            if (options.DetectSourcesAutomatically())
+            if (!await LoadOptionsAsync()) return false;
+            if (Options.DetectSourcesAutomatically())
                 _detectedSources = await _scanner.DetectSourcesAsync(CancellationToken.None);
-            Options = options;
-            Display(options);
+            Display(Options);
             IsLoaded = true;
             Status = "";
-            OnPropertyChanged(nameof(Options));
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or DriverScanException)
@@ -105,7 +123,7 @@ public partial class DriverSettingsViewModel : ObservableObject, IDisposable
         finally { _applyingOptions = false; }
     }
 
-    public Task<bool> FlushAsync() => IsLoaded ? _saves.FlushAsync() : Task.FromResult(false);
+    public Task<bool> FlushAsync() => _optionsLoaded ? _saves.FlushAsync() : Task.FromResult(false);
 
     /// <summary>Restores the driver policy and persists it through the same ordered write queue.</summary>
     public async Task<bool> ResetAsync()

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:popups="using:WinOptimizer.UI.Features.Common.Helpers" xmlns:fluent="using:FluentIcons.WinUI" xmlns:controls="using:WinOptimizer.UI.Features.Common.Controls" xmlns:toolkit="using:CommunityToolkit.WinUI.Controls" x:Class="WinOptimizer.UI.Features.Drivers.DriversPage">
+    xmlns:popups="using:WinOptimizer.UI.Features.Common.Helpers" xmlns:fluent="using:FluentIcons.WinUI" xmlns:controls="using:WinOptimizer.UI.Features.Common.Controls" xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
+    xmlns:vm="using:WinOptimizer.UI.Features.Drivers.ViewModels" x:Class="WinOptimizer.UI.Features.Drivers.DriversPage">
     <Page.Resources>
         <ResourceDictionary>
         <DataTemplate x:Key="ScanMilestoneTemplate">
@@ -36,6 +37,16 @@
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{Binding IsComplete, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                     <ProgressRing Grid.Column="2" IsActive="{Binding IsActive}" Width="20" Height="20" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                   Visibility="{Binding IsActive, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                </Grid>
+            </Border>
+        </DataTemplate>
+        <DataTemplate x:Key="ScanDriverTemplate" x:DataType="vm:DriverScanRow">
+            <Border BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="10,8">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <TextBlock Text="{x:Bind Device}" TextWrapping="Wrap"/>
+                    <TextBlock Grid.Column="1" Text="{x:Bind Version}" TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                 </Grid>
             </Border>
         </DataTemplate>
@@ -166,7 +177,8 @@
                                     </Button>
                                 </toolkit:WrapPanel>
                             </StackPanel>
-                            <Image Grid.Column="1" Style="{StaticResource ScanHeroArtworkStyle}" Source="ms-appx:///Assets/Scan/drivers.png"/>
+                            <Image Grid.Column="1" Style="{StaticResource ScanHeroArtworkStyle}" HorizontalAlignment="Right"
+                                   Source="ms-appx:///Assets/Scan/drivers.png"/>
                         </Grid>
                     </Border>
 
@@ -256,14 +268,18 @@
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <TextBlock Text="{x:Bind ViewModel.ScanActivityLabel, Mode=OneWay}" FontSize="17" FontWeight="SemiBold"
                                                TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level3"/>
-                                    <Button x:Name="ScanDetailsButton" Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" Command="{x:Bind ViewModel.ShowScanDetailsCommand}"
-                                            Padding="8,5" AutomationProperties.Name="{x:Bind ViewModel.ScanDetailsLabel, Mode=OneWay}">
+                                    <ToggleButton x:Name="ScanDetailsButton" Grid.Column="1" Background="Transparent" BorderThickness="0"
+                                                  IsChecked="{x:Bind ViewModel.AreScanDetailsOpen, Mode=TwoWay}"
+                                                  Padding="8,5" AutomationProperties.Name="{x:Bind ViewModel.ScanDetailsLabel, Mode=OneWay}">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <TextBlock Text="{x:Bind ViewModel.ScanDetailsLabel, Mode=OneWay}" FontSize="13"
                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                            <fluent:FluentIcon Icon="ChevronRight" IconVariant="Regular" FontSize="13" VerticalAlignment="Center"/>
+                                            <fluent:FluentIcon Icon="ChevronDown" IconVariant="Regular" FontSize="13" VerticalAlignment="Center"
+                                                               Visibility="{x:Bind ViewModel.AreScanDetailsOpen, Mode=OneWay, Converter={StaticResource InverseBooleanToVisibilityConverter}}"/>
+                                            <fluent:FluentIcon Icon="ChevronUp" IconVariant="Regular" FontSize="13" VerticalAlignment="Center"
+                                                               Visibility="{x:Bind ViewModel.AreScanDetailsOpen, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                                         </StackPanel>
-                                    </Button>
+                                    </ToggleButton>
                                 </Grid>
                             </Border>
                             <ItemsControl x:Name="ScanActivityList" ItemsSource="{x:Bind ViewModel.ScanActivity, Mode=OneWay}" ItemTemplate="{StaticResource ScanActivityTemplate}"/>
@@ -275,6 +291,21 @@
                                         Padding="20,6" VerticalAlignment="Center" Background="Transparent"
                                         BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"/>
                             </Grid>
+                            <StackPanel x:Name="ScanDetailsPanel" Margin="0,8,0,0"
+                                        Visibility="{x:Bind ViewModel.AreScanDetailsOpen, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <TextBlock x:Name="ScanDriversMessage" Margin="10,8" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                                           Text="{x:Bind ViewModel.ScanDriversMessage, Mode=OneWay}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Visibility="{x:Bind ViewModel.HasScanDrivers, Mode=OneWay, Converter={StaticResource InverseBooleanToVisibilityConverter}}"/>
+                                <Grid Padding="10,8" ColumnSpacing="16"
+                                      Visibility="{x:Bind ViewModel.HasScanDrivers, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{x:Bind ViewModel.ScanDeviceLabel, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.ScanDriverVersionLabel, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                </Grid>
+                                <ItemsRepeater x:Name="ScanDriverList" ItemsSource="{x:Bind ViewModel.ScanDrivers, Mode=OneWay}"
+                                               ItemTemplate="{StaticResource ScanDriverTemplate}"/>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </Grid>

@@ -47,17 +47,29 @@ internal static class RecycleBinRecovery
         }
     }
 
-    public static void LinkDeleted(string relativeDirectory, string source, RecoveryFileSystem fileSystem,
+    public static void LinkDeleted(string? relativeDirectory, string source, RecoveryFileSystem fileSystem,
         List<RecoveryEntry> entries, CancellationToken ct)
     {
-        var candidates = entries.Where(entry => string.Equals(entry.Item.Folder, relativeDirectory, StringComparison.OrdinalIgnoreCase))
-            .ToLookup(entry => entry.Item.Name, StringComparer.OrdinalIgnoreCase);
         var remove = new HashSet<int>();
-        var buffer = new byte[MaxIndexLength];
-        foreach (var group in candidates)
+        var candidates = new List<RecoveryEntry>();
+        foreach (var entry in entries)
         {
             ct.ThrowIfCancellationRequested();
-            if (!group.Key.StartsWith("$I", StringComparison.OrdinalIgnoreCase) || group.Count() != 1) continue;
+            if (entry.Item.Folder is not { } folder ||
+                !string.Equals(Path.GetDirectoryName(folder), "$Recycle.Bin", StringComparison.OrdinalIgnoreCase)) continue;
+            if (entry.Item.Name.Length > 2 && entry.Item.Name.StartsWith("$I", StringComparison.OrdinalIgnoreCase))
+                remove.Add(entry.Item.Id);
+            if (string.Equals(folder, relativeDirectory, StringComparison.OrdinalIgnoreCase))
+                candidates.Add(entry);
+        }
+        if (remove.Count == 0) return;
+
+        var byName = candidates.ToLookup(entry => entry.Item.Name, StringComparer.OrdinalIgnoreCase);
+        var buffer = new byte[MaxIndexLength];
+        foreach (var group in byName)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (group.Count() != 1 || !remove.Contains(group.First().Item.Id)) continue;
             var index = group.First();
             if (!index.Item.CanRestore || index.Item.IsEstimated || index.Item.Size is < 24 or > MaxIndexLength) continue;
             using var indexBytes = new MemoryStream((int)index.Item.Size);
@@ -67,21 +79,20 @@ internal static class RecycleBinRecovery
             var path = Path.GetRelativePath(source, description.OriginalPath);
             var name = Path.GetFileName(path);
             var folder = Path.GetDirectoryName(path);
-            var payloads = candidates["$R" + group.Key[2..]].Where(entry => entry.Item.Size == description.Size).ToArray();
+            var payloads = byName["$R" + group.Key[2..]].Where(entry => entry.Item.Size == description.Size).ToArray();
             if (payloads.Length == 1)
             {
                 var payload = payloads[0];
                 entries[payload.Item.Id] = payload with { Item = payload.Item with { Name = name, Folder = folder } };
-                remove.Add(index.Item.Id);
             }
             else
             {
                 entries[index.Item.Id] = new RecoveryEntry(
                     new DiskRecoveryItem(index.Item.Id, name, folder, description.Size, null, false) { AvailableBytes = null },
                     [], [], [], 0);
+                remove.Remove(index.Item.Id);
             }
         }
-        if (remove.Count == 0) return;
         entries.RemoveAll(entry => remove.Contains(entry.Item.Id));
         for (var index = 0; index < entries.Count; index++)
         {

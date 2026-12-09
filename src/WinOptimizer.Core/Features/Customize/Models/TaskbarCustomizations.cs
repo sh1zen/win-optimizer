@@ -812,7 +812,7 @@ public static class TaskbarCustomizations
                 },
                 new SettingDefinition
                 {
-                    Id = "taskbar-widgets",
+                    Id = SettingIds.TaskbarWidgets,
                     Name = "Show Widgets",
                     Description = "Show the Widgets button that displays personalized news, weather, calendar, and other information",
                     GroupName = "Taskbar Icons",
@@ -824,25 +824,13 @@ public static class TaskbarCustomizations
                     {
                         new RegistrySetting
                         {
-                            KeyPath = @"HKEY_CURRENT_USER\Software\Policies\Microsoft\Dsh",
-                            ValueName = "AllowNewsAndInterests",
+                            KeyPath = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+                            ValueName = "TaskbarDa",
                             RecommendedValue = 0,
                             EnabledValue = [1, null],
                             DisabledValue = [0],
-                            DefaultValue = null,
+                            DefaultValue = 1,
                             ValueType = RegistryValueKind.DWord,
-                            IsGroupPolicy = true,
-                        },
-                        new RegistrySetting
-                        {
-                            KeyPath = @"HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Dsh",
-                            ValueName = "AllowNewsAndInterests",
-                            RecommendedValue = 0,
-                            EnabledValue = [1, null],
-                            DisabledValue = [0],
-                            DefaultValue = null,
-                            ValueType = RegistryValueKind.DWord,
-                            IsGroupPolicy = true,
                         },
                     },
                 },

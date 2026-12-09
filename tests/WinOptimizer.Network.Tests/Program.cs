@@ -1,5 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
+using FluentIcons.Common;
+using FluentIcons.WinUI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -16,9 +18,11 @@ using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.Core.Features.Optimize.Interfaces;
 using WinOptimizer.Core.Features.Optimize.Models;
 using WinOptimizer.Core.Features.Utilities;
+using WinOptimizer.UI.Features.Common.Controls;
 using WinOptimizer.UI.Features.Common.Interfaces;
 using WinOptimizer.UI.Features.Optimize.Pages;
 using WinOptimizer.UI.Features.Optimize.ViewModels;
+using WinOptimizer.UI.Features.Utilities.ViewModels;
 using WinOptimizer.UI.Tests.Helpers;
 using WinOptimizer.UI.Tests.ViewModels;
 using Xunit;
@@ -119,11 +123,31 @@ public sealed partial class NetworkTestApplication(string outputDirectory) : Win
             using var vm = new NetworkOptimizationViewModel(service.Object, speedTest.Object, dialogs.Object,
                 connection.Object, settings.Object, application.Object, localization.Object,
                 Mock.Of<IApplicationModeService>(), new ExtensionTestDispatcher(), Mock.Of<ITaskProgressService>());
-            var page = new NetworkOptimizePage(vm);
+            var historyCache = new Mock<IConnectionHistoryCache>(MockBehavior.Strict);
+            var cachedHistory = new ConnectionUsageHistory(DateTimeOffset.UnixEpoch, [new(new(1970, 1, 1), 32, 64, 1, 1)], "");
+            historyCache.Setup(cache => cache.ReadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(cachedHistory);
+            var traffic = new Mock<IConnectionTrafficService>(MockBehavior.Strict);
+            using var stats = new ConnectionViewModel(traffic.Object, historyCache.Object,
+                localization.Object, Mock.Of<IApplicationModeService>(), new ExtensionTestDispatcher(), Mock.Of<ITaskProgressService>());
+            var page = new NetworkOptimizePage(vm, stats);
             var loaded = new TaskCompletionSource(); page.Loaded += (_, _) => loaded.TrySetResult();
             shell.Children.Add(page); await loaded.Task; await Task.Delay(80); shell.UpdateLayout();
+            Assert.Equal(cachedHistory.Days, stats.HistoryDays);
+            historyCache.Verify(cache => cache.ReadAsync(It.IsAny<CancellationToken>()), Times.Once);
+            traffic.VerifyNoOtherCalls();
             Assert.Equal(26, vm.Choices.Count);
             Assert.False(vm.IsError);
+            var header = Assert.Single(Descendants<PageHeader>(page));
+            var connectionButton = Assert.IsType<Button>(page.FindName("ConnectionButton"));
+            var statsLabel = language == "it" ? "Statistiche" : "Stats";
+            Assert.Equal(Icon.DataBarVertical, Assert.IsType<FluentIcon>(connectionButton.Content).Icon);
+            Assert.Equal(statsLabel, new ButtonAutomationPeer(connectionButton).GetName());
+            Assert.Equal(statsLabel, ToolTipService.GetToolTip(connectionButton));
+            var savedWifiButton = Assert.IsType<Button>(page.FindName("SavedWifiButton"));
+            var savedWifiLabel = language == "it" ? "Password Wi-Fi salvate" : "Saved Wi-Fi passwords";
+            Assert.Equal(Icon.Key, Assert.IsType<FluentIcon>(savedWifiButton.Content).Icon);
+            Assert.Equal(savedWifiLabel, new ButtonAutomationPeer(savedWifiButton).GetName());
+            Assert.Equal(savedWifiLabel, ToolTipService.GetToolTip(savedWifiButton));
             var showAll = Assert.IsType<ToggleButton>(page.FindName("ShowAllNetworkSettings"));
             Assert.Equal(false, showAll.IsChecked);
             Assert.Equal(strings["OptimizeNetwork_ShowAll"], showAll.Content);
@@ -294,8 +318,20 @@ public sealed partial class NetworkTestApplication(string outputDirectory) : Win
                 scroll.ChangeView(null, 0, null, true); await Task.Delay(40);
                 var speedPosition = speedCard.TransformToVisual(shell).TransformPoint(default);
                 var networkPosition = networkCard.TransformToVisual(shell).TransformPoint(default);
+                var settingsPosition = networkSettings.TransformToVisual(shell).TransformPoint(default);
+                var summaryBottom = Math.Max(speedPosition.Y + speedCard.ActualHeight, networkPosition.Y + networkCard.ActualHeight);
+                Assert.InRange(settingsPosition.Y - summaryBottom, 47, 49);
                 var searchPosition = search.TransformToVisual(shell).TransformPoint(default);
                 var filterPosition = showAll.TransformToVisual(shell).TransformPoint(default);
+                var headerPosition = header.TransformToVisual(shell).TransformPoint(default);
+                var connectionPosition = connectionButton.TransformToVisual(shell).TransformPoint(default);
+                Assert.True(connectionButton.ActualWidth > 0 && connectionPosition.X + connectionButton.ActualWidth <= shell.ActualWidth);
+                var savedWifiPosition = savedWifiButton.TransformToVisual(shell).TransformPoint(default);
+                Assert.True(savedWifiButton.ActualWidth > 0 && savedWifiPosition.X + savedWifiButton.ActualWidth <= shell.ActualWidth);
+                Assert.True(savedWifiPosition.X + savedWifiButton.ActualWidth < connectionPosition.X);
+                Assert.InRange(Math.Abs(savedWifiPosition.Y - connectionPosition.Y), 0, 1);
+                Assert.InRange(Math.Abs((headerPosition.Y + header.ActualHeight / 2) -
+                    (connectionPosition.Y + connectionButton.ActualHeight / 2)), 0, 1);
                 Assert.True(search.ActualWidth > 0 && searchPosition.X + search.ActualWidth < filterPosition.X);
                 Assert.True(filterPosition.X + showAll.ActualWidth <= shell.ActualWidth);
                 if (width >= 1040)
@@ -332,7 +368,7 @@ public sealed partial class NetworkTestApplication(string outputDirectory) : Win
 
             shell.Children.Clear();
         }
-        Console.WriteLine("PASS: Speed test, inline DNS and VPN controls, searchable network settings, and English/Italian layout at three widths.");
+        Console.WriteLine("PASS: Internet header icons, speed test, inline DNS and VPN controls, and searchable network settings in English and Italian at three widths.");
     }
 
     private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject

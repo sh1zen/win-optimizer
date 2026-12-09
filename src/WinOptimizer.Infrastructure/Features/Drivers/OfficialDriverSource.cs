@@ -72,10 +72,19 @@ internal abstract class OfficialDriverSource(OfficialDriverHttp http, DriverSour
 
         public async Task<OfficialDriverHttp.Metadata> GetAsync(Uri url, CancellationToken ct, string? form = null)
         {
-            var result = await transport.ReadAsync(source, url, ct, form).ConfigureAwait(false);
+            var result = await FetchAsync(url, ct, form).ConfigureAwait(false);
+            RecordFetch(url, result);
+            return result;
+        }
+
+        /// <summary>Reads a response independently so a caller can record concurrent reads in query order.</summary>
+        public Task<OfficialDriverHttp.Metadata> FetchAsync(Uri url, CancellationToken ct, string? form = null) =>
+            transport.ReadAsync(source, url, ct, form);
+
+        public void RecordFetch(Uri url, OfficialDriverHttp.Metadata result)
+        {
             if (result.StaleReason is { } reason) { _stale = true; Notices.Add($"{url.Host}: {reason}"); }
             Retrieved = result.Retrieved;
-            return result;
         }
 
         public async Task<string> HtmlAsync(Uri url, CancellationToken ct, string? form = null) =>
@@ -116,13 +125,13 @@ internal abstract class OfficialDriverSource(OfficialDriverHttp http, DriverSour
             DriverTarget target, Uri landing, DriverPayload[] payloads, long? size = null, string branch = "",
             Uri? descriptor = null, string[]? ids = null, bool whql = false, bool license = false,
             string[]? components = null, string? revision = null, DateTimeOffset? retrievedAt = null,
-            bool oemRecommended = false, string[]? prerequisites = null, Uri? scanLicensePage = null)
+            bool oemRecommended = false, string[]? prerequisites = null, Uri? licensePage = null)
         {
             if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(title))
                 throw new DriverScanException($"{source} returned a record without identity or title.");
             if (!DriverDistributionPolicy.Approved(source, landing) ||
                 descriptor is not null && !DriverDistributionPolicy.Approved(source, descriptor) ||
-                scanLicensePage is not null && !DriverDistributionPolicy.Approved(source, scanLicensePage))
+                licensePage is not null && !DriverDistributionPolicy.Approved(source, licensePage))
                 throw new DriverScanException($"{source} returned an unapproved support or descriptor URL.");
             var approved = payloads.Where(payload => DriverDistributionPolicy.Approved(source, payload.Url)).ToArray();
             if (payloads.Length != approved.Length)
@@ -142,7 +151,7 @@ internal abstract class OfficialDriverSource(OfficialDriverHttp http, DriverSour
                 Catalog = new([reference], approved)
                 {
                     PackageVersion = version, Family = family, Branch = branch, Target = target, ListedHardwareIds = ids ?? [],
-                    ClaimsWhql = whql, LicenseRequired = license, ScanLicensePage = scanLicensePage, ReleaseDate = release == default ? null : release,
+                    ClaimsWhql = whql, LicenseRequired = license, LicensePage = licensePage, ReleaseDate = release == default ? null : release,
                     Verification = license ? DriverVerification.LicenseRequired : DriverVerification.Metadata,
                     DeclaredComponents = components ?? [], OemRecommended = oemRecommended, DeclaredPrerequisites = prerequisites ?? []
                 }

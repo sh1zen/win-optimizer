@@ -405,6 +405,7 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
             Assert.Equal(strings["Button_Refresh"], ToolTipService.GetToolTip(refresh));
             Assert.Equal(strings["Button_Delete"], Assert.IsType<TextBlock>(cleanup.Content).Text);
             Assert.Equal(Visibility.Collapsed, summary.Visibility);
+            var colors = Resources.MergedDictionaries.OfType<AppColorResources>().Single();
             foreach (var theme in new[] { ElementTheme.Light, ElementTheme.Dark })
             foreach (var width in new[] { 480, 1100, 1500, 1920 })
             foreach (var sidebarWidth in new[] { 48, 80 })
@@ -428,6 +429,8 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
                 Assert.InRange(Math.Abs(refreshPosition.X - expectedLeft), 0, 1);
                 Assert.InRange(Math.Abs(refreshPosition.Y - card.BorderThickness.Top - card.Padding.Top), 0, 1);
                 AssertControlInside(cleanup, card);
+                if (width == 1100 && sidebarWidth == 48)
+                    CheckBannerAccent(hero, colors);
                 if (width == 480 && sidebarWidth == 80)
                     await CheckGuidanceAsync(guidance, strings, theme);
             }
@@ -446,7 +449,6 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
                 Assert.Equal(Visibility.Visible, analysisView.Visibility);
                 Assert.True(analysisBar.IsIndeterminate);
                 Assert.Empty(analysisCaption.Text);
-                var colors = Resources.MergedDictionaries.OfType<AppColorResources>().Single();
                 var progressBrush = Assert.IsType<SolidColorBrush>(analysisBar.Foreground);
                 foreach (var color in new[] { AppColor.Purple, AppColor.Teal })
                 {
@@ -773,6 +775,37 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
     }
 
     /// <summary>Checks that arranged content fills the viewport inside its reserved scrollbar inset.</summary>
+    private static void CheckBannerAccent(Border hero, AppColorResources colors)
+    {
+        if (new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
+        {
+            var palette = Assert.IsType<ResourceDictionary>(colors.ThemeDictionaries["HighContrast"]);
+            Assert.Same(palette["ScanIllustratedHeroBrush"], hero.Background);
+            Assert.Same(palette["ScanIllustratedHeroStroke"], hero.BorderBrush);
+            return;
+        }
+
+        var gradient = Assert.IsType<LinearGradientBrush>(hero.Background);
+        var stroke = Assert.IsType<SolidColorBrush>(hero.BorderBrush);
+        try
+        {
+            colors.Apply(AppColor.Purple);
+            var purpleStops = gradient.GradientStops.Select(stop => stop.Color).ToArray();
+            var purpleStroke = stroke.Color;
+            Assert.True(purpleStops[^1].B > purpleStops[^1].G);
+
+            colors.Apply(AppColor.Green);
+            Assert.Same(gradient, hero.Background);
+            Assert.Same(stroke, hero.BorderBrush);
+            for (var index = 0; index < purpleStops.Length; index++)
+                Assert.NotEqual(purpleStops[index], gradient.GradientStops[index].Color);
+            var green = gradient.GradientStops[^1].Color;
+            Assert.True(green.G > green.R && green.G > green.B);
+            Assert.NotEqual(purpleStroke, stroke.Color);
+        }
+        finally { colors.Apply(AppColor.Blue); }
+    }
+
     private static void AssertFillsViewport(FrameworkElement element, FrameworkElement viewport, double trailingInset = 0)
     {
         var left = element.TransformToVisual(viewport).TransformPoint(default).X;

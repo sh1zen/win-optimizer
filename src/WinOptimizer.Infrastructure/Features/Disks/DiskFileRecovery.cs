@@ -18,20 +18,20 @@ internal static class DiskFileRecovery
         .ToArray();
 
     public static DiskRecoveryScan Scan(string source, IInteractiveUserService user, ILogService log,
-        IProgress<int> progress, CancellationToken ct)
+        IProgress<int> progress, CancellationToken ct, bool deepScan)
     {
         var format = NormalizeFormat(DiskPaths.Drive(source).DriveFormat);
         var volumeId = DiskPaths.VolumeId(source);
         using var volume = new RecoveryVolume(source);
         var boot = ReadBoot(volume);
         var fileSystem = OpenFileSystem(volume, format, boot);
-        var entries = fileSystem.Scan(progress, ct);
+        var entries = fileSystem.Scan(new MetadataProgress(progress, deepScan ? 14 : 99), ct);
         using var identity = WindowsIdentity.GetCurrent();
         var sid = user.IsOtsElevation ? user.InteractiveUserSid : identity.User?.Value;
-        if (sid is not null)
+        var recycleFolder = sid is null ? null : Path.Join("$Recycle.Bin", new SecurityIdentifier(sid).Value);
+        RecycleBinRecovery.LinkDeleted(recycleFolder, source, fileSystem, entries, ct);
+        if (recycleFolder is not null)
         {
-            var recycleFolder = Path.Join("$Recycle.Bin", new SecurityIdentifier(sid).Value);
-            RecycleBinRecovery.LinkDeleted(recycleFolder, source, fileSystem, entries, ct);
             try { RecycleBinRecovery.Append(Path.Join(source, recycleFolder), source, entries, ct); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception)
             {
@@ -49,6 +49,13 @@ internal static class DiskFileRecovery
         {
             log.LogWarning($"Could not resolve the Desktop path. {error.Message}");
         }
+        if (deepScan)
+        {
+            progress.Report(15);
+            SignatureRecovery.Append(fileSystem, entries, progress, ct);
+        }
+        ct.ThrowIfCancellationRequested();
+        progress.Report(100);
         return new Catalog(source, volumeId, BootSignature(boot), entries) { DesktopFolder = desktop == "." ? "" : desktop };
     }
 
@@ -170,6 +177,17 @@ internal static class DiskFileRecovery
         error is IOException or InvalidDataException or Win32Exception or UnauthorizedAccessException or ArgumentException;
 
     private static bool SameVolume(string first, string second) => string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
+
+    private sealed class MetadataProgress(IProgress<int> progress, int limit) : IProgress<int>
+    {
+        private int _previous = -1;
+
+        public void Report(int value)
+        {
+            var percent = value * limit / 100;
+            if (percent > _previous) progress.Report(_previous = percent);
+        }
+    }
 
     private static string NormalizeFormat(string format) => format.Equals("exFAT", StringComparison.OrdinalIgnoreCase)
         ? "exFAT" : format.ToUpperInvariant();

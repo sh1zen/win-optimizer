@@ -15,6 +15,8 @@
   "Disks_RecoveryDescription": "Scan a local drive for deleted files, review the results and choose which files to recover.",
   "Recovery_ChangeSource": "Change drive",
   "Recovery_Scan": "Scan for files",
+  "Recovery_DeepScan": "Deep scan",
+  "Recovery_FoundBySignature": "Found by file signature. The original name and path are unknown.",
   "Recovery_Search": "Search by name, path or wildcard (e.g. *.jpg)",
   "Recovery_Folders": "Folders",
   "Recovery_SelectVisible": "Select visible files",
@@ -52,6 +54,9 @@
   "Recovery_ChooseDrive": "Select a drive to scan.",
   "Disks_Optimize": "Analyze and defragment a drive",
   "Disks_OptimizeDescription": "Analyze a fixed drive or apply the optimization Windows selects for its media, including defragmentation for hard disks.",
+  "Disks_Actions": "Actions",
+  "Disks_Results": "Results",
+  "Disks_FilePath": "Local file path",
   "Disks_Path": "Local file or folder path",
   "Disks_SelectFile": "Select file",
   "Disks_SelectFolder": "Select folder",
@@ -341,6 +346,8 @@
   "QuickPreview_Reveal": "Show in File Explorer",
   "QuickPreview_Previous": "Previous page",
   "QuickPreview_Next": "Next page",
+  "QuickPreview_PreviousItem": "Previous item",
+  "QuickPreview_NextItem": "Next item",
   "QuickPreview_Page": "{0} of {1}",
   "QuickPreview_Folder": "Folder",
   "QuickPreview_Modified": "Modified",
@@ -696,7 +703,7 @@
   "EventsCleanup_Failed": "Failed:",
   "EventsCleanup_Summary": "Cleared {0} of {1} selected logs. See each log for its result and archive path.",
   "EventsCleanup_Cancelled": "Cancelled: cleared {0} of {1} selected logs. Completed archives are retained.",
-  "Management_Description": "Manage Windows connections and system resources.",
+  "Management_Description": "Manage Windows system resources.",
   "Utilities_Description": "Desktop widgets for Windows. Select an extension to configure it.",
   "Utilities_Environment": "Environment variables editor",
   "Utilities_EnvironmentDescription": "View, create and edit user and system variables, including PATH.",
@@ -1734,6 +1741,7 @@
   "Setting_taskbar-task-view_Description": "Show the Task View button for managing virtual desktops and viewing all open windows at once",
 
   "Setting_taskbar-widgets_Name": "Show Widgets",
+  "Setting_taskbar-widgets_WindowsSettingsMessage": "Windows could not apply the change. Use the Widgets switch under Taskbar items in Windows Settings.",
 
   "Setting_taskbar-widgets_Description": "Show the Widgets button that displays personalized news, weather, calendar, and other information",
 
@@ -1826,18 +1834,6 @@
   "Setting_explorer-context-menu-windows-terminal_Name": "Show 'Open in Windows Terminal' in Context Menu",
 
   "Setting_explorer-context-menu-windows-terminal_Description": "Displays the Windows Terminal option when right-clicking folders and backgrounds in File Explorer",
-
-  "Setting_explorer-context-menu-sfc_Name": "Add 'SFC /SCANNOW' to Context Menu",
-
-  "Setting_explorer-context-menu-sfc_Description": "Adds right-click options to run System File Checker (SFC /SCANNOW) and view scan details from the desktop or folder background",
-
-  "Setting_explorer-context-menu-dism_Name": "Add 'Repair Windows Image' to Context Menu",
-
-  "Setting_explorer-context-menu-dism_Description": "Adds a right-click option to run DISM /RestoreHealth to repair the Windows system image from the desktop or folder background",
-
-  "Setting_explorer-context-menu-chkdsk_Name": "Add 'CHKDSK' to Context Menu",
-
-  "Setting_explorer-context-menu-chkdsk_Description": "Adds right-click options to run CHKDSK from the desktop or folder background with a prompt to select the drive letter",
 
   "Setting_explorer-context-menu-ps1-edit-run_Name": "Add 'Edit or Run with' to PS1 Context Menu",
 
@@ -4861,7 +4857,7 @@
 
   "Nav_Drivers": "Drivers",
 
-  "Drivers_Description": "Review unused packages, disconnected devices and driver candidates from official sources. Verification may download packages. Installation and removal are separate actions.",
+  "Drivers_Description": "Review unused packages, disconnected devices and driver candidates from official sources. Installation and removal are separate actions.",
 
   "Drivers_WhqlLabel": "Only show WHQL-tested driver updates",
 
@@ -4869,7 +4865,7 @@
 
   "Drivers_FilterWhql": "Update filter: verified WHQL only. Change this in Settings → Drivers.",
 
-  "Drivers_FilterAll": "WHQL filter off. Candidates can include unverified packages.",
+  "Drivers_FilterAll": "WHQL filter off.",
 
   "Drivers_Inventory": "Reading devices and driver packages…",
 
@@ -4977,7 +4973,6 @@
   "Drivers_ValidSignature": "Valid package signature",
   "Drivers_LicenseRequired": "License review required",
   "Drivers_LicenseConfirm": "Review the publisher’s license on its official page. Continue only if you accept the terms for the listed packages.",
-  "Drivers_ScanLicenseConfirm": "Allow the scan to download and verify NVIDIA driver packages? Continue only if you accept the NVIDIA license.",
   "Drivers_Source_Success": "Checked",
   "Drivers_Source_Partial": "Partially checked",
   "Drivers_Source_Unavailable": "Unavailable",
@@ -5302,7 +5297,7 @@
   "Cleaner_BrowserCache_vivaldi": "Vivaldi internet cache",
   "Cleaner_BrowserCache_opera": "Opera internet cache",
   "Cleaner_BrowserCache_firefox": "Mozilla Firefox internet cache",
-  "Utilities_Connection": "Connection",
+  "Utilities_Connection": "Stats",
   "Utilities_ConnectionDescription": "View live network traffic and daily data usage.",
   "Connection_Dns": "DNS servers",
   "Connection_DnsHint": "Choose a DNS configuration for your network adapters. Automatic restores the network-provided defaults. VPN software or network policy may override them.",

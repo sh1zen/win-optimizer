@@ -38,23 +38,23 @@ public sealed class DriverPackageAcquisitionTests : IDisposable
             if (value.Stage == "Drivers_ExtractingPackage") Assert.Empty(Directory.EnumerateFiles(_workspace.Root, "*.inf", SearchOption.AllDirectories));
             if (value.Stage == "Drivers_VerifyingInfs") Assert.Equal(2, Directory.EnumerateFiles(_workspace.Root, "*.inf", SearchOption.AllDirectories).Count());
         });
-        var verified = await service.AcquireAsync(update, Inventory, false, progress.Object, default);
+        var verified = await service.AcquireAsync(update, Inventory, new(), progress.Object, default);
         Assert.Equal(["Drivers_Downloading", "Drivers_VerifyingPackages", "Drivers_ExtractingPackage", "Drivers_VerifyingInfs"], stages.Distinct());
-        Assert.Null(verified.OutputPath);
+        Assert.NotNull(verified.OutputPath);
         Assert.Equal(DriverVerification.Verified, verified.Update.Catalog!.Verification);
         Assert.Equal("8.9", verified.Update.Catalog.PackageVersion);
         Assert.Equal("2.0", verified.Update.Version);
         Assert.Equal(2, verified.Update.Catalog.Components.Length);
-        var downloaded = await service.AcquireAsync(verified.Update, Inventory, true, null, default);
+        var downloaded = await service.AcquireAsync(verified.Update, Inventory, new(), null, default);
         Assert.Equal(1, calls);
         Assert.Equal(archive, await File.ReadAllBytesAsync(Assert.Single(Directory.GetFiles(downloaded.OutputPath!, "*", SearchOption.AllDirectories))));
         Assert.Empty(Directory.EnumerateFileSystemEntries(_workspace.Root, "*.part", SearchOption.AllDirectories));
     }
 
     [Theory]
-    [InlineData(DriverSources.Asus, "https://dlcdnets.asus.com/pub/drivers.zip", "exceeds its size limit")]
-    [InlineData(DriverSources.Nvidia, "https://download.nvidia.com/driver.exe", "ended before its published content length")]
-    public async Task AutomaticTransferEnforcesSourceSizeRegardlessOfProgress(DriverSources source, string url, string reason)
+    [InlineData(DriverSources.Asus, "https://dlcdnets.asus.com/pub/drivers.zip", 2147483649L, "exceeds its size limit")]
+    [InlineData(DriverSources.Nvidia, "https://download.nvidia.com/driver.exe", 1153433600L, "ended before its published content length")]
+    public async Task ExplicitTransferEnforcesSizeAndContentLength(DriverSources source, string url, long byteCount, string reason)
     {
         var candidate = Candidate(url);
         candidate = candidate with { Catalog = candidate.Catalog! with
@@ -62,40 +62,15 @@ public sealed class DriverPackageAcquisitionTests : IDisposable
         using var http = Transport((_, _) =>
         {
             var response = Payload(new byte[8]);
-            response.Content.Headers.ContentLength = 1100L << 20;
+            response.Content.Headers.ContentLength = byteCount;
             return Task.FromResult(response);
         });
 
-        var error = await Assert.ThrowsAsync<DriverScanException>(() => Service(http).AcquireAsync(candidate, Inventory, false,
+        var error = await Assert.ThrowsAsync<DriverScanException>(() => Service(http).AcquireAsync(candidate, Inventory, new(),
             Mock.Of<IProgress<DriverScanProgress>>(), default));
 
         Assert.Contains(reason, error.Message);
         Assert.Empty(Directory.EnumerateFiles(_workspace.Root, "*.part", SearchOption.AllDirectories));
-    }
-
-    [Fact]
-    public async Task AutomaticPackageDownloadsCanOverlapAndReportTransferredBytes()
-    {
-        var archive = Zip(("driver.inf", "test"));
-        var twoRequests = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var requests = 0;
-        using var http = Transport(async (_, ct) =>
-        {
-            if (Interlocked.Increment(ref requests) == 2) twoRequests.SetResult();
-            await twoRequests.Task.WaitAsync(ct);
-            return Payload(archive);
-        });
-        var service = Service(http);
-        var progress = new Mock<IProgress<DriverScanProgress>>();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        var downloads = await Task.WhenAll(
-            service.AcquireAsync(Candidate(OemUrl), Inventory, false, progress.Object, timeout.Token),
-            service.AcquireAsync(Candidate(OemUrl.Replace("drivers", "alternate", StringComparison.Ordinal)), Inventory,
-                false, progress.Object, timeout.Token));
-
-        Assert.All(downloads, download => Assert.Equal(DriverVerification.Verified, download.Update.Catalog!.Verification));
-        progress.Verify(item => item.Report(It.Is<DriverScanProgress>(value =>
-            value.BytesTransferred == archive.Length && value.TotalBytes == archive.Length)), Times.Exactly(2));
     }
 
     [Fact]
@@ -109,7 +84,7 @@ public sealed class DriverPackageAcquisitionTests : IDisposable
             Catalog = update.Catalog! with { Verification = DriverVerification.Verified, ContentSha256 = [new string('0', 64)] }
         };
 
-        var error = await Assert.ThrowsAsync<DriverScanException>(() => Service(http).AcquireAsync(selected, Inventory, true, null, default));
+        var error = await Assert.ThrowsAsync<DriverScanException>(() => Service(http).AcquireAsync(selected, Inventory, new(), null, default));
 
         Assert.Contains("changed since verification", error.Message);
         Assert.False(Directory.Exists(Path.Combine(_workspace.Root, "downloads")));
@@ -129,7 +104,7 @@ public sealed class DriverPackageAcquisitionTests : IDisposable
             response.Headers.Location = new(location);
             return Task.FromResult(response);
         });
-        var error = await Assert.ThrowsAsync<DriverScanException>(() => Service(http).AcquireAsync(Candidate(OemUrl), Inventory, true, null, default));
+        var error = await Assert.ThrowsAsync<DriverScanException>(() => Service(http).AcquireAsync(Candidate(OemUrl), Inventory, new(), null, default));
         Assert.Contains("Unapproved", error.Message);
         Assert.Equal(1, calls);
         Assert.False(Directory.Exists(Path.Combine(_workspace.Root, "downloads")));
@@ -141,7 +116,7 @@ public sealed class DriverPackageAcquisitionTests : IDisposable
         var bytes = Zip(("driver.inf", "test"));
         using var http = Transport((_, _) => Task.FromResult(Payload(bytes)));
         var update = Candidate(OemUrl, new DriverHash("SHA256", new string('0', 64)));
-        var error = await Assert.ThrowsAsync<DriverScanException>(() => Service(http).AcquireAsync(update, Inventory, true, null, default));
+        var error = await Assert.ThrowsAsync<DriverScanException>(() => Service(http).AcquireAsync(update, Inventory, new(), null, default));
         Assert.Contains("published SHA256 digest", error.Message);
         Assert.Empty(Directory.GetFiles(Path.Combine(_workspace.Root, "payload-cache")));
         Assert.False(Directory.Exists(Path.Combine(_workspace.Root, "downloads")));
@@ -156,7 +131,7 @@ public sealed class DriverPackageAcquisitionTests : IDisposable
     public async Task UnsafeZipPathsAreRejectedBeforePublication(string name)
     {
         using var http = Transport((_, _) => Task.FromResult(Payload(Zip((name, "data")))));
-        await Assert.ThrowsAsync<DriverScanException>(() => Service(http).AcquireAsync(Candidate(OemUrl), Inventory, true, null, default));
+        await Assert.ThrowsAsync<DriverScanException>(() => Service(http).AcquireAsync(Candidate(OemUrl), Inventory, new(), null, default));
         Assert.False(Directory.Exists(Path.Combine(_workspace.Root, "downloads")));
     }
 
@@ -203,10 +178,8 @@ public sealed class DriverPackageAcquisitionTests : IDisposable
         Assert.False(Directory.Exists(workspace.Root));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task CancellationKeepsVerifiedOutputAndPartialCacheEmpty(bool download)
+    [Fact]
+    public async Task CancellationKeepsVerifiedOutputAndPartialCacheEmpty()
     {
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var cancellation = new CancellationTokenSource();
@@ -216,7 +189,7 @@ public sealed class DriverPackageAcquisitionTests : IDisposable
             await Task.Delay(Timeout.InfiniteTimeSpan, ct);
             throw new InvalidOperationException("Delay should be cancelled");
         });
-        var operation = Service(http).AcquireAsync(Candidate(OemUrl), Inventory, download, null, cancellation.Token);
+        var operation = Service(http).AcquireAsync(Candidate(OemUrl), Inventory, new(), null, cancellation.Token);
         await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
         await cancellation.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => operation);
@@ -224,13 +197,30 @@ public sealed class DriverPackageAcquisitionTests : IDisposable
     }
 
     [Fact]
-    public async Task LicenseIsNeverAcceptedByTheAutomaticBoundary()
+    public async Task ExplicitDownloadRequiresLicenseAcceptance()
     {
         using var http = Transport((_, _) => throw new InvalidOperationException("The license should prevent any HTTP payload request."));
         var candidate = Candidate(OemUrl);
         candidate = candidate with { Catalog = candidate.Catalog! with { LicenseRequired = true } };
-        var error = await Assert.ThrowsAsync<DriverScanException>(() => Service(http).AcquireAsync(candidate, Inventory, false, null, default));
+        var error = await Assert.ThrowsAsync<DriverScanException>(() => Service(http).AcquireAsync(candidate, Inventory, new(), null, default));
         Assert.Contains("license", error.Message);
+    }
+
+    [Fact]
+    public async Task PendingOfferUsesTheScanWhqlPolicyBeforeSaving()
+    {
+        var archive = Zip(("driver.inf", "test"));
+        var update = Candidate(OemUrl, new DriverHash("SHA256", Convert.ToHexString(SHA256.HashData(archive))));
+        using var http = Transport((_, _) => Task.FromResult(Payload(archive)));
+        var service = Service(http, DriverCertification.Unverified);
+        var failure = await Assert.ThrowsAsync<DriverScanException>(() =>
+            service.AcquireAsync(update, Inventory, new(), null, default));
+        Assert.Contains("WHQL", failure.Message);
+        Assert.False(Directory.Exists(Path.Combine(_workspace.Root, "downloads")));
+
+        var result = await service.AcquireAsync(update, Inventory, new() { OnlyWhqlUpdates = false }, null, default);
+        Assert.NotNull(result.OutputPath);
+        Assert.Equal(DriverCertification.Unverified, result.Update.Certification);
     }
 
     private static DriverUpdate Candidate(string url, params DriverHash[] hashes)
@@ -245,7 +235,7 @@ public sealed class DriverPackageAcquisitionTests : IDisposable
     private OfficialDriverHttp Transport(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) =>
         new(new HttpClient(new Handler(respond)), Path.Combine(_workspace.Root, "metadata-cache"));
 
-    private OfficialDriverPackageService Service(OfficialDriverHttp http)
+    private OfficialDriverPackageService Service(OfficialDriverHttp http, DriverCertification certification = DriverCertification.Whql)
     {
         var inspector = new Mock<IDriverInfInspector>();
         inspector.Setup(boundary => boundary.InspectAsync(It.IsAny<string>(), It.IsAny<string[]>(), It.IsAny<CancellationToken>()))
@@ -253,7 +243,7 @@ public sealed class DriverPackageAcquisitionTests : IDisposable
                 new DriverComponent(Path.GetRelativePath(root, path), "Net", "Example",
                 path.EndsWith("addon.inf", StringComparison.Ordinal) ? "5.0" : "2.0", "",
                 [new(path.EndsWith("addon.inf", StringComparison.Ordinal) ? "SWC\\COMPONENT" : Hardware, DriverIdentifierKind.Hardware, 0)],
-                ["Models.NTamd64"], "fixture", "fixture-cat", "Microsoft", true, DriverCertification.Whql)).ToArray());
+                ["Models.NTamd64"], "fixture", "fixture-cat", "Microsoft", true, certification)).ToArray());
         return new(http, new(new(Mock.Of<IProcessExecutor>()), inspector.Object), inspector.Object,
             Path.Combine(_workspace.Root, "payload-cache"), Path.Combine(_workspace.Root, "downloads"), _workspace.Root);
     }

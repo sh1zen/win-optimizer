@@ -15,6 +15,8 @@
   "Disks_RecoveryDescription": "Scansiona un’unità locale, sfoglia i file eliminati e scegli quali recuperare.",
   "Recovery_ChangeSource": "Cambia unità",
   "Recovery_Scan": "Cerca file eliminati",
+  "Recovery_DeepScan": "Scansione approfondita",
+  "Recovery_FoundBySignature": "File trovato tramite la firma. Il nome e il percorso originali sono sconosciuti.",
   "Recovery_Search": "Cerca per nome, percorso o wildcard (es. *.jpg)",
   "Recovery_Folders": "Cartelle",
   "Recovery_SelectVisible": "Seleziona i file visibili",
@@ -52,6 +54,9 @@
   "Recovery_ChooseDrive": "Scegli un’unità da scansionare.",
   "Disks_Optimize": "Analisi e deframmentazione",
   "Disks_OptimizeDescription": "Analizza un’unità fissa o applica l’ottimizzazione scelta da Windows per quel supporto, inclusa la deframmentazione per i dischi rigidi.",
+  "Disks_Actions": "Azioni",
+  "Disks_Results": "Risultati",
+  "Disks_FilePath": "Percorso del file locale",
   "Disks_Path": "Percorso locale del file o della cartella",
   "Disks_SelectFile": "Scegli file",
   "Disks_SelectFolder": "Scegli cartella",
@@ -341,6 +346,8 @@
   "QuickPreview_Reveal": "Mostra in Esplora file",
   "QuickPreview_Previous": "Pagina precedente",
   "QuickPreview_Next": "Pagina successiva",
+  "QuickPreview_PreviousItem": "Elemento precedente",
+  "QuickPreview_NextItem": "Elemento successivo",
   "QuickPreview_Page": "{0} di {1}",
   "QuickPreview_Folder": "Cartella",
   "QuickPreview_Modified": "Modifica",
@@ -696,7 +703,7 @@
   "EventsCleanup_Failed": "Operazione non riuscita:",
   "EventsCleanup_Summary": "Svuotati {0} di {1} registri selezionati. Esito e percorso dell'archivio sono indicati per ogni registro.",
   "EventsCleanup_Cancelled": "Annullato: svuotati {0} di {1} registri selezionati. Gli archivi completati sono conservati.",
-  "Management_Description": "Gestisci le connessioni e le risorse di sistema di Windows.",
+  "Management_Description": "Gestisci le risorse di sistema di Windows.",
   "Utilities_Description": "Widget desktop per Windows. Seleziona un'estensione per configurarla.",
   "Utilities_Environment": "Editor variabili d’ambiente",
   "Utilities_EnvironmentDescription": "Visualizza, crea e modifica le variabili utente e di sistema, incluso PATH.",
@@ -1671,6 +1678,7 @@
   "Setting_taskbar-task-view_Description": "Mostra il pulsante Visualizzazione attività per gestire i desktop virtuali e visualizzare tutte le finestre aperte contemporaneamente",
 
   "Setting_taskbar-widgets_Name": "Mostra Widget",
+  "Setting_taskbar-widgets_WindowsSettingsMessage": "Windows non ha potuto applicare la modifica. Usa l’interruttore Widget in Elementi della barra delle applicazioni nelle Impostazioni di Windows.",
 
   "Setting_taskbar-widgets_Description": "Mostra il pulsante Widget che visualizza notizie personalizzate, meteo, calendario e altre informazioni",
 
@@ -1763,18 +1771,6 @@
   "Setting_explorer-context-menu-windows-terminal_Name": "Mostra 'Apri in Windows Terminal' nel menu contestuale",
 
   "Setting_explorer-context-menu-windows-terminal_Description": "Visualizza l'opzione Windows Terminal quando si fa clic con il pulsante destro del mouse su cartelle e sfondi in Esplora file",
-
-  "Setting_explorer-context-menu-sfc_Name": "Aggiungi 'SFC /SCANNOW' al menu contestuale",
-
-  "Setting_explorer-context-menu-sfc_Description": "Aggiunge opzioni di clic destro per eseguire System File Checker (SFC /SCANNOW) e visualizzare i dettagli della scansione dal desktop o dallo sfondo della cartella",
-
-  "Setting_explorer-context-menu-dism_Name": "Aggiungi 'Ripara immagine Windows' al menu contestuale",
-
-  "Setting_explorer-context-menu-dism_Description": "Aggiunge un'opzione di clic destro per eseguire DISM /RestoreHealth per riparare l'immagine di sistema di Windows dal desktop o dallo sfondo della cartella",
-
-  "Setting_explorer-context-menu-chkdsk_Name": "Aggiungi 'CHKDSK' al menu contestuale",
-
-  "Setting_explorer-context-menu-chkdsk_Description": "Aggiunge opzioni di clic destro per eseguire CHKDSK dal desktop o dallo sfondo della cartella con una richiesta di selezionare la lettera dell'unità",
 
   "Setting_explorer-context-menu-ps1-edit-run_Name": "Aggiungi 'Modifica o Esegui con' al menu contestuale PS1",
 
@@ -4861,7 +4857,7 @@
 
   "Nav_Drivers": "Driver",
 
-  "Drivers_Description": "Controlla i pacchetti inutilizzati, i dispositivi disconnessi e i driver proposti dalle fonti ufficiali. La verifica può scaricare pacchetti. Installazione e rimozione sono azioni separate.",
+  "Drivers_Description": "Controlla i pacchetti inutilizzati, i dispositivi disconnessi e i driver proposti dalle fonti ufficiali. Installazione e rimozione sono azioni separate.",
 
   "Drivers_WhqlLabel": "Mostra solo aggiornamenti driver con test WHQL verificati",
 
@@ -4869,7 +4865,7 @@
 
   "Drivers_FilterWhql": "Filtro aggiornamenti: solo WHQL verificati. Modificalo in Impostazioni → Driver.",
 
-  "Drivers_FilterAll": "Filtro WHQL disattivato. I risultati possono includere pacchetti non verificati.",
+  "Drivers_FilterAll": "Filtro WHQL disattivato.",
 
   "Drivers_Inventory": "Lettura di dispositivi e pacchetti driver…",
 
@@ -4977,7 +4973,6 @@
   "Drivers_ValidSignature": "Firma del pacchetto valida",
   "Drivers_LicenseRequired": "Verifica della licenza necessaria",
   "Drivers_LicenseConfirm": "Consulta la licenza del produttore sulla sua pagina ufficiale. Continua solo se accetti le condizioni per i pacchetti elencati.",
-  "Drivers_ScanLicenseConfirm": "Vuoi consentire alla scansione di scaricare e verificare i pacchetti dei driver NVIDIA? Continua solo se accetti la licenza NVIDIA.",
   "Drivers_Source_Success": "Controllata",
   "Drivers_Source_Partial": "Controllata in parte",
   "Drivers_Source_Unavailable": "Non disponibile",
@@ -5302,7 +5297,7 @@
   "Cleaner_BrowserCache_vivaldi": "Cache Internet di Vivaldi",
   "Cleaner_BrowserCache_opera": "Cache Internet di Opera",
   "Cleaner_BrowserCache_firefox": "Cache Internet di Mozilla Firefox",
-  "Utilities_Connection": "Connessione",
+  "Utilities_Connection": "Statistiche",
   "Utilities_ConnectionDescription": "Visualizza il traffico di rete in tempo reale e il consumo giornaliero di dati.",
   "Connection_Dns": "Server DNS",
   "Connection_DnsHint": "Scegli una configurazione DNS per le schede di rete. Automatico ripristina i valori forniti dalla rete. Software VPN o criteri di rete possono sostituirli.",

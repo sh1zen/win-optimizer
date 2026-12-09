@@ -3,7 +3,7 @@ using System.Text;
 
 namespace WinOptimizer.Infrastructure.Features.Extensions;
 
-/// <summary>Reads the selected filesystem item from the focused Explorer or desktop view.</summary>
+/// <summary>Reads selected filesystem items from the focused Explorer or desktop view.</summary>
 public static class ExplorerPreviewSelection
 {
     private static readonly Guid ShellWindowsClass = new("9BA05972-F6A8-11CF-A442-00A0C90A8F39");
@@ -46,24 +46,21 @@ public static class ExplorerPreviewSelection
         return fileView != 0 && parent == window ? new FocusedView(window, fileView, tab, desktop) : null;
     }
 
-    public static string? ReadSingleItem(nint window) =>
-        Capture() is { } view && view.Window == window ? ReadSingleItem(view) : null;
-
     /// <summary>Reads only the captured view, then checks that it still owns focus.</summary>
-    public static string? ReadSingleItem(FocusedView view)
+    public static IReadOnlyList<string> ReadItems(FocusedView view)
     {
-        if (Capture() != view) return null;
+        if (Capture() != view) return [];
         IShellWindows? collection = null;
         try
         {
             collection = (IShellWindows)Activator.CreateInstance(Type.GetTypeFromCLSID(ShellWindowsClass, throwOnError: true)!)!;
-            var path = view.IsDesktop ? ReadDesktop(collection, view) : ReadExplorer(collection, view);
-            return Capture() == view ? path : null;
+            var paths = view.IsDesktop ? ReadDesktop(collection, view) : ReadExplorer(collection, view);
+            return Capture() == view ? paths : [];
         }
         finally { Release(collection); }
     }
 
-    private static string? ReadDesktop(IShellWindows collection, FocusedView view)
+    private static IReadOnlyList<string> ReadDesktop(IShellWindows collection, FocusedView view)
     {
         object? browser = null;
         try
@@ -73,13 +70,13 @@ public static class ExplorerPreviewSelection
             browser = collection.FindWindowSW(ref desktop, ref root, desktopClass, out int shellWindow, needDispatch);
             if (browser is not IShellBrowserDispatch desktopBrowser || GetWindowThreadProcessId(shellWindow, out uint shellId) == 0 ||
                 GetWindowThreadProcessId(view.Window, out uint foregroundId) == 0 || shellId != foregroundId)
-                return null;
-            return SelectedPath(desktopBrowser);
+                return [];
+            return SelectedPaths(desktopBrowser);
         }
         finally { Release(browser); }
     }
 
-    private static string? ReadExplorer(IShellWindows collection, FocusedView view)
+    private static IReadOnlyList<string> ReadExplorer(IShellWindows collection, FocusedView view)
     {
         int count = Math.Min(collection.Count, 128);
         IShellBrowserDispatch? frameMatch = null;
@@ -96,7 +93,7 @@ public static class ExplorerPreviewSelection
                     if (view.Tab != 0)
                     {
                         var browserWindow = BrowserWindow(browser);
-                        if (browserWindow == view.Tab) return SelectedPath(shellBrowser);
+                        if (browserWindow == view.Tab) return SelectedPaths(shellBrowser);
                         if (browserWindow != 0 && browserWindow != view.Window) continue;
                     }
                     // Older Explorer versions can expose only the frame handle.
@@ -110,27 +107,39 @@ public static class ExplorerPreviewSelection
                 catch (COMException) { /* The Explorer frame or tab closed during enumeration. */ }
                 finally { Release(browser); }
             }
-            return !ambiguous && frameMatch is not null ? SelectedPath(frameMatch) : null;
+            return !ambiguous && frameMatch is not null ? SelectedPaths(frameMatch) : [];
         }
         finally { Release(frameMatch); }
     }
 
-    private static string? SelectedPath(IShellBrowserDispatch browser)
+    private static IReadOnlyList<string> SelectedPaths(IShellBrowserDispatch browser)
     {
         object? document = null;
         object? items = null;
-        object? item = null;
         try
         {
             document = browser.Document;
-            if (document is not IFolderViewDispatch folderView) return null;
+            if (document is not IFolderViewDispatch folderView) return [];
             items = folderView.SelectedItems();
-            if (items is not IFolderItems selected || selected.Count != 1) return null;
-            item = selected.Item(0);
-            var path = (item as IFolderItem)?.Path;
-            return path is not null && Path.IsPathFullyQualified(path) ? path : null;
+            if (items is not IFolderItems selected) return [];
+
+            var paths = new List<string>();
+            int count = selected.Count;
+            for (int index = 0; index < count; index++)
+            {
+                object? item = null;
+                try
+                {
+                    item = selected.Item(index);
+                    if ((item as IFolderItem)?.Path is { } path && Path.IsPathFullyQualified(path))
+                        paths.Add(path);
+                }
+                catch (COMException) { /* The selected item may have disappeared. */ }
+                finally { Release(item); }
+            }
+            return paths;
         }
-        finally { Release(item); Release(items); Release(document); }
+        finally { Release(items); Release(document); }
     }
 
     private static nint BrowserWindow(object browser)

@@ -8,7 +8,8 @@ ascending. Unavailable measurements stay last, with name and process identity
 breaking ties. Live updates and search retain the selected order and process.
 Choose **Process tree** in the order selector to restore the hierarchy and its
 expanded/collapsed branches. Numeric columns align to the right; CPU bars stay
-within the CPU column. Select a row for
+within the CPU column. Rows show executable artwork when Windows provides it.
+Rows with unavailable artwork show a generic app icon. Select a row for
 details, ports, open-file references and explicitly started traffic observation.
 The monitor observes processes; it does not terminate/suspend them or close handles.
 
@@ -80,7 +81,8 @@ Downloaded versions follow Microsoft's current distribution and are not pinned.
   embedded script composition. Existing Autorun tests cover the shared transport.
 - The [native UI suite](../../../../tests/README.md#focused-checks) builds the actual WinUI page and runs
   view-model cases plus EN/IT, light/dark, three widths, all four tabs and short
-  windows. The suite uses synthetic process, handle and network data.
+  windows. It checks executable icons, fallback icons, and their placement
+  in the tree. The suite uses synthetic process, icon, handle, and network data.
 
 Native acquisition, protected-process coverage and ETW availability depend on the
 Windows host and privileges and require integration verification on that host.

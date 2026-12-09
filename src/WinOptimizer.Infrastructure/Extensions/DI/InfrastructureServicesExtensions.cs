@@ -139,6 +139,7 @@ public static class InfrastructureServicesExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IConnectionHistorySource, WindowsConnectionHistory>();
         services.AddSingleton<IConnectionTrafficService, ConnectionTrafficService>();
+        services.AddSingleton<IConnectionHistoryCache, ConnectionHistoryCache>();
         // Dependency Manager
         services.AddSingleton<IDependencyManager, WinOptimizer.Core.Features.Common.Services.DependencyManager>();
 

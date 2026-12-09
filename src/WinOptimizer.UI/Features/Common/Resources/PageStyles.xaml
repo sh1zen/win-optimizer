@@ -1,28 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls">
-    <ResourceDictionary.ThemeDictionaries>
-        <ResourceDictionary x:Key="Light">
-            <LinearGradientBrush x:Key="ScanIllustratedHeroBrush" StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#FAF9FF" Offset="0"/>
-                <GradientStop Color="#F4F0FF" Offset="0.55"/>
-                <GradientStop Color="#E1D5FC" Offset="1"/>
-            </LinearGradientBrush>
-            <SolidColorBrush x:Key="ScanIllustratedHeroStroke" Color="#DCD0F1"/>
-        </ResourceDictionary>
-        <ResourceDictionary x:Key="Default">
-            <LinearGradientBrush x:Key="ScanIllustratedHeroBrush" StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#191827" Offset="0"/>
-                <GradientStop Color="#1C192E" Offset="0.55"/>
-                <GradientStop Color="#30214B" Offset="1"/>
-            </LinearGradientBrush>
-            <SolidColorBrush x:Key="ScanIllustratedHeroStroke" Color="#3E3157"/>
-        </ResourceDictionary>
-        <ResourceDictionary x:Key="HighContrast">
-            <SolidColorBrush x:Key="ScanIllustratedHeroBrush" Color="{ThemeResource SystemColorWindowColor}"/>
-            <SolidColorBrush x:Key="ScanIllustratedHeroStroke" Color="{ThemeResource SystemColorWindowTextColor}"/>
-        </ResourceDictionary>
-    </ResourceDictionary.ThemeDictionaries>
+                    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
+                    xmlns:common="using:WinOptimizer.UI.Features.Common.Controls">
     <Style x:Key="ScanProgressCardStyle" TargetType="Border">
         <Setter Property="Padding" Value="16,12,16,8"/>
         <Setter Property="CornerRadius" Value="12"/>
@@ -57,6 +36,22 @@
     <CornerRadius x:Key="OverlayCornerRadius">16</CornerRadius>
     <CornerRadius x:Key="PageSurfaceCornerRadius">18</CornerRadius>
     <CornerRadius x:Key="PageIconCornerRadius">16</CornerRadius>
+    <CornerRadius x:Key="CatalogCardCornerRadius">22</CornerRadius>
+    <Style x:Key="CatalogIconTileStyle" TargetType="Border">
+        <Setter Property="Width" Value="42"/>
+        <Setter Property="Height" Value="42"/>
+        <Setter Property="CornerRadius" Value="13"/>
+        <Setter Property="Background" Value="{ThemeResource AccentSelectionBackgroundBrush}"/>
+        <Setter Property="VerticalAlignment" Value="Top"/>
+    </Style>
+    <Style x:Key="CatalogGridStyle" TargetType="common:UniformWrapPanel">
+        <Setter Property="StretchItems" Value="True"/>
+        <Setter Property="ItemWidth" Value="288"/>
+        <Setter Property="ItemHeight" Value="164"/>
+        <Setter Property="MaxColumns" Value="4"/>
+        <Setter Property="ColumnSpacing" Value="{StaticResource PageCardSpacing}"/>
+        <Setter Property="RowSpacing" Value="{StaticResource PageCardSpacing}"/>
+    </Style>
     <Style x:Key="PageGridStyle" TargetType="Grid">
         <Setter Property="Padding" Value="{StaticResource PageContentPadding}"/>
         <Setter Property="RowSpacing" Value="{StaticResource PageCardSpacing}"/>
@@ -152,5 +147,44 @@
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="CornerRadius" Value="{StaticResource PageSurfaceCornerRadius}"/>
         <Setter Property="Padding" Value="{StaticResource PageCardPadding}"/>
+    </Style>
+    <Style x:Key="CatalogSettingsCardStyle" TargetType="toolkit:SettingsCard" BasedOn="{StaticResource PageSettingsCardStyle}">
+        <Setter Property="CornerRadius" Value="{StaticResource CatalogCardCornerRadius}"/>
+        <Setter Property="VerticalAlignment" Value="Stretch"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="toolkit:SettingsCard">
+                    <Grid x:Name="Surface" Background="{TemplateBinding Background}" BackgroundSizing="OuterBorderEdge"
+                          BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                          CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}"
+                          RowDefinitions="*,Auto">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal"/>
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Surface.Background" Value="{ThemeResource SettingsCardBackgroundPointerOver}"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="Surface.Background" Value="{ThemeResource SettingsCardBackgroundPressed}"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="Surface.Background" Value="{ThemeResource SettingsCardBackgroundDisabled}"/>
+                                        <Setter Target="PART_HeaderPresenter.Foreground" Value="{ThemeResource TextFillColorDisabledBrush}"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <ContentPresenter x:Name="PART_HeaderPresenter" Content="{TemplateBinding Header}"
+                                          HorizontalContentAlignment="Stretch" VerticalAlignment="Top"/>
+                        <ContentPresenter Grid.Row="1" Content="{TemplateBinding Content}"/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 </ResourceDictionary>

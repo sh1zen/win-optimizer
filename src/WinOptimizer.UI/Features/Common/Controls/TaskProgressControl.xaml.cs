@@ -20,6 +20,8 @@ public sealed partial class TaskProgressControl : UserControl
     public TaskProgressControl()
     {
         InitializeComponent();
+        // Set the initial visibility before the title bar measures its buttons.
+        Bindings.Update();
         RegisterPropertyChangedCallback(VisibilityProperty, (_, _) =>
         {
             if (Visibility == Visibility.Collapsed) PopupHandler.SetIsOpen(TaskStatusButton, false);

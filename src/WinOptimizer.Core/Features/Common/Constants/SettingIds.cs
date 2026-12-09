@@ -10,6 +10,7 @@ public static class SettingIds
     public const string StartMenuCleanWin10 = "start-menu-clean-10";
     public const string StartMenuCleanWin11 = "start-menu-clean-11";
     public const string TaskbarClean = "taskbar-clean";
+    public const string TaskbarWidgets = "taskbar-widgets";
     public const string ThemeModeWindows = "theme-mode-windows";
     public const string UpdatesPolicyMode = "updates-policy-mode";
 }

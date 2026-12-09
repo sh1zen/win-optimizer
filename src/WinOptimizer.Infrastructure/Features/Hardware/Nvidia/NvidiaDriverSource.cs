@@ -144,7 +144,7 @@ internal sealed class NvidiaDriverSource(OfficialDriverHttp http) : OfficialDriv
                 Text(row, "ReleaseDateTime"), device.Name, ClientTarget(system), landing, download is null ? [] : [new(download, [])],
                 Size(Text(row, "DownloadURLFileSize")), channel, endpoint, device.HardwareIds,
                 Text(row, "IsWHQL") == "1" || download is not null && Contains(download.AbsolutePath, "-whql.exe"),
-                license: true, scanLicensePage: branch == "Professional" ? ProfessionalLicense : GeForceLicense);
+                license: true, licensePage: branch == "Professional" ? ProfessionalLicense : GeForceLicense);
             any = true;
         }
         return any;

@@ -15,6 +15,15 @@ Configuration review shows the queued changes that match your search.
 **Test mode** and configuration review block changes in the context-menu,
 network, and optional-feature tools. See [Test mode](CONFIGURATION-RECOVERY.md#test-mode).
 
+### Taskbar Widgets
+
+On Windows 11, use **Customize > Taskbar > Show Widgets** to change the
+taskbar button for the signed-in user. If Windows rejects the change, select
+**Windows settings** in the message. Use **Widgets** under **Taskbar items**.
+Return to win-optimizer to see the current preference.
+
+A Windows policy can hide the button even when the preference is on.
+
 ### File Explorer context menu
 
 Use the group switch to enable or disable a program's supported context-menu
@@ -59,6 +68,24 @@ The editor shows the live Windows value. Select a tuning control and confirm
 the change. The tool reports read errors and checks the value after a write.
 See the [network controls guide](../src/WinOptimizer.Infrastructure/Features/Optimize/README.md)
 for the available settings, their limits, and restart requirements.
+
+#### Check network connections
+
+Select the chart icon (**Stats**) in the Internet page header to see 30 days of
+usage and a live 15-minute traffic window while the page is open. The chart
+shows the last saved snapshot and its capture time, including after an app
+restart. Each time you open **Stats**, the snapshot stays visible while Windows
+updates the chart in the background. The first visit with an empty cache waits
+for Windows to supply the history. If the read fails, the chart keeps the last
+available data and shows the read error.
+
+Select the key icon (**Saved Wi-Fi passwords**) in the same header to see saved
+profiles, adapter details, security details, and available passwords. Windows
+permissions control access. The page identifies open networks, enterprise
+authentication, and unavailable keys separately.
+The app clears credentials from memory when you leave the page. Use the
+signed-in account to open the inventory. Use the app's Back button to return
+to the previous page.
 
 ### Optional Windows features
 

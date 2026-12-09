@@ -9,7 +9,8 @@ internal interface IRecoveryVolume
 {
     long Length { get; }
     void Read(long offset, byte[] destination, int start, int count);
-    long CountNtfsFreeClusters(long cluster, long count, bool fresh, CancellationToken ct);
+    long CountNtfsFreeClusters(long cluster, long count, bool fresh, CancellationToken ct,
+        Span<bool> freeMap = default);
 }
 
 /// <summary>Reads a mounted volume without opening it for writing or changing its mount state.</summary>
@@ -81,7 +82,8 @@ internal sealed class RecoveryVolume : IRecoveryVolume, IDisposable
         }
     }
 
-    public long CountNtfsFreeClusters(long cluster, long count, bool fresh, CancellationToken ct)
+    public long CountNtfsFreeClusters(long cluster, long count, bool fresh, CancellationToken ct,
+        Span<bool> freeMap = default)
     {
         if (fresh) _bitmapCount = 0;
         var free = 0L;
@@ -103,7 +105,9 @@ internal sealed class RecoveryVolume : IRecoveryVolume, IDisposable
                 if (skip < 0 || skip >= _bitmapCount) throw new IOException("Windows returned an invalid volume bitmap.");
             }
             var covered = Math.Min(count, _bitmapCount - skip);
-            free += RecoveryBinary.CountClearBits(_bitmap.AsSpan(16), skip, covered);
+            var statuses = freeMap.IsEmpty ? default : freeMap[..(int)covered];
+            free += RecoveryBinary.CountClearBits(_bitmap.AsSpan(16), skip, covered, statuses);
+            freeMap = freeMap[statuses.Length..];
             count -= covered;
             cluster += covered;
         }

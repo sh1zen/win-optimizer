@@ -17,7 +17,7 @@ internal sealed class ConnectionTrafficService(IConnectionAdapterSource adapters
     private readonly ConnectionTrafficWindow _window = new();
 
     public Task<ConnectionUsageHistory> ReadHistoryAsync(CancellationToken cancellationToken) =>
-        ReadHistoryAsync(30, cancellationToken);
+        ReadHistoryAsync(ConnectionUsageHistory.DaysInWindow, cancellationToken);
 
     /// <summary>Reads the current local calendar day without querying the previous month.</summary>
     public async Task<ConnectionDailyUsage> ReadTodayAsync(CancellationToken cancellationToken) =>

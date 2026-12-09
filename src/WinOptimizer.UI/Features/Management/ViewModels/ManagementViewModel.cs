@@ -18,8 +18,6 @@ public sealed class ManagementViewModel : ObservableObject, IDisposable
     public string HostsDescription => _localization.GetString("Utilities_HostsDescription");
     public string BatteryDisplayName => _localization.GetString("Utilities_Battery");
     public string BatteryDescription => _localization.GetString("Utilities_BatteryDescription");
-    public string ConnectionDisplayName => _localization.GetString("Utilities_Connection");
-    public string ConnectionDescription => _localization.GetString("Utilities_ConnectionDescription");
     public string AutorunsDisplayName => _localization.GetString("Autoruns_Title");
     public string AutorunsDescription => _localization.GetString("Autoruns_TitleDescription");
     public string ProcessMonitorDisplayName => _localization.GetString("ProcessMonitor_Title");

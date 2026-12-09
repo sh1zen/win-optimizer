@@ -15,6 +15,7 @@ internal sealed class NtfsRecovery : RecoveryFileSystem
     private const int FirstUserRecord = 24;
     private readonly int _recordSize;
     private readonly long _mftOffset;
+    internal override RecoveryClusterLayout ClusterLayout { get; }
 
     public NtfsRecovery(IRecoveryVolume volume, byte[] boot) : base(volume, GetClusterSize(boot))
     {
@@ -30,6 +31,9 @@ internal sealed class NtfsRecovery : RecoveryFileSystem
             mftCluster <= 0 || mftCluster >= Volume.Length / ClusterSize)
             throw new InvalidDataException("The selected NTFS volume has invalid file table geometry.");
         _mftOffset = mftCluster * ClusterSize;
+        var sectorsPerCluster = ClusterSize / U16(boot, 11);
+        var clusters = Math.Min(I64(boot, 40) / sectorsPerCluster, Volume.Length / ClusterSize);
+        ClusterLayout = new(0, 0, clusters);
     }
 
     private static int GetClusterSize(byte[] boot)
@@ -80,7 +84,7 @@ internal sealed class NtfsRecovery : RecoveryFileSystem
                     continue;
                 }
                 if (index < FirstUserRecord || (flags & 1) != 0 || ReadName(record) is not { } name) continue;
-                deleted.Add((ReadDeleted(record, raw, runs, position + start, deleted.Count, name), name.Parent));
+                deleted.Add((ReadDeleted(record, raw, runs, size, position + start, deleted.Count, name, ct), name.Parent));
             }
             position += count;
             var percent = (int)(95d * position / size);
@@ -102,8 +106,8 @@ internal sealed class NtfsRecovery : RecoveryFileSystem
         return result;
     }
 
-    private RecoveryEntry ReadDeleted(byte[] record, ReadOnlySpan<byte> raw, List<RecoveryRun> table, long offset,
-        int id, NameRecord name)
+    private RecoveryEntry ReadDeleted(byte[] record, ReadOnlySpan<byte> raw, List<RecoveryRun> table, long tableSize,
+        long offset, int id, NameRecord name, CancellationToken ct)
     {
         var item = new DiskRecoveryItem(id, name.Name, null, name.Size, name.Modified, false);
         RecoveryEntry WithoutData() => new(item with { AvailableBytes = null }, [], [], [], 0);
@@ -112,28 +116,116 @@ internal sealed class NtfsRecovery : RecoveryFileSystem
         if ((name.Flags & (0x400 | 0x800 | 0x4000)) != 0)
             return WithoutData();
         var attribute = FindAttribute(record, Data);
-        if (attribute.IsEmpty || (U16(attribute, 12) & 0x40FF) != 0) return WithoutData();
+        if (!attribute.IsEmpty && (U16(attribute, 12) & 0x40FF) != 0) return WithoutData();
+        RecoveryRange[]? ranges = null;
+        byte[]? signature = null;
         var residentOffset = -1;
-        long length;
-        long initialized;
-        RecoveryRun[] runs;
-        if (attribute[8] == 0)
+        long length = 0;
+        long initialized = 0;
+        List<RecoveryRun> runs = [];
+        var found = !attribute.IsEmpty;
+        long nextVcn = 0;
+        if (found)
         {
-            var value = ResidentValue(attribute);
-            length = initialized = value.Length;
-            if (value.IsEmpty && (attribute.Length < 24 || U32(attribute, 16) != 0)) return WithoutData();
-            if (!record.AsSpan().Overlaps(attribute, out residentOffset)) return WithoutData();
-            residentOffset += U16(attribute, 20);
-            if (residentOffset < 0 || residentOffset > record.Length - length) return WithoutData();
-            runs = [];
+            if (attribute[8] == 0)
+            {
+                if (!TryReadResidentData(attribute, record, out residentOffset, out length)) return WithoutData();
+                initialized = length;
+            }
+            else
+            {
+                if (!TryReadRuns(attribute, out runs, out length, out initialized)) return WithoutData();
+                nextVcn = I64(attribute, 24) + 1;
+            }
         }
-        else
+
+        if (!found || residentOffset < 0 && nextVcn * ClusterSize < initialized)
         {
-            if (!TryReadRuns(attribute, out var mapped, out length, out initialized)) return WithoutData();
-            runs = mapped.ToArray();
+            var list = ResidentValue(FindAttribute(record, AttributeList)).ToArray();
+            if (list.Length != 0)
+            {
+                var extensionRaw = new byte[_recordSize];
+                var extension = new byte[_recordSize];
+                var evidence = new List<RecoveryRange>();
+                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                foreach (var part in DataExtents(list))
+                {
+                    if (part.Vcn < nextVcn) continue;
+                    if (part.Vcn != nextVcn) break;
+                    ct.ThrowIfCancellationRequested();
+                    var index = (long)(part.Reference & RecordMask);
+                    if (index < FirstUserRecord || index >= tableSize / _recordSize) break;
+                    var recordOffset = index * _recordSize;
+                    ReadMapped(table, recordOffset, extensionRaw, extensionRaw.Length);
+                    extensionRaw.CopyTo(extension, 0);
+                    if (!FixRecord(extension) || (U16(extension, 22) & 3) != 0 ||
+                        !MatchesDeletedSequence(U16(extension, 16), (ushort)(part.Reference >> 48))) break;
+                    var parent = (ulong)I64(extension, 32);
+                    if ((long)(parent & RecordMask) != offset / _recordSize ||
+                        !MatchesDeletedSequence(U16(record, 16), (ushort)(parent >> 48))) break;
+                    var data = FindAttribute(extension, Data, part.Vcn, part.Vcn == 0 ? part.Instance : null);
+                    if (data.IsEmpty || (U16(data, 12) & 0x40FF) != 0) break;
+                    if (data[8] == 0)
+                    {
+                        if (!TryReadResidentData(data, extension, out residentOffset, out length)) break;
+                        // Keep the resident record first so restore can apply fixups to it.
+                        hash.AppendData(extensionRaw);
+                        evidence.AddRange(MapRecord(table, recordOffset));
+                        initialized = length;
+                        found = true;
+                        break;
+                    }
+                    if (!TryReadRuns(data, out var extra, out var size, out var valid)) break;
+                    if (!found)
+                    {
+                        length = size;
+                        initialized = valid;
+                        found = true;
+                    }
+                    runs.AddRange(extra);
+                    evidence.AddRange(MapRecord(table, recordOffset));
+                    hash.AppendData(extensionRaw);
+                    nextVcn = I64(data, 24) + 1;
+                    if (nextVcn * ClusterSize >= initialized) break;
+                }
+                evidence.AddRange(MapRecord(table, offset));
+                ranges = evidence.ToArray();
+                hash.AppendData(raw);
+                signature = hash.GetHashAndReset();
+            }
         }
+        if (!found) return WithoutData();
         item = item with { Size = length, AvailableBytes = length };
-        return new RecoveryEntry(item, MapRecord(table, offset), SHA256.HashData(raw), runs, initialized, residentOffset);
+        return new RecoveryEntry(item, ranges ?? MapRecord(table, offset), signature ?? SHA256.HashData(raw),
+            runs.ToArray(), initialized, residentOffset >= 0 ? new RecoveryResidentData(residentOffset, _recordSize) : null);
+    }
+
+    private static bool TryReadResidentData(ReadOnlySpan<byte> attribute, ReadOnlySpan<byte> record,
+        out int offset, out long length)
+    {
+        offset = -1;
+        length = 0;
+        if (attribute.Length < 24) return false;
+        var start = U16(attribute, 20);
+        var size = U32(attribute, 16);
+        if (start < 24 || start > attribute.Length || size > attribute.Length - start ||
+            !record.Overlaps(attribute, out offset))
+            return false;
+        offset += start;
+        length = size;
+        return true;
+    }
+
+    private static IEnumerable<(long Vcn, ulong Reference, ushort Instance)> DataExtents(byte[] list)
+    {
+        for (var offset = 0; offset <= list.Length - 26;)
+        {
+            var length = U16(list, offset + 4);
+            if (length < 26 || length > list.Length - offset) yield break;
+            if (U32(list, offset) == Data && list[offset + 6] == 0)
+                yield return (I64(list, offset + 8), (ulong)I64(list, offset + 16), U16(list, offset + 24));
+            offset += length;
+        }
     }
 
     private void ExtendTable(byte[] record, List<RecoveryRun> runs, long size, CancellationToken ct)
@@ -153,28 +245,20 @@ internal sealed class NtfsRecovery : RecoveryFileSystem
             ReadMapped(listRuns, 0, list, list.Length);
         }
         var extension = new byte[_recordSize];
-        for (var offset = 0; offset + 26 <= list.Length && mappedSize < size;)
+        foreach (var part in DataExtents(list))
         {
+            if (mappedSize >= size) break;
             ct.ThrowIfCancellationRequested();
-            var length = U16(list, offset + 4);
-            if (length < 26 || length > list.Length - offset) break;
-            var firstCluster = I64(list, offset + 8);
-            if (U32(list, offset) == Data && list[offset + 6] == 0 && firstCluster > 0)
-            {
-                var reference = (ulong)I64(list, offset + 16);
-                var recordOffset = (long)(reference & RecordMask) * _recordSize;
-                if (recordOffset < 0 || recordOffset > mappedSize - _recordSize ||
-                    firstCluster != mappedSize / ClusterSize)
-                    break;
-                ReadMapped(runs, recordOffset, extension, extension.Length);
-                if (!FixRecord(extension) || (U16(extension, 22) & 1) == 0 || U16(extension, 16) != reference >> 48)
-                    break;
-                var part = FindAttribute(extension, Data, firstCluster);
-                if (!TryReadRuns(part, out var extra, out _, out _) || extra.Any(run => run.Cluster < 0)) break;
-                runs.AddRange(extra);
-                mappedSize += extra.Sum(run => run.Length);
-            }
-            offset += length;
+            if (part.Vcn <= 0) continue;
+            var index = (long)(part.Reference & RecordMask);
+            if (index >= mappedSize / _recordSize || part.Vcn != mappedSize / ClusterSize) break;
+            ReadMapped(runs, index * _recordSize, extension, extension.Length);
+            if (!FixRecord(extension) || (U16(extension, 22) & 1) == 0 || U16(extension, 16) != part.Reference >> 48)
+                break;
+            var data = FindAttribute(extension, Data, part.Vcn);
+            if (!TryReadRuns(data, out var extra, out _, out _) || extra.Any(run => run.Cluster < 0)) break;
+            runs.AddRange(extra);
+            mappedSize += extra.Sum(run => run.Length);
         }
         if (mappedSize < size) throw new InvalidDataException("The NTFS master file table is incomplete. Check the source volume.");
     }
@@ -273,8 +357,7 @@ internal sealed class NtfsRecovery : RecoveryFileSystem
             if (cache.TryGetValue(parent, out path)) break;
             if (!directories.TryGetValue(index, out var directory)) break;
             var sequence = (ushort)(parent >> 48);
-            var next = sequence == ushort.MaxValue ? 1 : sequence + 1;
-            if (directory.Sequence != sequence && (directory.InUse || directory.Sequence != next)) break;
+            if (directory.InUse ? directory.Sequence != sequence : !MatchesDeletedSequence(directory.Sequence, sequence)) break;
             pending.Add((parent, directory.Name.Name));
             parent = directory.Name.Parent;
         }
@@ -286,6 +369,9 @@ internal sealed class NtfsRecovery : RecoveryFileSystem
         }
         return path;
     }
+
+    private static bool MatchesDeletedSequence(ushort actual, ushort reference) =>
+        actual == reference || actual == (reference == ushort.MaxValue ? 1 : reference + 1);
 
     internal static bool FixRecord(Span<byte> record)
     {
@@ -304,7 +390,8 @@ internal sealed class NtfsRecovery : RecoveryFileSystem
         return used <= record.Length && U16(record, 20) >= offset + count * 2 && U16(record, 20) < used;
     }
 
-    private static ReadOnlySpan<byte> FindAttribute(ReadOnlySpan<byte> record, uint type, long startCluster = 0)
+    private static ReadOnlySpan<byte> FindAttribute(ReadOnlySpan<byte> record, uint type, long startCluster = 0,
+        ushort? instance = null)
     {
         var used = (int)U32(record, 24);
         for (var offset = (int)U16(record, 20); offset <= used - 16;)
@@ -313,8 +400,8 @@ internal sealed class NtfsRecovery : RecoveryFileSystem
             var size = (int)U32(record, offset + 4);
             if (current == uint.MaxValue || size < 16 || size > used - offset) break;
             var attribute = record.Slice(offset, size);
-            if (current == type && attribute[9] == 0 && (attribute[8] == 0 ? startCluster == 0 :
-                    size >= 64 && I64(attribute, 16) == startCluster))
+            if (current == type && attribute[9] == 0 && (!instance.HasValue || U16(attribute, 14) == instance) &&
+                (attribute[8] == 0 ? startCluster == 0 : size >= 64 && attribute[8] == 1 && I64(attribute, 16) == startCluster))
                 return attribute;
             offset += size;
         }
@@ -357,8 +444,8 @@ internal sealed class NtfsRecovery : RecoveryFileSystem
         throw new InvalidDataException("The NTFS file table cluster map is incomplete.");
     }
 
-    protected override long CountFreeClusters(long cluster, long count, bool fresh, CancellationToken ct) =>
-        Volume.CountNtfsFreeClusters(cluster, count, fresh, ct);
+    internal override long CountFreeClusters(long cluster, long count, bool fresh, CancellationToken ct,
+        Span<bool> freeMap = default) => Volume.CountNtfsFreeClusters(cluster, count, fresh, ct, freeMap);
 
     private sealed record NameRecord(string Name, ulong Parent, uint Flags, byte Namespace, long Size, DateTime? Modified);
     private sealed record DirectoryRecord(ushort Sequence, bool InUse, NameRecord Name);

@@ -4,15 +4,13 @@
     xmlns:common="using:WinOptimizer.UI.Features.Common.Controls"
     NavigationCacheMode="Enabled">
     <common:SectionPageView x:Name="SectionView">
-        <common:SectionPageView.OverviewFooter>
-            <StackPanel Spacing="{StaticResource PageCardSpacing}">
-                <common:NavigationCard Title="{x:Bind Network.Title, Mode=OneWay}" Description="{x:Bind Network.ControlsLabel, Mode=OneWay}" Click="Network_Click">
-                    <common:NavigationCard.Icon><FontIcon Glyph="&#xE774;"/></common:NavigationCard.Icon>
-                </common:NavigationCard>
-                <common:NavigationCard Title="{x:Bind Features.Title, Mode=OneWay}" Description="{x:Bind Features.Description, Mode=OneWay}" Click="Features_Click">
-                    <common:NavigationCard.Icon><FontIcon Glyph="&#xE713;"/></common:NavigationCard.Icon>
-                </common:NavigationCard>
-            </StackPanel>
-        </common:SectionPageView.OverviewFooter>
+        <common:SectionPageView.OverviewCards>
+            <common:NavigationCard IsTile="True" Title="{x:Bind Network.Title, Mode=OneWay}" Description="{x:Bind Network.ControlsLabel, Mode=OneWay}" Click="Network_Click">
+                <common:NavigationCard.Icon><FontIcon Glyph="&#xE774;" FontSize="22"/></common:NavigationCard.Icon>
+            </common:NavigationCard>
+            <common:NavigationCard IsTile="True" Title="{x:Bind Features.Title, Mode=OneWay}" Description="{x:Bind Features.Description, Mode=OneWay}" Click="Features_Click">
+                <common:NavigationCard.Icon><FontIcon Glyph="&#xE713;" FontSize="22"/></common:NavigationCard.Icon>
+            </common:NavigationCard>
+        </common:SectionPageView.OverviewCards>
     </common:SectionPageView>
 </Page>

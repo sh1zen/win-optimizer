@@ -27,6 +27,13 @@ public sealed partial class ProcessMonitorPage : Page
     }
     private async void ProcessesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     { if (e.AddedItems.FirstOrDefault() is ProcessDisplayRow row) await ViewModel.SelectAsync(row); }
+
+    private async void ProcessesList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (!args.InRecycleQueue && args.Item is ProcessDisplayRow row)
+            await ViewModel.LoadAppIconAsync(row);
+    }
+
     private void ExpandProcess_Click(object sender, RoutedEventArgs e)
     { if (sender is FrameworkElement { DataContext: ProcessDisplayRow row }) ViewModel.ToggleExpanded(row); }
 }

@@ -69,40 +69,28 @@ public sealed class DriverSourcesTests
         Assert.IsType<System.ComponentModel.Win32Exception>(error.InnerException);
         Assert.Contains("DriverInventory", error.Message);
     }
-    [Theory]
-    [InlineData(DriverCertification.Whql)] [InlineData(DriverCertification.Unverified)]
-    public async Task UpdateSource_InspectsActualMatchingPackage_AndCleansItsWorkspace(DriverCertification certification)
-    {
-        string? root = null;
-        string? source = null;
-        _process.Setup(x => x.ExecuteWithStreamingAsync(It.IsAny<string>(), It.IsAny<string>(), null, null, It.IsAny<CancellationToken>()))
-            .Returns((string _, string args, Action<string>? _, Action<string>? _, CancellationToken _) =>
-            {
-                source = DecodeScript(args);
-                root = Encoding.UTF8.GetString(Convert.FromBase64String(Regex.Match(source, @"FromBase64String\('([^']+)'\)").Groups[1].Value));
-                var directory = Directory.CreateDirectory(Path.Combine(root, Id)).FullName;
-                File.WriteAllText(Path.Combine(directory, "driver.inf"), "isolated test payload");
-                return Task.FromResult(new ProcessExecutionResult { StandardOutput = Offers() });
-            });
-        var inspector = new Mock<IDriverInfInspector>(MockBehavior.Strict);
-        inspector.Setup(x => x.InspectAsync(It.IsAny<string>(),
-            It.Is<string[]>(paths => paths.Length == 1 && paths[0].EndsWith("driver.inf")), It.IsAny<CancellationToken>()))
-            .ReturnsAsync([Component(certification)]);
-        var result = await new WindowsDriverUpdateSource(new(_process.Object), inspector.Object, Path.GetTempPath()).SearchAsync(Context(), null, default);
-        var update = Assert.Single(result.Updates);
-        Assert.Equal(certification, update.Certification);
-        Assert.Equal("2.0", update.Version);
-        Assert.Equal(4096, update.SizeBytes);
-        Assert.False(Directory.Exists(root));
-        Assert.Contains("$searcher.ServerSelection = 2", source);
-        Assert.Contains("IsInstalled=0 and IsHidden=0 and Type='Driver'", source);
-        Assert.Contains("DeploymentAction=*", source);
-        Assert.DoesNotContain("CreateUpdateInstaller", source);
-        Assert.DoesNotContain("AcceptEula(", source);
-        inspector.VerifyAll();
-    }
     [Fact]
-    public Task UpdateScript_SearchesOptionalOffers_AndExportsIndividualBundledPayloads() =>
+    public async Task UpdateSourceReadsMetadataAndLeavesPackageInspectionForAcquisition()
+    {
+        Output(Offers());
+        var inspector = new Mock<IDriverInfInspector>(MockBehavior.Strict);
+
+        var result = await new WindowsDriverUpdateSource(new(_process.Object), inspector.Object).SearchAsync(Context(), null, default);
+
+        var update = Assert.Single(result.Updates);
+        Assert.Equal(DriverCertification.Unverified, update.Certification);
+        Assert.Equal(DriverVerification.Metadata, update.Catalog!.Verification);
+        Assert.Empty(update.Catalog.Components);
+        Assert.Equal(4096, update.SizeBytes);
+        Assert.Equal(Id, Assert.Single(update.Catalog.References).Id);
+        inspector.VerifyNoOtherCalls();
+        _process.Verify(process => process.ExecuteWithStreamingAsync(It.IsAny<string>(), It.Is<string>(args =>
+            DecodeScript(args).StartsWith("$ErrorActionPreference", StringComparison.Ordinal) &&
+            !DecodeScript(args).Contains("FromBase64String(")), null, null, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public Task UpdateScript_SearchesWithoutDownloads_AndAcquiresExactBundledRevision() =>
         RunScriptFixtureAsync("DriverUpdates", "driver-updates-scripts.tests.ps1");
 
     [Fact]
@@ -155,12 +143,12 @@ public sealed class DriverSourcesTests
     public async Task UnavailablePayload_IsExplicitlyUnverified_AndPreservesTheOffer()
     {
         Output(Offers("license needs review"));
-        var result = await new WindowsDriverUpdateSource(new(_process.Object), Mock.Of<IDriverInfInspector>(), Path.GetTempPath()).SearchAsync(Context(), null, default);
+        var result = await new WindowsDriverUpdateSource(new(_process.Object), Mock.Of<IDriverInfInspector>()).SearchAsync(Context(), null, default);
         Assert.Equal(DriverCertification.Unverified, Assert.Single(result.Updates).Certification);
         Assert.Contains(result.Notices, notice => notice.Contains("license needs review"));
     }
     [Fact]
-    public async Task CancellationDuringInspection_CleansExports_AndDoesNotPublishResults()
+    public async Task ExplicitAcquisitionCancellationDuringInspectionCleansExports()
     {
         using var cts = new CancellationTokenSource();
         string? root = null;
@@ -176,8 +164,13 @@ public sealed class DriverSourcesTests
         var inspector = new Mock<IDriverInfInspector>();
         inspector.Setup(x => x.InspectAsync(It.IsAny<string>(), It.IsAny<string[]>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => { cts.Cancel(); return [Component(DriverCertification.Whql)]; });
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            new WindowsDriverUpdateSource(new(_process.Object), inspector.Object, Path.GetTempPath()).SearchAsync(Context(), null, cts.Token));
+        using (var workspace = new DriverScanWorkspace(Path.GetTempPath()))
+        {
+            var source = new WindowsDriverUpdateSource(new(_process.Object), inspector.Object);
+            var update = new DriverUpdate(Id, "Driver", "Test", "Net", "PCI", "", "", DriverCertification.Unverified)
+            { Catalog = new([new(DriverSources.WindowsUpdate, Id, "7", DateTimeOffset.UnixEpoch, null, null, [])], []) };
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => source.AcquireAsync(update, Context().Inventory, workspace, cts.Token));
+        }
         Assert.False(Directory.Exists(root));
     }
     [Theory]

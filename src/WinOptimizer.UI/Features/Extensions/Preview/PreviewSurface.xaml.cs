@@ -35,6 +35,8 @@ public sealed partial class PreviewSurface : UserControl
     private readonly Action _close;
     private readonly Action<PreviewSurface> _resize;
     private CancellationTokenSource? _lifetime;
+    private IReadOnlyList<string> _selection = [];
+    private int _itemIndex;
     private QuickPreview? _item;
     private PdfDocument? _pdf;
     private MediaPlayer? _mediaPlayer;
@@ -55,6 +57,8 @@ public sealed partial class PreviewSurface : UserControl
         LabelAction(CloseButton, "Close");
         LabelAction(Reveal, "Reveal");
         LabelAction(FolderContents, "FolderContents");
+        LabelAction(PreviousItem, "PreviousItem");
+        LabelAction(NextItem, "NextItem");
         LabelAction(PreviousPage, "Previous");
         LabelAction(NextPage, "Next");
         SizeLabel.Text = L("Size");
@@ -72,6 +76,32 @@ public sealed partial class PreviewSurface : UserControl
     internal void FocusClose() => CloseButton.Focus(FocusState.Programmatic);
     internal void FinishLoading() => LoadingRing.IsActive = false;
     internal void RevealBackdrop() => PreviewRoot.Background = null;
+    internal event Action<string, CancellationToken>? ItemRequested;
+
+    internal void SetSelection(IReadOnlyList<string> paths)
+    {
+        _selection = paths;
+        SelectionControls.Visibility = paths.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        if (paths.Count > 0) SelectItem(0);
+        else Clear();
+    }
+
+    private void SelectItem(int index)
+    {
+        if (index < 0 || index >= _selection.Count) return;
+        _itemIndex = index;
+        PreviousItem.IsEnabled = index > 0;
+        NextItem.IsEnabled = index + 1 < _selection.Count;
+        ItemNumber.Text = string.Format(CultureInfo.CurrentUICulture, "{0:N0} / {1:N0}", index + 1, _selection.Count);
+        string path = _selection[index];
+        string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
+        var ct = Begin(name.Length == 0 ? path : name);
+        _resize(this);
+        ItemRequested?.Invoke(path, ct);
+    }
+
+    private void PreviousItemClicked(object sender, RoutedEventArgs args) => SelectItem(_itemIndex - 1);
+    private void NextItemClicked(object sender, RoutedEventArgs args) => SelectItem(_itemIndex + 1);
 
     /// <summary>Measures the whole summary at the available client width and reserves space for expanded content.</summary>
     internal double MeasureClientHeight(double width)
@@ -86,7 +116,7 @@ public sealed partial class PreviewSurface : UserControl
     /// <summary>Begins a fresh content lifetime without rebuilding the window controls.</summary>
     internal CancellationToken Begin(string name)
     {
-        Clear();
+        ClearItem();
         _lifetime = new();
         NameLabel.Text = name;
         ToolTipService.SetToolTip(NameLabel, name);
@@ -421,8 +451,18 @@ public sealed partial class PreviewSurface : UserControl
         _resize(this);
     }
 
-    /// <summary>Releases the old file data and resets the controls before another preview can use them.</summary>
+    /// <summary>Releases the selection and current preview when the popup closes.</summary>
     internal void Clear()
+    {
+        _selection = [];
+        _itemIndex = 0;
+        SelectionControls.Visibility = Visibility.Collapsed;
+        ItemNumber.Text = "";
+        ClearItem();
+    }
+
+    /// <summary>Releases the old item and resets its controls before loading another preview.</summary>
+    private void ClearItem()
     {
         if (_lifetime is not { } lifetime) return;
         _lifetime = null;

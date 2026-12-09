@@ -6,6 +6,7 @@ using WinOptimizer.UI.Features.Cleaner;
 using WinOptimizer.UI.Features.Extensions;
 using WinOptimizer.UI.Features.Extensions.Notch;
 using WinOptimizer.UI.Features.Extensions.Preview;
+using WinOptimizer.UI.Features.Optimize.Pages;
 using WinOptimizer.UI.Features.Restore;
 using WinOptimizer.UI.Features.SystemInformation;
 using WinOptimizer.UI.Features.Utilities;
@@ -31,13 +32,14 @@ public sealed class NavigationRouterTests
         Assert.Equal("TimeMachine", router.GetTagForCurrentPage(typeof(WinOptimizer.UI.Features.TimeMachine.TimeMachinePage)));
         Assert.Equal("Security", router.GetTagForCurrentPage(typeof(WinOptimizer.UI.Features.Security.SecurityPage)));
         Assert.Equal("Customize", router.GetTagForCurrentPage(typeof(WinOptimizer.UI.Features.Customize.Pages.ContextMenuCustomizePage)));
-        Assert.Equal("Internet", router.GetTagForCurrentPage(typeof(WinOptimizer.UI.Features.Optimize.Pages.NetworkOptimizePage)));
-        Assert.Equal("Optimize", router.GetTagForCurrentPage(typeof(WinOptimizer.UI.Features.Optimize.Pages.FeaturesOptimizePage)));
+        foreach (var page in new[] { typeof(NetworkOptimizePage), typeof(ConnectionPage), typeof(SavedWifiPage) })
+            Assert.Equal("Internet", router.GetTagForCurrentPage(page));
+        Assert.Equal("Optimize", router.GetTagForCurrentPage(typeof(FeaturesOptimizePage)));
         Assert.Equal("AdvancedTools", router.GetTagForCurrentPage(typeof(RestorePage)));
         Assert.Equal("AdvancedTools", router.GetTagForCurrentPage(typeof(SystemInformationPage)));
         foreach (var page in new[] { typeof(UtilitiesPage), typeof(SystemMonitorSettingsPage), typeof(NotchSettingsPage), typeof(NotchSysInfoPage), typeof(PreviewPage) })
             Assert.Equal("Functionalities", router.GetTagForCurrentPage(page));
-        foreach (var page in new[] { typeof(ManagementPage), typeof(EnvironmentEditorPage), typeof(HostsEditorPage), typeof(BatteryChargePage), typeof(ConnectionPage), typeof(SavedWifiPage), typeof(AutorunsPage), typeof(ProcessMonitorPage) })
+        foreach (var page in new[] { typeof(ManagementPage), typeof(EnvironmentEditorPage), typeof(HostsEditorPage), typeof(BatteryChargePage), typeof(AutorunsPage), typeof(ProcessMonitorPage) })
             Assert.Equal("Management", router.GetTagForCurrentPage(page));
         Assert.Null(router.GetTagForCurrentPage(null));
         Assert.Null(router.GetTagForCurrentPage(typeof(NavigationRouterTests)));

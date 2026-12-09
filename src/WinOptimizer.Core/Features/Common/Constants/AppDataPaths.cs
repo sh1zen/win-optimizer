@@ -51,6 +51,8 @@ public static class AppDataPaths
         Path.Combine(User(InteractiveUserSid(user)), "Config", "UserPreferences.json");
     public static string ConfigurationBackups(IInteractiveUserService user) =>
         Path.Combine(User(InteractiveUserSid(user)), "Backups", "Configurations");
+    public static string ConnectionHistoryCache(IInteractiveUserService user) =>
+        Path.Combine(User(InteractiveUserSid(user)), "StatsHistory.json");
 
     private static string ValidateSid(string sid)
     {

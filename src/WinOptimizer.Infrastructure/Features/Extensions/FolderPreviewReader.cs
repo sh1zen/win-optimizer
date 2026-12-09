@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 using WinOptimizer.Core.Features.Extensions;
 
 namespace WinOptimizer.Infrastructure.Features.Extensions;
@@ -6,25 +7,36 @@ namespace WinOptimizer.Infrastructure.Features.Extensions;
 /// <summary>Measures a local folder tree without reading file contents or descending into links.</summary>
 internal static class FolderPreviewReader
 {
-    private const int ScanLimit = 100_000;
     private const FileAttributes Unavailable = FileAttributes.Offline | FileAttributes.ReparsePoint;
-    private static readonly Guid ShellClass = new("13709620-C279-11CE-A49E-444553540000");
+    private const uint ReadAttributes = 0x80;
+    private const uint OpenReparsePoint = 0x00200000;
+    private const int FileStandardInfo = 1;
+    private const int FileStreamInfo = 7;
+    private const int StreamAllocationOffset = 16;
+    private const int StreamHeaderSize = StreamAllocationOffset + sizeof(long);
+    private const int MaxStreamBufferSize = 1024 * 1024;
+    private const int ErrorInvalidFunction = 1;
+    private const int ErrorHandleEof = 38;
+    private const int ErrorNotSupported = 50;
+    private const int ErrorInvalidParameter = 87;
+    private const int ErrorInsufficientBuffer = 122;
+    private const int ErrorMoreData = 234;
 
     internal static QuickPreview Read(QuickPreview preview, DirectoryInfo root, int listingLimit, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        object? shell = null;
-        try
-        {
-            try { shell = Activator.CreateInstance(Type.GetTypeFromCLSID(ShellClass, throwOnError: true)!); }
-            catch (COMException) { /* The folder's logical totals are still available without Shell. */ }
-            return Scan(preview, root, listingLimit, shell as IShellDispatch, ct);
-        }
-        finally { Release(shell); }
+        // FILE_STREAM_INFO requires eight-byte alignment on both supported architectures.
+        int bufferSize = 4096;
+        nint streamBuffer = Marshal.AllocHGlobal(bufferSize);
+        try { return Scan(preview, root, listingLimit, ref streamBuffer, ref bufferSize, ct); }
+        finally { Marshal.FreeHGlobal(streamBuffer); }
     }
 
-    private static QuickPreview Scan(QuickPreview preview, DirectoryInfo root, int listingLimit, IShellDispatch? shell, CancellationToken ct)
+    private static QuickPreview Scan(QuickPreview preview, DirectoryInfo root, int listingLimit,
+        ref nint streamBuffer, ref int bufferSize, CancellationToken ct)
     {
+        long clusterBytes = GetDiskFreeSpace(root.FullName, out uint sectors, out uint sectorBytes, out _, out _)
+            ? (long)sectors * sectorBytes : 0;
         var entries = new List<PreviewEntry>();
         var pending = new Stack<DirectoryInfo>();
         pending.Push(root);
@@ -39,7 +51,6 @@ internal static class FolderPreviewReader
         {
             ct.ThrowIfCancellationRequested();
             bool isRoot = folder == root;
-            IShellFolder? shellFolder = null;
             try
             {
                 // A directory may have changed while it was waiting to be scanned.
@@ -53,12 +64,6 @@ internal static class FolderPreviewReader
                 {
                     ct.ThrowIfCancellationRequested();
                     if (isRoot && entries.Count >= listingLimit) listingTruncated = true;
-                    if (folders + files >= ScanLimit)
-                    {
-                        partial = true;
-                        pending.Clear();
-                        break;
-                    }
 
                     var itemAttributes = item.Attributes;
                     bool available = (itemAttributes & Unavailable) == 0;
@@ -77,7 +82,8 @@ internal static class FolderPreviewReader
                             size = ((FileInfo)item).Length;
                             bytes += size.Value;
                             if (allocatedBytes.HasValue)
-                                allocatedBytes += ReadAllocation(shell, folder.FullName, ref shellFolder, item.Name);
+                                allocatedBytes += clusterBytes > 0
+                                    ? ReadAllocation(item.FullName, clusterBytes, ref streamBuffer, ref bufferSize) : null;
                         }
                     }
                     if (!available) partial = true;
@@ -89,7 +95,6 @@ internal static class FolderPreviewReader
                 if (isRoot && entries.Count == 0) return preview with { IsPartial = true, ContentError = ex.Message };
                 partial = true;
             }
-            finally { Release(shellFolder); }
         }
 
         return preview with
@@ -102,45 +107,50 @@ internal static class FolderPreviewReader
         };
     }
 
-    /// <summary>Uses the same file allocation property as Explorer, including its handling of resident data.</summary>
-    private static long? ReadAllocation(IShellDispatch? shell, string folderPath, ref IShellFolder? folder, string name)
+    /// <summary>Queries all data streams with a metadata-only handle and one buffer reused across files.</summary>
+    private static long? ReadAllocation(string path, long clusterBytes, ref nint buffer, ref int bufferSize)
     {
-        object? entry = null;
-        try
+        using var file = CreateFile(@"\\?\" + path, ReadAttributes, FileShare.ReadWrite | FileShare.Delete, 0,
+            FileMode.Open, OpenReparsePoint, 0);
+        if (file.IsInvalid) return null;
+
+        while (!GetFileInformationByHandleEx(file, FileStreamInfo, buffer, (uint)bufferSize))
         {
-            folder ??= shell?.NameSpace(folderPath);
-            entry = folder?.ParseName(name);
-            var value = (entry as IShellFolderItem)?.ExtendedProperty("System.FileAllocationSize");
-            return value is ulong bytes && bytes <= long.MaxValue ? (long)bytes : null;
+            int error = Marshal.GetLastWin32Error();
+            if (error == ErrorHandleEof) return 0;
+            // FAT reports ERROR_INVALID_PARAMETER for stream queries. Standard information gives its cluster allocation.
+            if (error is ErrorInvalidFunction or ErrorNotSupported or ErrorInvalidParameter)
+                return GetFileInformationByHandleEx(file, FileStandardInfo, buffer, (uint)bufferSize)
+                    ? Marshal.ReadInt64(buffer) : null;
+            if (error is not (ErrorInsufficientBuffer or ErrorMoreData) || bufferSize >= MaxStreamBufferSize) return null;
+            buffer = Marshal.ReAllocHGlobal(buffer, bufferSize * 2);
+            bufferSize *= 2;
         }
-        catch (COMException) { return null; }
-        finally { Release(entry); }
+
+        long total = 0;
+        int offset = 0;
+        while (true)
+        {
+            long allocation = Marshal.ReadInt64(buffer, offset + StreamAllocationOffset);
+            // NTFS reports the space used inside the file record for resident streams.
+            if (allocation >= clusterBytes) total += allocation;
+            int next = Marshal.ReadInt32(buffer, offset);
+            if (next == 0) return total;
+            if (next < StreamHeaderSize || next > bufferSize - offset - StreamHeaderSize) return null;
+            offset += next;
+        }
     }
 
-    private static void Release(object? value)
-    {
-        if (value is not null) Marshal.ReleaseComObject(value);
-    }
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFile(string path, uint access, FileShare share, nint security,
+        FileMode disposition, uint flags, nint template);
 
-    // Dispatch IDs and argument types come from the Windows SDK Shell type library.
-    [ComImport, Guid("D8F015C0-C278-11CE-A49E-444553540000"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
-    private interface IShellDispatch
-    {
-        [DispId(0x60020002)] [return: MarshalAs(UnmanagedType.Interface)]
-        IShellFolder? NameSpace([MarshalAs(UnmanagedType.Struct)] object path);
-    }
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int informationClass, nint buffer, uint size);
 
-    [ComImport, Guid("BBCBDE60-C3FF-11CE-8350-444553540000"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
-    private interface IShellFolder
-    {
-        [DispId(0x60020005)] [return: MarshalAs(UnmanagedType.IDispatch)]
-        object? ParseName([MarshalAs(UnmanagedType.BStr)] string name);
-    }
-
-    [ComImport, Guid("EDC817AA-92B8-11D1-B075-00C04FC33AA5"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
-    private interface IShellFolderItem
-    {
-        [DispId(0x60030001)] [return: MarshalAs(UnmanagedType.Struct)]
-        object? ExtendedProperty([MarshalAs(UnmanagedType.BStr)] string propertyName);
-    }
+    [DllImport("kernel32.dll", EntryPoint = "GetDiskFreeSpaceW", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetDiskFreeSpace(string path, out uint sectorsPerCluster, out uint bytesPerSector,
+        out uint freeClusters, out uint totalClusters);
 }

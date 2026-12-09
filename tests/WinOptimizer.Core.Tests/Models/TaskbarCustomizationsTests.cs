@@ -10,6 +10,25 @@ namespace WinOptimizer.Core.Tests.Models;
 public class TaskbarCustomizationsTests
 {
     [Fact]
+    public void ShowWidgets_UsesTheCurrentUserTaskbarPreference()
+    {
+        var widgets = TaskbarCustomizations.GetTaskbarCustomizations()
+            .Settings.Single(setting => setting.Id == SettingIds.TaskbarWidgets);
+
+        widgets.InputType.Should().Be(InputType.Toggle);
+        widgets.IsWindows11Only.Should().BeTrue();
+        var preference = widgets.RegistrySettings.Should().ContainSingle().Subject;
+        preference.KeyPath.Should().Be(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced");
+        preference.ValueName.Should().Be("TaskbarDa");
+        preference.ValueType.Should().Be(RegistryValueKind.DWord);
+        preference.EnabledValue.Should().Equal(1, null);
+        preference.DisabledValue.Should().Equal(0);
+        preference.RecommendedValue.Should().Be(0);
+        preference.DefaultValue.Should().Be(1);
+        preference.IsGroupPolicy.Should().BeFalse();
+    }
+
+    [Fact]
     public void TaskbarClean_DeclaresFavoritesBinaryRegistrySetting_AsAction()
     {
         var clean = TaskbarCustomizations.GetTaskbarCustomizations()

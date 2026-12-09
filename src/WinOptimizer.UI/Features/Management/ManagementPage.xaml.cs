@@ -13,7 +13,6 @@ public sealed partial class ManagementPage : Page
 
     public ManagementPage() : this(App.Services.GetRequiredService<ManagementViewModel>()) { }
 
-    /// <summary>Builds the overview without starting connection discovery.</summary>
     public ManagementPage(ManagementViewModel viewModel)
     {
         ViewModel = viewModel;
@@ -36,12 +35,6 @@ public sealed partial class ManagementPage : Page
     private void BatteryCard_Click(object sender, RoutedEventArgs e)
     {
         if (Frame.CurrentSourcePageType != typeof(BatteryChargePage)) Frame.Navigate(typeof(BatteryChargePage));
-    }
-
-    /// <summary>Opens Connection while retaining Management as the selected sidebar section.</summary>
-    private void ConnectionCard_Click(object sender, RoutedEventArgs e)
-    {
-        if (Frame.CurrentSourcePageType != typeof(ConnectionPage)) Frame.Navigate(typeof(ConnectionPage));
     }
 
     /// <summary>Opens startup controls and advanced loading-point discovery within Control.</summary>

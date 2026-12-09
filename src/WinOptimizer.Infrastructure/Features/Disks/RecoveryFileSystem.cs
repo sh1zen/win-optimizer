@@ -7,20 +7,25 @@ namespace WinOptimizer.Infrastructure.Features.Disks;
 
 internal readonly record struct RecoveryRange(long Offset, int Length);
 internal readonly record struct RecoveryRun(long Offset, long Length, long Cluster);
+internal readonly record struct RecoveryResidentData(int Offset, int RecordSize);
+internal readonly record struct RecoveryClusterLayout(long DataOffset, long FirstCluster, long ClusterCount);
 
 internal sealed record RecoveryEntry(DiskRecoveryItem Item, RecoveryRange[] Record, byte[] Signature,
-    RecoveryRun[] Runs, long Initialized, int ResidentOffset = -1, RecycleFile? Recycle = null);
+    RecoveryRun[] Runs, long Initialized, RecoveryResidentData? Resident = null, RecycleFile? Recycle = null,
+    byte[]? ContentSignature = null);
 
 internal abstract class RecoveryFileSystem(IRecoveryVolume volume, int clusterSize)
 {
-    protected IRecoveryVolume Volume { get; } = volume;
-    protected int ClusterSize { get; } = clusterSize;
+    internal IRecoveryVolume Volume { get; } = volume;
+    internal int ClusterSize { get; } = clusterSize;
+    internal abstract RecoveryClusterLayout ClusterLayout { get; }
     public abstract List<RecoveryEntry> Scan(IProgress<int> progress, CancellationToken ct);
-    protected abstract long CountFreeClusters(long cluster, long count, bool fresh, CancellationToken ct);
+    internal abstract long CountFreeClusters(long cluster, long count, bool fresh, CancellationToken ct,
+        Span<bool> freeMap = default);
 
     protected RecoveryEntry Assess(RecoveryEntry entry, CancellationToken ct)
     {
-        if (entry.Item.AvailableBytes is null || entry.ResidentOffset >= 0) return entry;
+        if (entry.Item.AvailableBytes is null || entry.Resident.HasValue) return entry;
         var available = entry.Item.Size - entry.Initialized;
         var remaining = entry.Initialized;
         foreach (var run in entry.Runs)
@@ -49,12 +54,13 @@ internal abstract class RecoveryFileSystem(IRecoveryVolume volume, int clusterSi
             RecycleBinRecovery.Read(recycle, write, buffer, ct);
             return;
         }
-        var record = VerifyRecord(entry);
-        if (entry.ResidentOffset >= 0)
+        using var contentHash = entry.ContentSignature is null ? null : IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var record = contentHash is null ? VerifyRecord(entry) : [];
+        if (entry.Resident is { } resident)
         {
-            if (!NtfsRecovery.FixRecord(record))
+            if (!NtfsRecovery.FixRecord(record.AsSpan(0, resident.RecordSize)))
                 throw new InvalidDataException("The NTFS record no longer passes its sector checks.");
-            write(record, entry.ResidentOffset, checked((int)entry.Item.Size));
+            write(record, resident.Offset, checked((int)entry.Item.Size));
             return;
         }
 
@@ -77,6 +83,7 @@ internal abstract class RecoveryFileSystem(IRecoveryVolume volume, int clusterSi
                     if (CountFreeClusters(first, clusters, fresh: true, ct) != clusters)
                         throw new IOException("Windows reused part of this file while it was being read.");
                 }
+                contentHash?.AppendData(buffer, 0, count);
                 write(buffer, 0, count);
                 offset += count;
                 remaining -= count;
@@ -92,7 +99,9 @@ internal abstract class RecoveryFileSystem(IRecoveryVolume volume, int clusterSi
             write(buffer, 0, count);
             zeros -= count;
         }
-        VerifyRecord(entry);
+        if (contentHash is null) VerifyRecord(entry);
+        else if (!contentHash.GetHashAndReset().AsSpan().SequenceEqual(entry.ContentSignature))
+            throw new IOException("The file data found by signature has changed. Scan the volume again.");
     }
 
     private byte[] VerifyRecord(RecoveryEntry entry)
@@ -122,9 +131,19 @@ internal static class RecoveryBinary
     public static uint U32(ReadOnlySpan<byte> data, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(data[offset..]);
     public static long I64(ReadOnlySpan<byte> data, int offset) => BinaryPrimitives.ReadInt64LittleEndian(data[offset..]);
 
-    public static long CountClearBits(ReadOnlySpan<byte> bytes, long start, long count)
+    public static long CountClearBits(ReadOnlySpan<byte> bytes, long start, long count, Span<bool> freeMap = default)
     {
         var free = 0L;
+        if (!freeMap.IsEmpty)
+        {
+            for (var index = 0; index < freeMap.Length; index++, start++)
+            {
+                var clear = (bytes[(int)(start / 8)] & (1 << (int)(start % 8))) == 0;
+                freeMap[index] = clear;
+                if (clear) free++;
+            }
+            return free;
+        }
         while (count > 0)
         {
             if (start % 8 == 0 && count >= 64)

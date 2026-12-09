@@ -36,6 +36,8 @@ public partial class NetworkOptimizationViewModel : UtilityViewModel
     public IReadOnlyList<NetworkTuningChoice> Choices { get; }
     public IReadOnlyList<NetworkTuningGroup> Groups { get; }
     public string SettingsTitle => Text("OptimizeNetwork_SettingsTitle");
+    public string ConnectionLabel => Text("Utilities_Connection");
+    public string SavedWifiLabel => Text("Connection_SavedWifi");
     public string SettingsSearchLabel => Text("Settings_Search");
     public string ShowAllSettingsLabel => Text("OptimizeNetwork_ShowAll");
     public string NoSettingsMatchesLabel => Text("Settings_NoMatches");

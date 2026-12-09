@@ -113,8 +113,15 @@ public sealed partial class AppColorResources : ResourceDictionary
             var accent = theme == "Light" ? light : dark;
             // Blend the selection tint onto its surface before the template animates it.
             var surface = ((SolidColorBrush)dictionary["AppSurfaceBrush"]).Color;
-            ((SolidColorBrush)dictionary["AccentSelectionBackgroundBrush"]).Color = Color.FromArgb(255,
-                TintSelectionChannel(surface.R, accent.R), TintSelectionChannel(surface.G, accent.G), TintSelectionChannel(surface.B, accent.B));
+            ((SolidColorBrush)dictionary["AccentSelectionBackgroundBrush"]).Color = Tint(surface, accent, 26);
+
+            var bannerBase = theme == "Light" ? surface : ((SolidColorBrush)dictionary["AppCanvasBrush"]).Color;
+            var stops = ((LinearGradientBrush)dictionary["ScanIllustratedHeroBrush"]).GradientStops;
+            stops[0].Color = Tint(bannerBase, accent, 10);
+            stops[1].Color = Tint(bannerBase, accent, 26);
+            stops[2].Color = Tint(bannerBase, accent, 61);
+            var outline = ((SolidColorBrush)dictionary["AppSurfaceStrokeBrush"]).Color;
+            ((SolidColorBrush)dictionary["ScanIllustratedHeroStroke"]).Color = Tint(outline, accent, 51);
 
             // Solid, deeper tiles keep white glyphs readable in both application themes.
             ((SolidColorBrush)dictionary["PageIconBackgroundBrush"]).Color = light;
@@ -139,10 +146,13 @@ public sealed partial class AppColorResources : ResourceDictionary
     internal SolidColorBrush DarkAccentBrush =>
         (SolidColorBrush)((ResourceDictionary)ThemeDictionaries["Default"])["AccentTextFillColorPrimaryBrush"];
 
-    /// <summary>Mixes the accent at the selection tint's opacity, rounded to the nearest channel value.</summary>
-    private static byte TintSelectionChannel(byte surface, byte accent)
+    /// <summary>Mixes an opaque surface with the given accent opacity, expressed on a 0 to 255 scale.</summary>
+    private static Color Tint(Color surface, Color accent, int accentWeight)
     {
-        const int accentWeight = 26;
-        return (byte)((surface * (255 - accentWeight) + accent * accentWeight + 127) / 255);
+        static byte Mix(byte surface, byte accent, int weight) =>
+            (byte)((surface * (255 - weight) + accent * weight + 127) / 255);
+
+        return Color.FromArgb(255, Mix(surface.R, accent.R, accentWeight),
+            Mix(surface.G, accent.G, accentWeight), Mix(surface.B, accent.B, accentWeight));
     }
 }

@@ -46,10 +46,10 @@ $testSearcher | Add-Member ScriptMethod Search {
 $script:testSession = [pscustomobject]@{ ClientApplicationID = '' }
 $script:testSession | Add-Member ScriptMethod CreateUpdateSearcher { return $script:testSearcher }
 $script:testSession | Add-Member ScriptMethod CreateUpdateDownloader {
-    $downloader = [pscustomobject]@{ Updates = $null }
+    $downloader = [pscustomobject]@{ Updates = $null; Priority = 2 }
     $downloader | Add-Member ScriptMethod Download {
         $script:testDownloadJobs.Add($this.Updates.Values.Count)
-        if ($script:testRejectBatch -and $this.Updates.Values.Count -gt 1) { throw 'Test download job rejected.' }
+        $script:testDownloadPriorities.Add($this.Priority)
         $results = foreach ($offer in $this.Updates.Values) {
             Assert-True ($offer.EulaAccepted -and -not $offer.IsDownloaded) 'Only uncached, licensed offers belong in a download job.'
             if ($offer.DownloadCode -eq 2) { $offer.IsDownloaded = $true }
@@ -66,75 +66,46 @@ $testChildId = '5de1ae26-a3c1-4100-b126-35fa00000001'
 $testOtherId = '5de1ae26-a3c1-4100-b126-35fa00000002'
 $workspace = Join-Path (Split-Path -Parent $ScriptPath) 'payloads'
 $script:testDownloadJobs = [Collections.Generic.List[int]]::new()
+$script:testDownloadPriorities = [Collections.Generic.List[int]]::new()
 
-# Flat, nested and sibling bundles retain distinct payloads even with identical file names.
-$script:testOffers = @(New-TestUpdate $testId @(
-    (New-TestUpdate $testChildId @((New-TestUpdate $testOtherId))),
-    (New-TestUpdate $testOtherId)))
-$script:testOffers[0].IsDownloaded = $false
-$result = (. $ScriptPath) | ConvertFrom-Json
-Assert-True ($result.Updates.Count -eq 1 -and $result.Updates[0].PayloadError -eq '') 'Bundled offer must remain verifiable.'
-Assert-True ([IO.File]::ReadAllText((Join-Path $workspace "$testId\0\0\driver.inf")) -eq $testOtherId) 'Nested payload missing.'
-Assert-True ([IO.File]::ReadAllText((Join-Path $workspace "$testId\1\driver.inf")) -eq $testOtherId) 'Sibling payload missing.'
-
-$script:testOffers = @((New-TestUpdate $testChildId), (New-TestUpdate $testOtherId -license $false))
-$result = (. $ScriptPath) | ConvertFrom-Json
-Assert-True ($result.Updates.Count -eq 2) 'A license restriction must preserve discovered offers.'
-Assert-True (Test-Path -LiteralPath (Join-Path $workspace "$testChildId\driver.inf")) 'Flat payload missing.'
-Assert-True ($result.Updates[1].PayloadError -like '*license*') 'License restriction must be reported.'
-Assert-True (-not (Test-Path -LiteralPath (Join-Path $workspace "$testOtherId\driver.inf"))) 'Unaccepted license must not export payloads.'
-
-$workspace = Join-Path $workspace 'multiple-offers'
-$script:testDownloadJobs.Clear()
+# Metadata search retains cached, uncached and license-gated offers. It never creates a workspace.
 $script:testOffers = @((New-TestUpdate $testChildId), (New-TestUpdate $testOtherId), (New-TestUpdate $testId -license $false))
-foreach ($offer in $script:testOffers) { $offer.IsDownloaded = $false }
-$script:testOffers[1].DownloadCode = 4
-$script:testOffers[1].DownloadHResult = 0x80240022
+$script:testOffers[1].IsDownloaded = $false
 $result = (. $ScriptPath) | ConvertFrom-Json
-Assert-True (($script:testDownloadJobs -join ',') -eq '2') 'Uncached licensed offers should share one download job.'
-Assert-True ($result.Updates[0].Id -eq $testChildId -and $result.Updates[0].PayloadError -eq '') 'A successful offer must retain its position and be exported.'
-Assert-True ($result.Updates[1].Id -eq $testOtherId -and $result.Updates[1].PayloadError -like '*80240022*') 'A failed offer must retain its own HRESULT.'
-Assert-True (Test-Path -LiteralPath (Join-Path $workspace "$testChildId\driver.inf")) 'Successful payload missing from partial batch.'
-Assert-True (-not (Test-Path -LiteralPath (Join-Path $workspace "$testOtherId\driver.inf"))) 'Failed payload must not be exported.'
-Assert-True ($result.Updates[2].PayloadError -like '*license*') 'An unlicensed offer must keep its original diagnostic.'
+Assert-True ($result.Updates.Count -eq 3) 'Metadata discovery must retain all optional offers.'
+Assert-True ($result.Updates[2].LicenseRequired -and $result.Updates[2].PayloadError -eq '') 'Metadata must report license requirements without attempting acquisition.'
+Assert-True ($script:testDownloadJobs.Count -eq 0) 'Metadata discovery must never start a download.'
+Assert-True (-not (Test-Path -LiteralPath $workspace)) 'Metadata discovery must never export cached payloads.'
 
-$workspace = Join-Path $workspace 'isolated-jobs'
-$script:testDownloadJobs.Clear()
-$script:testRejectBatch = $true
-foreach ($offer in $script:testOffers) { $offer.IsDownloaded = $false }
-$result = (. $ScriptPath) | ConvertFrom-Json
-Assert-True (($script:testDownloadJobs -join ',') -eq '2,1,1') 'A rejected job must isolate each eligible offer.'
-Assert-True ($result.Updates[0].PayloadError -eq '' -and $result.Updates[1].PayloadError -like '*80240022*') 'Isolated jobs must report individual results.'
-
-$workspace = Join-Path $workspace 'selected-revision'
-$script:testOffers = @((New-TestUpdate $testChildId), (New-TestUpdate $testId))
+# Explicit acquisition checks the exact revision and exports separate bundle members.
 $requestedUpdate = $testId
 $requestedRevision = 6
 $result = (. $ScriptPath) | ConvertFrom-Json
-Assert-True ($result.Updates.Count -eq 0) 'A different revision must not be downloaded.'
+Assert-True ($result.Updates.Count -eq 0 -and $script:testDownloadJobs.Count -eq 0) 'A different revision must not be downloaded.'
 $requestedRevision = 7
 $result = (. $ScriptPath) | ConvertFrom-Json
-Assert-True ($result.Updates.Count -eq 1 -and $result.Updates[0].Revision -eq 7 -and $result.Updates[0].Id -eq $testId) 'Manual acquisition must use the exact selected revision.'
-Assert-True (Test-Path -LiteralPath (Join-Path $workspace "$testId\driver.inf")) 'The selected revision was not exported.'
-$requestedUpdate = $null
-$verificationLimit = 0
-$workspace = Join-Path $workspace 'metadata-only'
-$result = (. $ScriptPath) | ConvertFrom-Json
-Assert-True ($result.Updates.Count -eq 2 -and $result.Updates[0].VerificationSkipped -and $result.Updates[1].VerificationSkipped) 'Metadata-only discovery must retain offers.'
-Assert-True (-not (Test-Path -LiteralPath $workspace)) 'Metadata-only discovery must skip all exports.'
+Assert-True ($result.Updates[0].PayloadError -like '*license*') 'An unaccepted license must block explicit acquisition.'
+Assert-True ($script:testDownloadJobs.Count -eq 0) 'An unaccepted license must prevent download.'
 
-$workspace = Join-Path $workspace 'prioritized'
-$verificationLimit = 2
-$script:testOffers = @((New-TestUpdate $testChildId), (New-TestUpdate $testOtherId), (New-TestUpdate $testId))
-$script:testOffers[0].DriverVerDate = [datetime]'2026-03-02'
-$script:testOffers[1].DriverVerDate = [datetime]'2026-03-03'
-$script:testOffers[2].DriverHardwareID = 'PCI\OTHER'
+$script:testOffers[2] = New-TestUpdate $testId @(
+    (New-TestUpdate $testChildId @((New-TestUpdate $testOtherId))),
+    (New-TestUpdate $testOtherId))
+$script:testOffers[2].IsDownloaded = $false
+$script:testOffers[2].DownloadCode = 4
+$script:testOffers[2].DownloadHResult = 0x80240022
 $result = (. $ScriptPath) | ConvertFrom-Json
-Assert-True $result.Updates[0].VerificationSkipped 'An earlier offer for the same device must yield its slot.'
-Assert-True (-not $result.Updates[1].VerificationSkipped -and -not $result.Updates[2].VerificationSkipped) 'The newest offer per device should be verified first.'
-Assert-True (Test-Path -LiteralPath (Join-Path $workspace "$testOtherId\driver.inf")) 'The newest release was not exported.'
-Assert-True (Test-Path -LiteralPath (Join-Path $workspace "$testId\driver.inf")) 'The second device did not get a verification slot.'
-$verificationLimit = $null
+Assert-True ($result.Updates[0].PayloadError -like '*80240022*') 'A failed download must preserve its HRESULT.'
+Assert-True (-not (Test-Path -LiteralPath $workspace)) 'A failed download must not export payloads.'
+$script:testDownloadJobs.Clear()
+$script:testDownloadPriorities.Clear()
+$script:testOffers[2].DownloadCode = 2
+$result = (. $ScriptPath) | ConvertFrom-Json
+Assert-True (($script:testDownloadJobs -join ',') -eq '1') 'Only the requested offer belongs in the download job.'
+Assert-True (($script:testDownloadPriorities -join ',') -eq '2') 'Explicit acquisition should retain the downloader default priority.'
+Assert-True ($result.Updates.Count -eq 1 -and $result.Updates[0].Id -eq $testId -and $result.Updates[0].PayloadError -eq '') 'The requested offer must be returned.'
+Assert-True ([IO.File]::ReadAllText((Join-Path $workspace "$testId\0\0\driver.inf")) -eq $testOtherId) 'Nested payload missing.'
+Assert-True ([IO.File]::ReadAllText((Join-Path $workspace "$testId\1\driver.inf")) -eq $testOtherId) 'Sibling payload missing.'
+$requestedUpdate = $null
 
 $script:testOffers = @()
 $result = (. $ScriptPath) | ConvertFrom-Json

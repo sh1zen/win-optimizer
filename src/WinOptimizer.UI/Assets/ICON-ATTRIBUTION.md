@@ -15,6 +15,13 @@ embed the ICO.
 
 ## Interface artwork
 
+The Disks tool banner uses `Scan/disks.png`. ImageGen generated the original
+illustration for win-optimizer.
+
+```text
+Use case: stylized-concept. A single transparent hero illustration for a Windows disk utilities page. A compact graphite external SSD and a small brushed-metal storage drive, composed as one coherent premium product-render scene at a three-quarter angle. A restrained luminous violet orbital arc ties them together. Cool lavender highlights, graphite metal, subtle contact shadows. Wide silhouette with generous transparent padding on all sides. Clean readable forms at 240 pixels wide. Genuine alpha background. No text, logo, watermark, UI, monitor, or laptop.
+```
+
 Navigation and the Custom icon pack use original 24-unit drawings authored for
 win-optimizer. Navigation paths are authored in
 `Features/Common/Resources/FeatureIcons.xaml`; the Custom drawing definitions and

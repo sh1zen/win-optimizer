@@ -9,7 +9,7 @@ using WinOptimizer.Infrastructure.Features.Drivers;
 namespace WinOptimizer.Infrastructure.Features.Hardware.Drivers;
 
 /// <summary>Retains Microsoft's native applicability evidence and acquires only the exact offered revision.</summary>
-public sealed class WindowsDriverUpdateSource(DriverPowerShell shell, IDriverInfInspector inspector, string? temporaryDirectory = null)
+public sealed class WindowsDriverUpdateSource(DriverPowerShell shell, IDriverInfInspector inspector)
     : IDriverUpdateSource
 {
     private sealed record Offer(string Id, string Title, string Provider, string ClassName, string HardwareId, string Date, string PayloadError)
@@ -19,7 +19,6 @@ public sealed class WindowsDriverUpdateSource(DriverPowerShell shell, IDriverInf
         public string Manufacturer { get; init; } = "";
         public string ReleaseDate { get; init; } = "";
         public bool LicenseRequired { get; init; }
-        public bool VerificationSkipped { get; init; }
     }
     private sealed record OfferList(IReadOnlyList<Offer> Updates)
     {
@@ -34,40 +33,12 @@ public sealed class WindowsDriverUpdateSource(DriverPowerShell shell, IDriverInf
     {
         try
         {
-            using var workspace = new DriverScanWorkspace(temporaryDirectory);
-            var limit = Math.Clamp(context.Options.AutomaticVerificationLimit, 0, 8);
-            var result = await QueryAsync(workspace, $"$verificationLimit={limit};", ct).ConfigureAwait(false);
-            List<DriverUpdate> updates = [];
+            var result = await QueryAsync("", ct).ConfigureAwait(false);
+            var updates = result.Updates.Select(offer => ToUpdate(Validate(offer))).ToArray();
             List<string> notices = [];
             if (result.Partial) notices.Add("Windows Update reported an incomplete search.");
-            for (var index = 0; index < result.Updates.Count; index++)
-            {
-                ct.ThrowIfCancellationRequested();
-                var offer = Validate(result.Updates[index]);
-                var update = ToUpdate(offer);
-                if (offer.PayloadError.Length > 0) notices.Add($"{offer.Title}: {offer.PayloadError}");
-                else if (!offer.VerificationSkipped)
-                {
-                    progress?.Report(new("Drivers_VerifyingPackages", index, result.Updates.Count));
-                    try
-                    {
-                        var folder = OfferFolder(workspace, offer.Id);
-                        var originals = DriverScanWorkspace.EnumerateFiles(folder, null).ToArray();
-                        update = await InspectAsync(update, originals, folder, context.Inventory, ct, progress).ConfigureAwait(false);
-                        if (context.Options.OnlyWhqlUpdates && update.Certification != DriverCertification.Whql)
-                            notices.Add($"{offer.Title}: WHQL could not be established for the matching driver INFs.");
-                    }
-                    catch (Exception ex) when (IsPackageError(ex))
-                    {
-                        notices.Add($"{offer.Title}: {ex.Message}");
-                        update = update with { Catalog = update.Catalog! with
-                        { Verification = DriverVerification.Failed, VerificationDetail = ex.Message } };
-                    }
-                }
-                updates.Add(update);
-            }
-            if (result.Updates.Any(offer => offer.VerificationSkipped))
-                notices.Add("Some Windows Update offers exceeded the automatic verification limit.");
+            notices.AddRange(result.Updates.Where(offer => offer.PayloadError.Length > 0)
+                .Select(offer => $"{offer.Title}: {offer.PayloadError}"));
             ct.ThrowIfCancellationRequested();
             return new(updates, notices)
             {
@@ -86,7 +57,9 @@ public sealed class WindowsDriverUpdateSource(DriverPowerShell shell, IDriverInf
         if (reference is null || !Guid.TryParseExact(reference.Id, "D", out var id) ||
             !int.TryParse(reference.Revision, NumberStyles.None, CultureInfo.InvariantCulture, out var revision))
             throw new DriverScanException("The Windows Update offer identity is invalid.");
-        var result = await QueryAsync(workspace, $"$requestedUpdate='{id:D}';$requestedRevision={revision};", ct).ConfigureAwait(false);
+        var encodedPath = Convert.ToBase64String(Encoding.UTF8.GetBytes(workspace.Root));
+        var prelude = $"$workspace=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{encodedPath}'));";
+        var result = await QueryAsync(prelude + $"$requestedUpdate='{id:D}';$requestedRevision={revision};", ct).ConfigureAwait(false);
         if (result.Updates.Count != 1) throw new DriverScanException("This exact Windows Update revision is no longer offered.");
         var offer = Validate(result.Updates[0]);
         if (offer.PayloadError.Length > 0) throw new DriverScanException(offer.PayloadError);
@@ -96,10 +69,8 @@ public sealed class WindowsDriverUpdateSource(DriverPowerShell shell, IDriverInf
         return (inspected, root, originals);
     }
 
-    private async Task<OfferList> QueryAsync(DriverScanWorkspace workspace, string options, CancellationToken ct)
+    private async Task<OfferList> QueryAsync(string prelude, CancellationToken ct)
     {
-        var encodedPath = Convert.ToBase64String(Encoding.UTF8.GetBytes(workspace.Root));
-        var prelude = $"$workspace=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{encodedPath}'));{options}";
         var result = await shell.RunAsync<OfferList>("DriverUpdates", prelude, ct).ConfigureAwait(false);
         if (result.Updates is null) throw new DriverScanException("Windows Update returned no offer collection.");
         return result;
@@ -130,7 +101,7 @@ public sealed class WindowsDriverUpdateSource(DriverPowerShell shell, IDriverInf
                 LicenseRequired = offer.LicenseRequired,
                 Verification = offer.LicenseRequired ? DriverVerification.LicenseRequired :
                     offer.PayloadError.Length > 0 ? DriverVerification.Failed : DriverVerification.Metadata,
-                VerificationDetail = offer.VerificationSkipped ? "Outside the automatic verification limit." : offer.PayloadError
+                VerificationDetail = offer.PayloadError
             }
         };
     }

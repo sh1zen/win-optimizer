@@ -88,7 +88,8 @@ public sealed partial class DriverResultItem(string name, string date, long? siz
     private static string CandidateVersions(DriverUpdateMatch? match)
     {
         var components = Versions(match?.Comparisons.Select(item => item.Version));
-        return components.Length > 0 ? components : match?.Update.Version ?? "";
+        if (components.Length > 0) return components;
+        return match?.Update is { Version.Length: > 0 } update ? update.Version : match?.Update.Catalog?.PackageVersion ?? "";
     }
 
     private static string? SingleDeviceName(DriverUpdateMatch? match)

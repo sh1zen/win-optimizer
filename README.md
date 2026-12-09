@@ -81,6 +81,10 @@ supported Windows editions, and compare saved original values with suggested val
 Choose **Show all** beside search to include tuning settings that already match
 their suggested value.
 
+In the Internet page header, select the chart icon (**Stats**) to view live
+traffic and usage history. Select the key icon (**Saved Wi-Fi passwords**) to
+view saved profiles.
+
 [Measure and tune the connection](docs/WINDOWS-SETTINGS.md#internet)
 
 ### Windows security checks
@@ -107,10 +111,10 @@ scan for deleted files, and analyze or optimize a fixed drive.
 
 ### Driver updates and unused packages
 
-Use **Drivers** to compare installed drivers with updates from official sources.
-Review compatible updates with verified INF matches and check source coverage
-and certification. When an NVIDIA package is eligible for verification, review
-its license during the scan. Use **Cancel scan** to stop an active scan.
+Use **Drivers** to compare installed drivers with offers from official sources.
+The scan reads catalog metadata and reports source coverage. Select a package
+to download and verify its INF match and certification. Review the publisher's
+license when prompted. Use **Cancel scan** to stop an active scan.
 When a cancelled scan stops, the app returns to the starting page and shows a notification.
 Download matching packages, search disconnected
 devices, and review entries before removal.
@@ -120,8 +124,8 @@ devices, and review entries before removal.
 ### Startup, processes, and Windows repair
 
 Use **Control → Autorun management** to filter startup entries and inspect or
-change their state. Use **Control** to inspect running processes, check network
-connections, and edit environment variables or the hosts file. Set battery
+change their state. Use **Control** to inspect running processes and edit
+environment variables or the hosts file. Set battery
 charge limits and restart thresholds on compatible hardware, and check whether
 charging continues above the limit. Use **Repair** in the sidebar to check
 Windows health and run DISM and SFC repairs.
@@ -146,7 +150,8 @@ Enabled widgets run in a desktop companion while the main app closes independent
 ### File Explorer preview with Space
 
 Turn on **Preview** to use **Space** on the desktop or in File Explorer. Preview
-can show folder details, text, images, PDF pages, and media.
+can show folder details, text, images, PDF pages, and media. Use the popup
+toolbar to move between selected files and folders.
 
 [Turn on Preview and see supported formats](docs/PREVIEW.md)
 

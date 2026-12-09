@@ -1,4 +1,4 @@
-using WinOptimizer.Core.Features.Hardware.Drivers;
+using System.Text.Json.Serialization;
 
 namespace WinOptimizer.Core.Features.Drivers.Models;
 
@@ -58,7 +58,8 @@ public sealed record DriverCatalogRecord(DriverSourceReference[] References, Dri
     public bool ClaimsWhql { get; init; }
     public bool OemRecommended { get; init; }
     public bool LicenseRequired { get; init; }
-    public Uri? ScanLicensePage { get; init; }
+    [JsonPropertyName("ScanLicensePage")]
+    public Uri? LicensePage { get; init; }
     public DriverVerification Verification { get; init; }
     public string VerificationDetail { get; init; } = "";
     public string[] ContentSha256 { get; init; } = [];
@@ -80,10 +81,8 @@ public sealed record DriverDeviceMatch(DriverDevice Device, DriverComponent Comp
 
 public sealed record DriverPackageResult(DriverUpdate Update, string? OutputPath = null);
 
-/// <summary>Transfer limits for official packages and the source-specific automatic verification policy.</summary>
+/// <summary>Transfer limit for explicit package downloads.</summary>
 public static class DriverPackageLimits
 {
     public const long MaximumBytes = 2L * 1024 * 1024 * 1024;
-
-    public static long AutomaticBytes(DriverSources source) => DriverSourceCatalog.GetAutomaticBytes(source);
 }

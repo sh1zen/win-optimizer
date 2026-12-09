@@ -1,8 +1,9 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
-using Windows.Foundation;
-using WinRT.Interop;
+using Microsoft.UI.Xaml.Media;
+using Windows.Graphics;
 
 namespace WinOptimizer.UI.Features.Common.Helpers;
 
@@ -11,32 +12,41 @@ internal sealed class WindowsFileDrop : IDisposable
 {
     private const uint DropFiles = 0x0233;
     private const uint CopyGlobalData = 0x0049;
+    private const uint CopyData = 0x004A;
     private const uint AllowMessage = 1;
-    private readonly nint _owner;
+    private const uint ResetMessage = 0;
+    private const int AccessDenied = 5;
+    private static readonly uint[] ShellDropMessages = [CopyGlobalData, CopyData, DropFiles];
     private readonly FrameworkElement _target;
     private readonly Action<IReadOnlyList<string>> _dropped;
     private readonly SubclassProcedure _procedure;
     private readonly List<nint> _windows = [];
 
-    public WindowsFileDrop(Window owner, FrameworkElement target, Action<IReadOnlyList<string>> dropped)
+    public WindowsFileDrop(FrameworkElement target, Action<IReadOnlyList<string>> dropped)
     {
-        _owner = WindowNative.GetWindowHandle(owner);
         _target = target;
         _dropped = dropped;
         _procedure = Receive;
-        Register(_owner);
-        EnumChildWindows(_owner, (window, _) => { Register(window); return true; }, 0);
+        if (target.XamlRoot?.ContentIslandEnvironment is not { } environment) return;
+        var owner = Win32Interop.GetWindowFromWindowId(environment.AppWindowId);
+        if (owner == 0) return;
+        Register(owner);
+        EnumChildWindows(owner, (window, _) => { Register(window); return true; }, 0);
     }
 
     private void Register(nint window)
     {
         if (!SetWindowSubclass(window, _procedure, 1, 0)) return;
-        // Explorer transfers the HDROP handle before delivering WM_DROPFILES.
-        if (!ChangeWindowMessageFilterEx(window, CopyGlobalData, AllowMessage, 0) ||
-            !ChangeWindowMessageFilterEx(window, DropFiles, AllowMessage, 0))
+        // Explorer transfers drop data before delivering WM_DROPFILES.
+        // A low-integrity process can accept local drops but cannot change the message filter.
+        foreach (var message in ShellDropMessages)
         {
-            Unregister(window);
-            return;
+            if (!ChangeWindowMessageFilterEx(window, message, AllowMessage, 0) &&
+                Marshal.GetLastPInvokeError() != AccessDenied)
+            {
+                Unregister(window);
+                return;
+            }
         }
         DragAcceptFiles(window, true);
         _windows.Add(window);
@@ -48,12 +58,10 @@ internal sealed class WindowsFileDrop : IDisposable
         var drop = (nint)wParam;
         try
         {
-            if (!_target.IsLoaded || _target.XamlRoot is not { } root || !DragQueryPoint(drop, out var point)) return 0;
-            MapWindowPoints(window, _owner, ref point, 1);
-            var origin = new Point(point.X / root.RasterizationScale, point.Y / root.RasterizationScale);
-            if (_target.TransformToVisual(null).Inverse is not { } inverse ||
-                !inverse.TryTransform(origin, out var local) ||
-                !new Rect(0, 0, _target.ActualWidth, _target.ActualHeight).Contains(local)) return 0;
+            if (!_target.IsLoaded || _target.XamlRoot?.CoordinateConverter is not { } coordinates ||
+                !DragQueryPoint(drop, out var point) || !ClientToScreen(window, ref point)) return 0;
+            var localPoint = coordinates.ConvertScreenToLocal(point);
+            if (!VisualTreeHelper.FindElementsInHostCoordinates(localPoint, _target).Any()) return 0;
 
             var count = DragQueryFile(drop, uint.MaxValue, null, 0);
             var paths = new List<string>();
@@ -74,8 +82,7 @@ internal sealed class WindowsFileDrop : IDisposable
     private void Unregister(nint window)
     {
         DragAcceptFiles(window, false);
-        ChangeWindowMessageFilterEx(window, DropFiles, 0, 0);
-        ChangeWindowMessageFilterEx(window, CopyGlobalData, 0, 0);
+        foreach (var message in ShellDropMessages) ChangeWindowMessageFilterEx(window, message, ResetMessage, 0);
         RemoveWindowSubclass(window, _procedure, 1);
     }
 
@@ -84,9 +91,6 @@ internal sealed class WindowsFileDrop : IDisposable
         foreach (var window in _windows) Unregister(window);
         _windows.Clear();
     }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct NativePoint { public int X, Y; }
 
     private delegate nint SubclassProcedure(nint window, uint message, nuint wParam, nint lParam, nuint id, nuint data);
     private delegate bool EnumWindowProcedure(nint window, nint parameter);
@@ -106,19 +110,20 @@ internal sealed class WindowsFileDrop : IDisposable
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool EnumChildWindows(nint window, EnumWindowProcedure callback, nint parameter);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool ChangeWindowMessageFilterEx(nint window, uint message, uint action, nint status);
 
     [DllImport("user32.dll")]
-    private static extern int MapWindowPoints(nint from, nint to, ref NativePoint point, uint count);
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ClientToScreen(nint window, ref PointInt32 point);
 
     [DllImport("shell32.dll")]
     private static extern void DragAcceptFiles(nint window, [MarshalAs(UnmanagedType.Bool)] bool accept);
 
     [DllImport("shell32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool DragQueryPoint(nint drop, out NativePoint point);
+    private static extern bool DragQueryPoint(nint drop, out PointInt32 point);
 
     [DllImport("shell32.dll", EntryPoint = "DragQueryFileW", CharSet = CharSet.Unicode)]
     private static extern uint DragQueryFile(nint drop, uint index, StringBuilder? path, uint length);

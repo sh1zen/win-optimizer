@@ -20,7 +20,19 @@ public sealed record ConnectionDayRange(DateOnly Date, DateTimeOffset Start, Dat
 public sealed record ConnectionDailyUsage(DateOnly Date, decimal? BytesSent, decimal? BytesReceived,
     int ReportingProfiles, int TotalProfiles);
 
-public sealed record ConnectionUsageHistory(DateTimeOffset CapturedAt, IReadOnlyList<ConnectionDailyUsage> Days, string Diagnostic);
+public sealed record ConnectionUsageHistory(DateTimeOffset CapturedAt, IReadOnlyList<ConnectionDailyUsage> Days, string Diagnostic)
+{
+    public const int DaysInWindow = 30;
+    public bool HasMeasurements => Days.Any(day => day.ReportingProfiles > 0);
+}
+
+/// <summary>Stores the last available Stats chart independently of live Windows reads.</summary>
+public interface IConnectionHistoryCache
+{
+    Task<ConnectionUsageHistory?> ReadAsync(CancellationToken cancellationToken);
+    Task SaveAsync(ConnectionUsageHistory history, CancellationToken cancellationToken);
+}
+
 public sealed record ConnectionLiveTraffic(DateTimeOffset CapturedAt, IReadOnlyList<ConnectionTrafficInterval> Intervals);
 
 /// <summary>The identity and optional counters needed by the live sampler for one adapter.</summary>

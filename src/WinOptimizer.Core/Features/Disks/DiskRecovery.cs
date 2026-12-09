@@ -9,6 +9,7 @@ public sealed record DiskRecoveryItem(int Id, string Name, string? Folder, long 
     bool IsEstimated)
 {
     public string Extension => Path.GetExtension(Name);
+    public bool FoundBySignature { get; init; }
     public long? AvailableBytes { get; init; } = Size;
     public bool CanRestore => AvailableBytes == Size;
     public DiskRecoveryQuality Quality => CanRestore

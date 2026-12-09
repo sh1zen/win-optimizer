@@ -1,8 +1,12 @@
 # Disks
 
-Open **Disks** in the sidebar and select a tool card. Use the app's **Back**
-button to return to the overview. Actions that modify
-files, permissions, or devices are available in **Normal** mode.
+Open **Disks** in the sidebar and select a tool from the grid. Use the app's
+**Back** button to return to the overview. Choose a file, folder, or drive in
+the input card. Run the operation from the **Actions** card. On a narrow
+window, the actions appear below the input. Check the **Results** card
+after the operation.
+Actions that modify files, permissions, or devices are available in
+**Normal** mode.
 
 | Operation | How to use it |
 | --- | --- |
@@ -16,23 +20,23 @@ files, permissions, or devices are available in **Normal** mode.
 
 ## Verify SHA-256
 
-Drop one or more files or folders onto the selection area. You can also click
-the area and select files in the Windows dialog. Use **Select folders** in
-that dialog to pick one or more folders. A new selection replaces the
-previous list.
+Drag one or more files or folders from File Explorer onto the drop area.
+You can also click the area and select files in the Windows dialog. Use
+**Select folders** in that dialog to pick one or more folders. A new
+selection replaces the previous list.
 
-Select **Calculate SHA-256**. If you enter an expected digest, the tool
-compares each item's digest with it. A folder digest includes relative names,
-empty folders, and file contents. Compare it with a folder digest from this
-tool.
+Enter an expected digest to compare it with each item. Select
+**Calculate SHA-256** and check the results card below the input card.
+A folder digest includes relative names, empty folders, and file contents.
+Compare it with a folder digest from this tool.
 
 ## Recover deleted files
 
-1. Select the local NTFS, FAT or exFAT volume that contained the files. The app
-   highlights the selected volume. Select **Scan for files** in the top banner.
-   Check the source volume and progress
-   in the same banner. The scan reads surviving filesystem records and the
-   accessible Recycle Bin for your account on the selected volume.
+1. Select the local NTFS, FAT or exFAT volume that contained the files. Each card
+   shows the file system, used space, and total capacity. Select
+   **Scan for files** to read surviving filesystem records and your Recycle Bin.
+   Select **Deep scan** to include a search for file signatures in the
+   volume's free clusters. Check the source volume and progress in the banner.
 2. Select a child folder to open it. Select a segment in the path above the
    results to return to a parent folder. Open the folder menu to choose the
    volume root, **Desktop**, or **Unknown location** when available. Select
@@ -45,9 +49,10 @@ tool.
    file that the scan can reconstruct. The quality filter shows complete,
    estimated, partial or unavailable files. Check complete or estimated files
    to recover them. Partial and unavailable files stay visible for review.
-   The summary below the results shows the number selected and the number
-   shown out of the scan total. The selection stays active when you change
-   folders or filters. Select **Recover selected** and choose an existing folder.
+   The file list scrolls above the selection bar. The bar shows the number
+   selected and the number shown out of the scan total. The selection stays
+   active when you change folders or filters. Select **Recover selected** and
+   choose an existing folder.
 4. Open the output folder from the result. WinOptimizer creates a new
    `Recovered-…` folder, recreates known source folders and puts files with an
    unknown path in `_Unknown location`. Files with duplicate output names
@@ -58,14 +63,49 @@ files into available memory before writing there. If the selection exceeds the
 memory budget, select fewer files or choose another volume. A different volume
 also protects other deleted files from being overwritten by the recovery.
 
-Results depend on the surviving metadata and data. Select the volume that
-contains the configured Desktop if Windows redirected it. A file in the
+### Deep scan
+
+Deep scan looks for supported headers at cluster boundaries. It checks the
+structure and end of each candidate. It searches contiguous free space for
+files up to 8 GiB. Individual formats also have their own size limits.
+
+| Format | Extensions |
+| --- | --- |
+| Documents and books | PDF, RTF, EPUB |
+| Word | DOCX, DOCM, DOTX, DOTM |
+| Excel | XLSX, XLSM, XLSB, XLTX, XLTM |
+| PowerPoint | PPTX, PPTM, POTX, POTM, PPSX, PPSM |
+| OpenDocument | ODT, OTT, ODM, ODS, OTS, ODP, OTP, ODG, OTG, ODF, ODB |
+| Archives | ZIP, including ZIP64 |
+| Images and audio | JPEG, PNG, GIF, WAV |
+
+Deep scan identifies ZIP-based documents from their declared media types.
+It lists recognizable archives with unknown document types as ZIP. A PDF
+with incremental changes may be recovered at its first valid revision.
+
+Files found by signature appear as **Estimated** under **Unknown location**.
+WinOptimizer assigns a name from the starting cluster and the detected
+extension. If the standard scan already has a complete entry for the same
+disk range, the results keep that entry with its original name. Restore
+checks the current allocation and verifies that the bytes match the scan.
+Deep scan uses the allocation map of a mounted volume. Overwritten or
+discarded data and files split across nonadjacent clusters can remain
+unrecoverable.
+
+### Recovery conditions
+
+Select the volume that contains the configured Desktop if Windows redirected
+it. A file in the
 Recycle Bin appears under its original path when its index survives. After
 the bin is emptied, the scan can use surviving index and payload records.
+Recycle Bin index files are excluded from the results. A surviving payload
+can appear with its generated name when the original path is unavailable.
 On NTFS, recovery supports the uncompressed, unencrypted default stream.
+The scan can join surviving NTFS data extents referenced by a resident
+attribute list. An incomplete map can leave a file partially recoverable.
 On FAT and exFAT, the scan follows readable directory entries. A missing
 cluster chain can make the file content an estimate, even at 100% health.
-The allocation map can change after the scan. SSDs can discard deleted data
-while their clusters are free. Review per-file errors after recovery.
-For signature-based recovery or a damaged or reformatted volume, see
-[Microsoft Windows File Recovery](https://support.microsoft.com/en-us/windows/experience/backup-recovery/windows-file-recovery).
+For raw disk data, 100% health means the scan could account for every logical
+byte using the surviving metadata and allocation map. A cluster can appear
+free after an SSD discards its original bytes. The allocation map can also
+change after the scan. Review per-file errors after recovery.

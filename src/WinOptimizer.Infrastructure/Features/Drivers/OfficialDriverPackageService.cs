@@ -26,33 +26,29 @@ internal sealed class OfficialDriverPackageService(OfficialDriverHttp http, Wind
 
     private sealed record FileEvidence(string Path, string Hash, string Key, DriverPayload Payload);
 
-    public async Task<DriverPackageResult> AcquireAsync(DriverUpdate update, DriverInventory inventory, bool download,
+    public async Task<DriverPackageResult> AcquireAsync(DriverUpdate update, DriverInventory inventory, DriverScanOptions options,
         IProgress<DriverScanProgress>? progress, CancellationToken ct, bool licenseAccepted = false)
     {
         var catalog = update.Catalog ?? throw new DriverScanException("The selected record has no official package identity.");
         var reference = catalog.References.First();
-        if (catalog.LicenseRequired && (!licenseAccepted || reference.Source == DriverSources.WindowsUpdate ||
-                !download && catalog.ScanLicensePage is null))
+        if (catalog.LicenseRequired && (!licenseAccepted || reference.Source == DriverSources.WindowsUpdate))
             throw new DriverScanException("Review the license on the official support page before acquiring this package.");
         if (!DriverCatalogMatching.Targets(catalog.Target, inventory.System))
             throw new DriverScanException("The package is outside its declared Windows or OEM target.");
 
-        var manualOperation = download || reference.Source == DriverSources.WindowsUpdate;
-        if (manualOperation) await _manualOperations.WaitAsync(ct).ConfigureAwait(false);
+        await _manualOperations.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            using var deadline = manualOperation ? CancellationTokenSource.CreateLinkedTokenSource(ct) : null;
-            deadline?.CancelAfter(TimeSpan.FromMinutes(12));
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            deadline.CancelAfter(TimeSpan.FromMinutes(12));
             using var workspace = new DriverScanWorkspace(temporaryDirectory);
-            var token = deadline?.Token ?? ct;
+            var token = deadline.Token;
             if (reference.Source == DriverSources.WindowsUpdate)
             {
                 progress?.Report(new("Drivers_Downloading"));
                 var native = await windowsUpdate.AcquireAsync(update, inventory, workspace, token).ConfigureAwait(false);
-                if (native.Update.Catalog?.Verification == DriverVerification.Failed && download)
-                    throw new DriverScanException("The Windows Update package could not be inspected.");
-                if (download) EnsureVerifiedPayload(catalog, native.Update.Catalog!);
-                return new(native.Update, download ? await PublishAsync(native.Root, native.Files, reference.Source, token).ConfigureAwait(false) : null);
+                EnsurePublishablePackage(catalog, native.Update, inventory, options, token);
+                return new(native.Update, await PublishAsync(native.Root, native.Files, reference.Source, token).ConfigureAwait(false));
             }
 
             if (catalog.Payloads.Length is 0 or > 16)
@@ -60,7 +56,7 @@ internal sealed class OfficialDriverPackageService(OfficialDriverHttp http, Wind
             var files = new List<FileEvidence>(catalog.Payloads.Length);
             var payloadRoot = Path.Combine(workspace.Root, "payloads");
             Directory.CreateDirectory(payloadRoot);
-            var remaining = download ? DriverPackageLimits.MaximumBytes : DriverPackageLimits.AutomaticBytes(reference.Source);
+            var remaining = DriverPackageLimits.MaximumBytes;
             long transferred = 0;
             for (var index = 0; index < catalog.Payloads.Length; index++)
             {
@@ -112,29 +108,34 @@ internal sealed class OfficialDriverPackageService(OfficialDriverHttp http, Wind
                 Path.GetExtension(file.Path).Equals(".msi", StringComparison.OrdinalIgnoreCase));
             if (authenticated && (verification is DriverVerification.Verified or DriverVerification.Unsupported))
                 foreach (var file in files) await CacheAsync(file, token).ConfigureAwait(false);
-            if (!download) return new(match.Update);
             if (!authenticated || verification == DriverVerification.Failed)
                 throw new DriverScanException(inspected.Catalog!.VerificationDetail.Length > 0 ? inspected.Catalog.VerificationDetail :
                     "The source did not supply enough integrity evidence to publish this download.");
             if (match.Applicability == DriverApplicability.Incompatible)
                 throw new DriverScanException("The downloaded package does not match the declared target or detected devices.");
-            EnsureVerifiedPayload(catalog, inspected.Catalog!);
+            EnsurePublishablePackage(catalog, match.Update, inventory, options, token);
             return new(match.Update, await PublishAsync(payloadRoot, originals, reference.Source, token).ConfigureAwait(false));
         }
-        catch (OperationCanceledException) when (manualOperation && !ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         { throw new DriverScanException("The driver package operation timed out."); }
         catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or Win32Exception or InvalidDataException)
         { throw new DriverScanException($"{reference.Source}: {ex.Message}", ex); }
-        finally { if (manualOperation) _manualOperations.Release(); }
+        finally { _manualOperations.Release(); }
     }
 
-    /// <summary>Publishes the same package bytes that established compatibility during the scan.</summary>
-    private static void EnsureVerifiedPayload(DriverCatalogRecord selected, DriverCatalogRecord acquired)
+    /// <summary>Applies the scan's upgrade and certification rules before saving the package.</summary>
+    private static void EnsurePublishablePackage(DriverCatalogRecord selected, DriverUpdate update, DriverInventory inventory,
+        DriverScanOptions options, CancellationToken ct)
     {
+        var acquired = update.Catalog!;
         if (selected.Verification == DriverVerification.Verified &&
             (acquired.Verification != DriverVerification.Verified ||
              !selected.ContentSha256.Order(StringComparer.Ordinal).SequenceEqual(acquired.ContentSha256.Order(StringComparer.Ordinal))))
             throw new DriverScanException("The driver package changed since verification. Scan again before downloading it.");
+        if (DriverCatalogMatching.ClassifyCandidates([update], inventory, options, ct).Updates.Length == 0)
+            throw new DriverScanException(options.OnlyWhqlUpdates
+                ? "The package has no verified WHQL upgrade for the detected devices. Review the offer and the Drivers filter."
+                : "The package has no verified driver upgrade for the detected devices.");
     }
 
     private async Task<FileEvidence> FetchAsync(DriverSourceReference reference, DriverPayload payload, string destination, long limit,

@@ -133,6 +133,8 @@ UI adapters supply app selections, pickers, dialogs and overlays.
 Direct and reviewed imports use the same executor for settings results, verified
 Windows Apps removal outcomes and shell refresh after writes. A completed import
 can start the separately selected external-app removal.
+Configuration application and answer-file generation skip settings that have no
+definition in the current catalogue.
 `FeatureConfigurationSnapshot` collects and groups discovered state for configuration
 and answer-file exports; each exporter owns its item format.
 Exports use interpreted state without the per-device registry reads needed by UI tooltips.
@@ -209,6 +211,11 @@ Core's `PowerSettingUnits` defines the scale between display and stored values.
 Configuration import, native application, recommendation resolution and setting
 controls use that scale. Catalogue toggle resolution and numeric badges share
 `SettingValueComparison` to match observed values with recommendations and defaults.
+The Windows 11 Widgets switch uses the current user's `TaskbarDa` value.
+The setting executor verifies a changed value before restarting Explorer.
+If Windows rejects the change, the direct switch offers Windows Taskbar settings.
+The Taskbar page reads the preference again when the window regains focus.
+Windows Defaults cleanup still covers both legacy Widgets policy values.
 `SettingTemplates` aligns the input edge across regular, expanded, and child
 cards. Compact cards can place wide inputs below their text along the same edge.
 `TooltipDataService` owns technical-detail eligibility and metadata snapshots;
@@ -237,12 +244,16 @@ probes, payload limits and timing. The view model keeps the two latest successfu
 results in memory for comparison. The Internet page also uses `IConnectionService`
 for Windows VPN inventory and settings navigation. Its DNS control uses
 `ICompatibleSettingsRegistry` and `ISettingApplicationService` for the existing
-`gaming-dns-server` setting. Feature actions use `ISettingApplicationService` and
+`gaming-dns-server` setting. The Internet page opens `ConnectionPage` from
+**Stats** and `SavedWifiPage` from **Saved Wi-Fi passwords**. Both pages use the
+shell journal for Back navigation and retain Internet as the selected sidebar
+section. Feature actions use `ISettingApplicationService` and
 `ISystemSettingsDiscoveryService`.
 
 | Shared owner | Responsibility |
 | --- | --- |
-| `PageHeader`, `NavigationCard`, `PageStyles.xaml` | Shared card, segmented control and page layout styles, including a 12-DIP gap between page blocks and cards |
+| `PageHeader`, `NavigationCard`, `PageStyles.xaml` | Shared card, segmented control and page layout styles. Navigation cards support row and tile layouts. |
+| `UniformWrapPanel` | Adapts the number of columns to the available width. Catalog tiles have equal heights and 12-DIP gaps. |
 | `InteractiveSurfaceResources.xaml` | Shared hover and pressed colors resolved by the toolkit card and WinUI templates |
 | `AppColorResources`, `FeatureIcons.xaml`, `CustomIconCatalog` | Theme-aware canvas and live accent brushes for actions, progress, selections and alerts. Original vector artwork and semantic icon-name lookup. |
 | `PopupHandler`, `PopupStyles.xaml`, `DialogService` | Modal queue, native popup construction, placement, theme/bounds and domain dialog adapter |
@@ -257,6 +268,11 @@ PayPal destination owned by UI's `SupportLinks` in the user's browser.
 Page stacks use `PageCardSpacing` between visible blocks. Inline notices leave the
 layout when closed. `SettingsCardStackPanel` also skips zero-height item containers
 in grouped settings lists so search filtering keeps the same card spacing.
+
+Optimize, Control, Customize, Advanced Tools, and Extensions use the available
+width for their overview tiles. `SectionPageView` puts settings categories and
+shortcuts in the same grid. Extensions keeps each switch on its tile and shows
+extension errors below the grid.
 
 ## App inventory and sorting
 
@@ -385,7 +401,8 @@ Cleaner, Drivers, Security, Repair, and File Recovery use a full-width
 illustrated WinUI banner for scan actions. Options, maintenance tools, volumes,
 or results follow the banner. Each feature shows its status and statistics
 in the banner or with the controls and results they describe. Shared styles
-use the application theme. The UI project ships the illustrations with the app.
+use the application theme. `AppColorResources` updates the banner gradient and
+outline when the accent changes. The UI project ships the illustrations with the app.
 
 ## Cleaner
 
@@ -459,9 +476,14 @@ reservations; `WindowsEventLogStore` owns local channel APIs and protected EVTX 
 
 ## Disks
 
-The WinUI Disks overview lists tool destinations using the shared navigation
-cards. The sidebar, cards, and program search use the shell's navigation
-journal. Each tool page owns file and volume selection and confirmations.
+The WinUI Disks overview uses the available width to arrange the tool catalog
+in one to four columns.
+The sidebar, cards, and program search use the shell's navigation journal.
+The overview, tool forms, and file recovery share the Disks styles.
+Each tool form uses a full-width illustrated banner. The input and action
+cards share a row on wide windows and stack on narrow windows. The result
+card appears below the workspace.
+Each tool page owns file and volume selection and confirmations.
 Its session retains progress and results across navigation. System-changing
 commands hold the application's Normal mode operation reservation and use
 shared task progress. The Core disk contract exposes file locks, USB ejection
@@ -475,7 +497,10 @@ volume. Cleaner and Disks share the Windows volume analysis and media-aware
 optimization implementation.
 
 The SHA-256 page accepts paths through the Windows picker and the drop area.
-It sends each selected item to the existing disk hash operation. The batch
+When the page opens, the native drop handler registers the window that hosts
+the form. It converts the drop point from Windows screen coordinates to the
+WinUI content coordinates and accepts paths within the drop area.
+The page sends each selected item to the disk hash operation. The batch
 reports results by path and retains a readable error for each item that fails.
 
 The deleted-file recovery page scans mounted NTFS, FAT and exFAT volumes
@@ -483,10 +508,21 @@ through a read-only Windows handle. Infrastructure keeps surviving file
 records and directory entries, including records with partial or unavailable
 data. It uses allocation maps to estimate how many logical bytes are available.
 The scan joins the interactive account's Recycle Bin indexes with surviving
-payloads to recover their original paths. The page indexes the catalog by
+payloads to recover their original paths and removes raw index records from
+the catalog. The NTFS reader checks extension records referenced by resident
+attribute lists before adding their data extents. It retains the records it
+used so restore can detect changes. Deep scan uses the same allocation maps
+to visit free cluster ranges. `SignatureFormats` validates file starts and
+boundaries. `ZipSignature` checks ZIP and ZIP64 directories and reads bounded
+package metadata to determine the document type. `SignatureRecovery` reuses
+the discovery block and keeps two read windows for format checks and hashing.
+It adds new entries with generated names, unknown paths, and a content digest.
+Restore verifies the digest and current cluster allocation for those entries.
+The page indexes the catalog by
 source folder and extension, filters by quality, and holds the selection
 across filters. The folder pane shows direct children. The breadcrumb opens
-ancestor folders and the full catalog. The configured Desktop path comes
+ancestor folders and the full catalog. The file list clips scrolling rows to
+its viewport above the selection bar. The configured Desktop path comes
 from interactive user settings. Restoration reopens the source and checks volume identity,
 records and current allocations or Recycle Bin payload identity before
 reading the selected data. On the source volume,
@@ -546,37 +582,42 @@ inventory. Each adapter owns its platform and hardware checks. A scan uses its
 current inventory for automatic selection and honors a saved manual source mask.
 The service shares the inventory and immutable preferences with each enabled
 source, bounds concurrent discovery and collects per-source outcomes. It
-reports workflow phases to `DriversViewModel` for the page's progress card. The
-card shares task cancellation and live output with the title-bar task popup.
+reports workflow phases and the detected devices to `DriversViewModel`. The
+page's progress card displays installed driver versions from that inventory.
+The title-bar task popup receives live output and shares cancellation with the page.
 `DriverCatalogMatching` owns candidate applicability, INF-level comparisons,
 selection of verified upgrades per device and release channel, and the identity
-rules for source revisions and verified payloads. `DriverScanService` prioritizes
-package inspection across device groups, requests scan-scoped license confirmation
-through the UI, and reports active stages across concurrent HTTP packages.
-Discovery and automatic package verification share the scan's cancellation token.
+rules for source revisions and verified payloads. `DriverScanService` returns
+metadata offers pending package verification. `DriversViewModel` requests
+publisher consent when the user selects a licensed package for download.
 WUA applicability and INF match evidence
 have separate states. Source metadata, package digests and contained INF/catalog
 evidence retain their provenance.
 `DriverRemovalService` owns selection revalidation and per-item results.
 
 Infrastructure supplies PnP, DISM and SMBIOS inventory and uses native WUA for offers
-and exact-revision exports. The driver inventory contract requires separate reads
+and exact-revision exports on request. Microsoft Update Catalog fetches up to three hardware-ID search
+pages at a time and resolves listings in hardware order. The driver inventory
+contract requires separate reads
 for source detection and removal revalidation. Source detection reads present PnP
 devices and SMBIOS without enumerating the driver store. Removal revalidation
 reads package bindings and measures the selected packages. Other adapters collect metadata through `OfficialDriverHttp`.
 It uses the hardware layer's `DriverDistributionPolicy` to select the publisher's
 hosts, headers, and cache identity. It checks each request and redirect and caches
 usable raw responses and scoped catalogs. Publisher parsers and descriptor resolution
-remain with their adapters. `OfficialDriverPackageService` owns archive acquisition,
-hash checks, the content cache and atomic download publication. `DriverPackageInspector`
+remain with their adapters. `OfficialDriverPackageService` owns explicit archive
+acquisition, hash checks, the content cache and atomic publication. It applies the
+scan's upgrade and certification policy before saving a package. `DriverPackageInspector`
 reports extraction and INF verification as it starts each operation. It uses
 `DriverScanWorkspace` for isolated extraction and `WindowsDriverInfInspector` for
 SetupAPI Models and DDInstall selection. The catalog signature worker releases Windows trust
 handles before workspace cleanup. `WindowsDriverRemovalBackend`
 executes PnPUtil identities. UI's transient `DriversViewModel` owns tasks and
-selection. `DriverResultItem` projects scan evidence into display rows,
-and `DriverResultsView` arranges candidate comparisons and inventory at the
-available width. Removal rechecks exact package/device
+selection. `DriverSettingsViewModel` loads saved policy for the Drivers page
+separately from hardware detection for the settings editor. The Drivers page reads
+the policy after its first frame and creates `DriverResultsView` when a report is
+available. `DriverResultItem` projects the evidence into display rows.
+Removal rechecks exact package/device
 identities; bound, inbox and boot-critical packages remain protected. Cancellation
 stops between native removals and preserves completed results.
 Removal discovery reads all package and device bindings and normally measures
@@ -684,11 +725,19 @@ units and propagates to process work; active synchronous native calls finish cle
 | Environment editor | `EnvironmentEditorService` serializes compare-before-write edits; `WindowsEnvironmentVariableStore` preserves raw registry string types and interactive-user targeting. PATH rows project the same raw draft. |
 | Hosts editor | Core's `HostsText` / `HostsSyntax` own parsing and validation. `HostsEditorViewModel` owns one draft; `HostsEditorService` owns the fixed path, revision, encoding, backup and atomic replacement. |
 | Battery | The [battery model catalog](src/WinOptimizer.Infrastructure/Features/Hardware/BatteryModelCatalog.cs) registers providers and resolves their OEM support. Manufacturer folders own the model and firmware checks, setup links, and native protocols. `BatteryChargeService` uses the resolved provider to validate, apply, and confirm the requested thresholds. `BatteryWmi` marshals shared WMI data, and `BatteryTelemetryReader` joins standard Windows sensors. See the [provider guide](src/WinOptimizer.Infrastructure/Features/Utilities/README.md). |
-| Connection | `ConnectionTrafficService` polls adapter counters for Core's bounded `ConnectionTrafficWindow`. `WindowsConnectionHistory` keeps up to four profile reads in flight. The view model loads daily usage independently of live samples. |
+| Stats | `NetworkOptimizePage` starts loading the saved chart. On each visit, `ConnectionPage` starts drawing, live sampling, and a Windows history read after its first frame. The view model shows the last chart and capture time during the refresh. `ConnectionTrafficService` polls adapter counters for Core's bounded `ConnectionTrafficWindow`. `WindowsConnectionHistory` keeps up to four profile reads in flight. It batches contiguous 24-hour days with the trailing partial day when their boundaries align. If a batch cannot supply the expected buckets, it retries the completed days and the partial day separately. |
 | Saved Wi-Fi | `SavedWifiService` checks account scope; `WindowsSavedWifi` enumerates native WLAN profiles and reads keys in memory. The transient `SavedWifiViewModel` owns a page-scoped snapshot, with no persistence or logging of credentials. |
 | Windows servicing | `WindowsServicingService` owns ordered health checks, repair phases, restart gates, and cancellation of the active command. `WindowsServicingBackend` owns privileges, the verification marker, and DISM/SFC process boundaries. See the [servicing guide](src/WinOptimizer.Infrastructure/Features/Management/README.md). |
 | Autoruns | `AutorunService` owns snapshot/write authority and the app's per-account sign-in task. `ApplicationStartupExecutable` checks installation protection before `IScheduledTaskService` registers the launch. `AutorunPowerShellBackend` owns native scripts and `AutorunCsvReader` validates advanced inventory. See the [autorun guide](src/WinOptimizer.Infrastructure/Features/Management/AUTORUNS.md). |
 | Process monitor | `ProcessMonitorService` owns serialized samples and selected-process resources; `WindowsProcessSource`, `WindowsProcessPorts`, `WindowsProcessFiles` and `WindowsProcessNetwork` own native boundaries. `ProcessTrafficLedger` aggregates bounded ETW totals. See the [measurement guide](src/WinOptimizer.Infrastructure/Features/Management/PROCESS-MONITOR.md). |
+
+The Stats history cache stores one chart at
+`%ProgramData%/win-optimizer/Users/<SID>/StatsHistory.json` in the protected
+interactive account directory. It stores the capture time, aggregate daily
+counts, and profile coverage. It validates reads and replaces the file
+atomically. The view model reuses the loaded snapshot in memory across visits.
+It derives totals and the chart scale when it publishes a snapshot. A failed
+Windows refresh preserves the displayed chart.
 
 `ApplicationStartupViewModel` presents the app's sign-in task in the Info section
 of Settings → General. It reads the scheduler state when General opens and after
@@ -704,6 +753,11 @@ Autoruns requests artwork when it displays or selects a row. Its shared
 `ProgramIconSource` reads installed package logos or local executable resources
 and creates WinUI images on the dispatcher. The artwork does not affect the
 startup snapshot or its write authority.
+
+Process monitor uses the same source to load executable artwork for displayed
+rows. `ProcessMonitorViewModel` shares each lookup across live processes with
+the same image path. The row template shows a generic icon until artwork is
+available.
 
 `ManagementPowerShellRunner` materializes embedded scripts into exclusive temporary
 files. An encoded loader hashes the bytes read from disk before executing that
@@ -838,16 +892,21 @@ changed independently of the shortcut listener.
 keyboard sink while the feature is active. It observes a single unmodified
 Space key press and passes the Windows message through. `ExplorerPreviewSelection` captures
 native focus in the desktop icon view or active Explorer tab. It resolves
-one selected filesystem path on a worker through typed Shell COM calls and
+the selected filesystem paths on a worker through typed Shell COM calls and
 checks that the view still owns focus before the popup opens.
 
-`FilePreviewLoader` prepares bounded read-only snapshots on a worker thread.
+`FilePreviewLoader` prepares read-only snapshots on a worker thread.
 `FolderPreviewReader` collects recursive counts, logical size and allocated
-file data while retaining a bounded list of direct entries separately.
+file data in a cancellable scan while retaining a bounded list of direct entries.
+It queries allocation through Windows metadata handles and reuses a stream
+information buffer across files. File systems without stream query support
+provide allocation through standard file information.
 `OfficePreviewText` reads Office and OpenDocument excerpts. Preview shares the
 stored Shell Link reader with Cleaner. Snapshots retain the selected path separately from
-the local path used for rendering. `PreviewApplication` prepares one hidden
-popup for the selected file and reuses its controls between files.
+the local path used for rendering. `PreviewApplication` opens one resident
+popup for the selection. `PreviewSurface` requests each item on demand as
+the user moves through the selection. Moving to a different item cancels the
+previous load and releases its rendering resources.
 `PreviewSurface` measures the summary at the available client width.
 `DesktopPopupPlacement` fits the result and the native frame within the monitor work area.
 `WindowsPreviewIcon` resolves Windows association artwork on a worker,

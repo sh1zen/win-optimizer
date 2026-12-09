@@ -29,6 +29,13 @@ public class SettingOperationExecutor(
     {
         logService.Log(LogLevel.Info, $"[SettingOperationExecutor] Processing operations for '{setting.Id}' - Type: {setting.InputType}{(resetToDefault ? " (resetting to default values)" : "")}");
 
+        var widgetsPreference = setting.Id == SettingIds.TaskbarWidgets ? setting.RegistrySettings.Single() : null;
+        var widgetsTarget = enable ? widgetsPreference?.EnabledValue?[0]
+            : resetToDefault ? widgetsPreference?.DefaultValue : widgetsPreference?.DisabledValue?[0];
+        if (widgetsPreference is not null &&
+            Equals(registryService.GetValue(widgetsPreference.KeyPath, widgetsPreference.ValueName!), widgetsTarget))
+            return OperationResult.Succeeded();
+
         bool allSucceeded = true;
         var failedOperations = new List<string>();
 
@@ -304,6 +311,14 @@ public class SettingOperationExecutor(
                     logService.Log(LogLevel.Warning, $"[SettingOperationExecutor] CallNtPowerInformation(level={apiSetting.InformationLevel}) failed with status {result} for '{setting.Id}'");
                 }
             }
+        }
+
+        if (widgetsPreference is not null &&
+            (!allSucceeded || !Equals(registryService.GetValue(widgetsPreference.KeyPath, widgetsPreference.ValueName!), widgetsTarget)))
+        {
+            const string message = "Windows did not apply the Widgets taskbar preference. Change Widgets under Taskbar items in Windows Settings.";
+            logService.Log(LogLevel.Warning, message);
+            return OperationResult.Failed(message);
         }
 
         await processRestartManager.HandleProcessAndServiceRestartsAsync(setting).ConfigureAwait(false);

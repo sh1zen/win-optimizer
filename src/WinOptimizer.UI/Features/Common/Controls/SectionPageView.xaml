@@ -9,6 +9,19 @@
                 <InfoBadge Value="-1" Style="{StaticResource SuccessIconInfoBadgeStyle}" Visibility="{Binding ShowReviewed, Converter={StaticResource BooleanToVisibilityConverter}}"/>
             </Grid>
         </DataTemplate>
+        <DataTemplate x:Key="SectionCardTemplate">
+            <local:NavigationCard IsTile="True" Title="{Binding Title}" Description="{Binding Description}"
+                                  Icon="{Binding IconResourceKey, Converter={StaticResource SectionIconConverter}}" Click="Section_Click">
+                <local:NavigationCard.Badges>
+                    <toolkit:WrapPanel HorizontalSpacing="6" VerticalSpacing="4">
+                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ReviewBadgeTemplate}" IsTabStop="False"/>
+                        <Border Style="{StaticResource BadgeCustomStyle}" Visibility="{Binding ShowCustom, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <TextBlock Text="{Binding CustomText}" Style="{StaticResource BadgeTextStyle}" Foreground="{ThemeResource AccentSelectionForegroundBrush}"/>
+                        </Border>
+                    </toolkit:WrapPanel>
+                </local:NavigationCard.Badges>
+            </local:NavigationCard>
+        </DataTemplate>
     </UserControl.Resources>
     <Grid Style="{StaticResource PageGridStyle}">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
@@ -30,27 +43,9 @@
         <Grid Grid.Row="1">
             <Grid x:Name="OverviewContent">
                 <ProgressRing IsActive="{x:Bind ViewModel.IsLoading}" Visibility="{x:Bind ViewModel.IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}" Width="48" Height="48"/>
-                <ScrollView Padding="{StaticResource ScrollContentPadding}" x:Name="OverviewScrollView" Visibility="{x:Bind ViewModel.IsNotLoading, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <StackPanel Spacing="{StaticResource PageCardSpacing}">
-                    <ItemsControl ItemsSource="{x:Bind Items, Mode=OneTime}" HorizontalAlignment="Stretch">
-                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="{StaticResource PageCardSpacing}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-<ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <local:NavigationCard Title="{Binding Title}" Description="{Binding Description}" Icon="{Binding IconResourceKey, Converter={StaticResource SectionIconConverter}}" Click="Section_Click">
-                                    <local:NavigationCard.Badges>
-                                        <toolkit:WrapPanel HorizontalSpacing="6" VerticalSpacing="4">
-                                            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ReviewBadgeTemplate}" IsTabStop="False"/>
-                                            <Border Style="{StaticResource BadgeCustomStyle}" Visibility="{Binding ShowCustom, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                                <TextBlock Text="{Binding CustomText}" Style="{StaticResource BadgeTextStyle}" Foreground="{ThemeResource AccentSelectionForegroundBrush}"/>
-                                            </Border>
-                                        </toolkit:WrapPanel>
-                                    </local:NavigationCard.Badges>
-                                </local:NavigationCard>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <ContentPresenter Content="{x:Bind OverviewFooter, Mode=OneWay}"/>
-                    </StackPanel>
+                <ScrollView Padding="{StaticResource ScrollContentPadding}" x:Name="OverviewScrollView" HorizontalScrollMode="Disabled"
+                            Visibility="{x:Bind ViewModel.IsNotLoading, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <local:UniformWrapPanel x:Name="CardGrid" Style="{StaticResource CatalogGridStyle}"/>
                 </ScrollView>
             </Grid>
             <Frame x:Name="InnerContentFrame" Visibility="Collapsed" IsNavigationStackEnabled="False" Navigated="InnerContentFrame_Navigated"/>

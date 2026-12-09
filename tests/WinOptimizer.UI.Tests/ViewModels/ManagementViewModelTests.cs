@@ -24,8 +24,6 @@ public sealed class ManagementViewModelTests
         Assert.Equal("en:Utilities_HostsDescription", vm.HostsDescription);
         Assert.Equal("en:Utilities_Battery", vm.BatteryDisplayName);
         Assert.Equal("en:Utilities_BatteryDescription", vm.BatteryDescription);
-        Assert.Equal("en:Utilities_Connection", vm.ConnectionDisplayName);
-        Assert.Equal("en:Utilities_ConnectionDescription", vm.ConnectionDescription);
         Assert.Equal("en:Autoruns_Title", vm.AutorunsDisplayName);
         Assert.Equal("en:Autoruns_TitleDescription", vm.AutorunsDescription);
         Assert.Equal("en:ProcessMonitor_Title", vm.ProcessMonitorDisplayName);
@@ -42,8 +40,6 @@ public sealed class ManagementViewModelTests
         Assert.Equal("it:Utilities_HostsDescription", vm.HostsDescription);
         Assert.Equal("it:Utilities_Battery", vm.BatteryDisplayName);
         Assert.Equal("it:Utilities_BatteryDescription", vm.BatteryDescription);
-        Assert.Equal("it:Utilities_Connection", vm.ConnectionDisplayName);
-        Assert.Equal("it:Utilities_ConnectionDescription", vm.ConnectionDescription);
         Assert.Equal("it:Autoruns_Title", vm.AutorunsDisplayName);
         Assert.Equal("it:Autoruns_TitleDescription", vm.AutorunsDescription);
         Assert.Equal("it:ProcessMonitor_Title", vm.ProcessMonitorDisplayName);

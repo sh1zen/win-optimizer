@@ -5,11 +5,13 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Moq;
 using Windows.Graphics;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Management;
 using WinOptimizer.UI.Features.Common.Interfaces;
+using WinOptimizer.UI.Features.Customize.Interfaces;
 using WinOptimizer.UI.Features.Management;
 using WinOptimizer.UI.Features.Management.ViewModels;
 using WinOptimizer.UI.Tests.Helpers;
@@ -72,6 +74,9 @@ public sealed partial class ProcessMonitorTestApplication(string outputDirectory
     private async Task RenderAsync(Grid shell)
     {
         var id = new ProcessIdentity(100, 1000);
+        var renderer = new ProcessIdentity(110, 1100);
+        var system = new ProcessIdentity(4, 0);
+        const string browserPath = @"C:\Program Files\Example\Browser.exe";
         foreach (var language in new[] { "en", "it" })
         {
             using var json = Assembly.GetExecutingAssembly().GetManifestResourceStream(language + ".json")!;
@@ -79,11 +84,14 @@ public sealed partial class ProcessMonitorTestApplication(string outputDirectory
             var localization = new Mock<ILocalizationService>();
             localization.Setup(source => source.GetString(It.IsAny<string>())).Returns((string key) => strings[key]);
             var service = new Mock<IProcessMonitorService>(MockBehavior.Strict); var running = false;
+            var browserIcon = new WriteableBitmap(16, 16);
+            var icons = new Mock<IProgramIconSource>();
+            icons.Setup(source => source.LoadAsync(browserPath)).ReturnsAsync(browserIcon);
             var metrics = new[]
             {
-                Metric(id, 0, "Example browser", 12.4, 512), Metric(new(110, 1100), 100, "Example renderer", 3.2, 180),
+                Metric(id, 0, "Example browser", 12.4, 512, browserPath), Metric(renderer, 100, "Example renderer", 3.2, 180, ""),
                 Metric(new(120, 1200), 100, "Example networking", 1.1, 64), Metric(new(200, 2000), 0, "Example editor", 0.5, 240),
-                Metric(new(4, 0), 0, "System (restricted)", null, 24)
+                Metric(system, 0, "System (restricted)", null, 24, "")
             };
             var ports = new ProcessPort[] { new("TCP4", "192.0.2.10", 55000, "198.51.100.20", 443, "Established"), new("TCP6", "2001:db8::1", 55001, "2001:db8::2", 443, "Established"), new("UDP4", "0.0.0.0", 5353, "", null, "Bound") };
             service.Setup(source => source.SampleAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => new ProcessSnapshot(DateTimeOffset.Now, metrics));
@@ -97,7 +105,8 @@ public sealed partial class ProcessMonitorTestApplication(string outputDirectory
             service.Setup(source => source.StartNetworkAsync(id, It.IsAny<CancellationToken>())).Callback(() => running = true).Returns(Task.CompletedTask);
             service.Setup(source => source.ReadNetworkAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => running ? Network(ProcessNetworkState.Running) : null);
             service.Setup(source => source.StopNetworkAsync()).ReturnsAsync(() => { var prior = running; running = false; return prior ? Network(ProcessNetworkState.Stopped) : null; });
-            using var vm = new ProcessMonitorViewModel(service.Object, localization.Object, Mock.Of<IApplicationModeService>(), new ExtensionTestDispatcher(), Mock.Of<ITaskProgressService>());
+            using var vm = new ProcessMonitorViewModel(service.Object, localization.Object, Mock.Of<IApplicationModeService>(),
+                new ExtensionTestDispatcher(), Mock.Of<ITaskProgressService>(), icons.Object);
             var page = new ProcessMonitorPage(vm); var loaded = new TaskCompletionSource(); page.Loaded += (_, _) => loaded.TrySetResult();
             shell.Children.Clear(); shell.Children.Add(page); await loaded.Task; await vm.SelectAsync(vm.Rows.First(row => row.Identity == id));
             // Exercise the production header bindings and selector together, without resampling.
@@ -134,6 +143,21 @@ public sealed partial class ProcessMonitorTestApplication(string outputDirectory
                 Assert.InRange(rowGrid.ActualHeight, 40, 48);
                 var cpuCell = rowGrid.Children.OfType<StackPanel>().Single();
                 Assert.Equal(2, Grid.GetColumn(cpuCell)); Assert.Single(cpuCell.Children.OfType<ProgressBar>());
+                if (width == 760 && tab == 0)
+                {
+                    var parentLeft = CheckIcon(id, browserIcon);
+                    if (theme == ElementTheme.Light)
+                    {
+                        CheckIcon(renderer, null);
+                        var worker = metrics[1];
+                        metrics[1] = worker with { Reading = worker.Reading with { ImagePath = browserPath } };
+                        await vm.SampleAsync(default);
+                        shell.UpdateLayout();
+                    }
+                    var childLeft = CheckIcon(renderer, browserIcon);
+                    Assert.InRange(childLeft - parentLeft, 11, 13);
+                    Assert.InRange(CheckIcon(system, null) - parentLeft, -1, 1);
+                }
                 foreach (var control in new FrameworkElement[] { inspector, list, (TextBox)page.FindName("SearchBox") })
                 {
                     var point = control.TransformToVisual(shell).TransformPoint(default);
@@ -151,9 +175,29 @@ public sealed partial class ProcessMonitorTestApplication(string outputDirectory
                     Assert.EndsWith("↓", (string)cpuHeader.Content);
                     vm.SortMode = 0; await Task.Delay(80);
                 }
+
+                double CheckIcon(ProcessIdentity identity, ImageSource? expected)
+                {
+                    var process = vm.Rows.Single(row => row.Identity == identity);
+                    var item = Assert.IsType<ListViewItem>(list.ContainerFromItem(process));
+                    var grid = Assert.IsType<Grid>(item.ContentTemplateRoot);
+                    var icon = Assert.IsType<Image>(grid.FindName("ProcessAppIcon"));
+                    var fallback = Assert.IsAssignableFrom<FrameworkElement>(grid.FindName("ProcessFallbackIcon"));
+                    var name = Assert.IsType<TextBlock>(grid.FindName("ProcessName"));
+                    Assert.Same(expected, icon.Source);
+                    Assert.Equal(expected is null ? Visibility.Visible : Visibility.Collapsed, fallback.Visibility);
+                    var slot = Assert.IsType<Grid>(VisualTreeHelper.GetParent(icon));
+                    var iconLeft = slot.TransformToVisual(list).TransformPoint(default).X;
+                    Assert.InRange(slot.ActualWidth, 15, 17);
+                    Assert.True((expected is null ? fallback : icon).ActualWidth > 0);
+                    Assert.True(name.TransformToVisual(list).TransformPoint(default).X >= iconLeft + slot.ActualWidth);
+                    return iconLeft;
+                }
             }
             _window!.AppWindow.ResizeClient(new SizeInt32(760, 600)); tabs.SelectedIndex = 3; await Task.Delay(650); shell.UpdateLayout();
             var scroller = (ScrollViewer)page.FindName("PageScroll"); Assert.True(scroller.ScrollableHeight > 0);
+            icons.Verify(source => source.LoadAsync(browserPath), Times.Once);
+            icons.Verify(source => source.LoadAsync(""), Times.Never);
             await vm.DeactivateAsync(); Assert.False(running); shell.Children.Clear();
         }
         Console.WriteLine("PASS: real process tree, four inspector tabs, EN/IT, light/dark, three widths, short windows and navigation cleanup. Synthetic data; no live process scan, download or ETW session.");
@@ -168,8 +212,8 @@ public sealed partial class ProcessMonitorTestApplication(string outputDirectory
         return null;
     }
 
-    private static ProcessMetric Metric(ProcessIdentity id, int parent, string name, double? cpu, int memoryMiB) =>
-        new(new(id, parent, name, "C:\\Program Files\\Example\\" + name + ".exe", 1000, memoryMiB * 1024L * 1024, memoryMiB * 2048L * 1024, 100_000, 200_000, 12, 200, ""), cpu, 65_536, 131_072);
+    private static ProcessMetric Metric(ProcessIdentity id, int parent, string name, double? cpu, int memoryMiB, string? imagePath = null) =>
+        new(new(id, parent, name, imagePath ?? "C:\\Program Files\\Example\\" + name + ".exe", 1000, memoryMiB * 1024L * 1024, memoryMiB * 2048L * 1024, 100_000, 200_000, 12, 200, ""), cpu, 65_536, 131_072);
 
     private void Finish(string? error = null)
     {

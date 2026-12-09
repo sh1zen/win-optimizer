@@ -23,7 +23,8 @@ public interface IDiskToolsService
     Task<IReadOnlyList<UsbDisk>> GetUsbDisksAsync(CancellationToken ct);
     Task<UsbEjectResult> EjectUsbAsync(UsbDisk disk, CancellationToken ct);
     Task<IReadOnlyList<DiskRecoveryVolume>> GetRecoveryVolumesAsync(CancellationToken ct);
-    Task<DiskRecoveryScan> ScanDeletedFilesAsync(string source, IProgress<int> progress, CancellationToken ct);
+    Task<DiskRecoveryScan> ScanDeletedFilesAsync(string source, IProgress<int> progress, CancellationToken ct,
+        bool deepScan = false);
     Task<DiskRecoveryResult> RecoverDeletedFilesAsync(DiskRecoveryScan scan, IReadOnlyCollection<int> selection,
         string destination, IProgress<int> progress, CancellationToken ct);
     Task<string> OptimizeAsync(string root, bool analyzeOnly, CancellationToken ct);

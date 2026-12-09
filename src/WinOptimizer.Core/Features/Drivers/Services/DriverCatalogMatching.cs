@@ -103,6 +103,21 @@ public static class DriverCatalogMatching
     private static Version Normalize(Version version) =>
         new(version.Major, version.Minor, Math.Max(0, version.Build), Math.Max(0, version.Revision));
 
+    /// <summary>Keeps scoped catalog offers visible while package verification is pending.</summary>
+    internal static DriverUpdateMatch[] PendingCandidates(IEnumerable<DriverUpdate> candidates, DriverInventory inventory, CancellationToken ct)
+    {
+        return candidates.Where(update => update.Catalog?.Verification is DriverVerification.Metadata or DriverVerification.LicenseRequired)
+            .Select(update =>
+            {
+                ct.ThrowIfCancellationRequested();
+                return Evaluate(update, inventory);
+            })
+            .Where(match => match.Applicability != DriverApplicability.Incompatible &&
+                (match.Applicability == DriverApplicability.WindowsUpdate || match.Devices.Count > 0 ||
+                 match.Update.HardwareId.Length == 0 && match.Update.Catalog!.ListedHardwareIds.Length == 0))
+            .ToArray();
+    }
+
     /// <summary>Recommends the best proven upgrade per device and distribution under the selected certification policy.</summary>
     public static (DriverUpdateMatch[] Updates, int Excluded) ClassifyCandidates(
         IEnumerable<DriverUpdate> candidates, DriverInventory inventory, DriverScanOptions options, CancellationToken ct)

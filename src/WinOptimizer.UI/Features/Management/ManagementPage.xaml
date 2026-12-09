@@ -11,27 +11,24 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <common:PageHeader Title="{x:Bind ViewModel.Heading, Mode=OneWay}" Description="{x:Bind ViewModel.Description, Mode=OneWay}" Icon="Board"/>
-        <ScrollView Padding="{StaticResource ScrollContentPadding}" Grid.Row="1">
-            <StackPanel Spacing="{StaticResource PageCardSpacing}">
-                <common:NavigationCard x:Name="EnvironmentCard" Title="{x:Bind ViewModel.EnvironmentDisplayName, Mode=OneWay}" Description="{x:Bind ViewModel.EnvironmentDescription, Mode=OneWay}" Click="EnvironmentCard_Click">
-                    <common:NavigationCard.Icon><fluent:FluentIcon Icon="Code" IconVariant="Regular" FontSize="28"/></common:NavigationCard.Icon>
+        <ScrollView Padding="{StaticResource ScrollContentPadding}" Grid.Row="1" HorizontalScrollMode="Disabled">
+            <common:UniformWrapPanel x:Name="CardGrid" Style="{StaticResource CatalogGridStyle}">
+                <common:NavigationCard IsTile="True" x:Name="EnvironmentCard" Title="{x:Bind ViewModel.EnvironmentDisplayName, Mode=OneWay}" Description="{x:Bind ViewModel.EnvironmentDescription, Mode=OneWay}" Click="EnvironmentCard_Click">
+                    <common:NavigationCard.Icon><fluent:FluentIcon Icon="Code" IconVariant="Regular" FontSize="22"/></common:NavigationCard.Icon>
                 </common:NavigationCard>
-                <common:NavigationCard x:Name="HostsCard" Title="{x:Bind ViewModel.HostsDisplayName, Mode=OneWay}" Description="{x:Bind ViewModel.HostsDescription, Mode=OneWay}" Click="HostsCard_Click">
-                    <common:NavigationCard.Icon><fluent:FluentIcon Icon="Globe" IconVariant="Regular" FontSize="28"/></common:NavigationCard.Icon>
+                <common:NavigationCard IsTile="True" x:Name="HostsCard" Title="{x:Bind ViewModel.HostsDisplayName, Mode=OneWay}" Description="{x:Bind ViewModel.HostsDescription, Mode=OneWay}" Click="HostsCard_Click">
+                    <common:NavigationCard.Icon><fluent:FluentIcon Icon="Globe" IconVariant="Regular" FontSize="22"/></common:NavigationCard.Icon>
                 </common:NavigationCard>
-                <common:NavigationCard x:Name="BatteryCard" Title="{x:Bind ViewModel.BatteryDisplayName, Mode=OneWay}" Description="{x:Bind ViewModel.BatteryDescription, Mode=OneWay}" Click="BatteryCard_Click">
-                    <common:NavigationCard.Icon><fluent:FluentIcon Icon="BatteryCharge" IconVariant="Regular" FontSize="28"/></common:NavigationCard.Icon>
+                <common:NavigationCard IsTile="True" x:Name="BatteryCard" Title="{x:Bind ViewModel.BatteryDisplayName, Mode=OneWay}" Description="{x:Bind ViewModel.BatteryDescription, Mode=OneWay}" Click="BatteryCard_Click">
+                    <common:NavigationCard.Icon><fluent:FluentIcon Icon="BatteryCharge" IconVariant="Regular" FontSize="22"/></common:NavigationCard.Icon>
                 </common:NavigationCard>
-                <common:NavigationCard x:Name="ConnectionCard" Title="{x:Bind ViewModel.ConnectionDisplayName, Mode=OneWay}" Description="{x:Bind ViewModel.ConnectionDescription, Mode=OneWay}" Click="ConnectionCard_Click">
-                    <common:NavigationCard.Icon><fluent:FluentIcon Icon="Globe" IconVariant="Regular" FontSize="28"/></common:NavigationCard.Icon>
+                <common:NavigationCard IsTile="True" x:Name="AutorunsCard" Title="{x:Bind ViewModel.AutorunsDisplayName, Mode=OneWay}" Description="{x:Bind ViewModel.AutorunsDescription, Mode=OneWay}" Click="AutorunsCard_Click">
+                    <common:NavigationCard.Icon><fluent:FluentIcon Icon="PlayCircle" IconVariant="Regular" FontSize="22"/></common:NavigationCard.Icon>
                 </common:NavigationCard>
-                <common:NavigationCard x:Name="AutorunsCard" Title="{x:Bind ViewModel.AutorunsDisplayName, Mode=OneWay}" Description="{x:Bind ViewModel.AutorunsDescription, Mode=OneWay}" Click="AutorunsCard_Click">
-                    <common:NavigationCard.Icon><fluent:FluentIcon Icon="PlayCircle" IconVariant="Regular" FontSize="28"/></common:NavigationCard.Icon>
+                <common:NavigationCard IsTile="True" x:Name="ProcessMonitorCard" Title="{x:Bind ViewModel.ProcessMonitorDisplayName, Mode=OneWay}" Description="{x:Bind ViewModel.ProcessMonitorDescription, Mode=OneWay}" Click="ProcessMonitorCard_Click">
+                    <common:NavigationCard.Icon><fluent:FluentIcon Icon="Board" IconVariant="Regular" FontSize="22"/></common:NavigationCard.Icon>
                 </common:NavigationCard>
-                <common:NavigationCard x:Name="ProcessMonitorCard" Title="{x:Bind ViewModel.ProcessMonitorDisplayName, Mode=OneWay}" Description="{x:Bind ViewModel.ProcessMonitorDescription, Mode=OneWay}" Click="ProcessMonitorCard_Click">
-                    <common:NavigationCard.Icon><fluent:FluentIcon Icon="Board" IconVariant="Regular" FontSize="28"/></common:NavigationCard.Icon>
-                </common:NavigationCard>
-            </StackPanel>
+            </common:UniformWrapPanel>
         </ScrollView>
     </Grid>
 </Page>

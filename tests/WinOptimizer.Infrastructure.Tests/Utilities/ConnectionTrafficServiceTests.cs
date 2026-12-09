@@ -49,9 +49,10 @@ public sealed class ConnectionTrafficServiceTests
         for (var index = 1; index < source.Days.Count; index++) Assert.Equal(source.Days[index - 1].End, source.Days[index].Start);
     }
     [Theory]
-    [InlineData(3, 30, 23)]
-    [InlineData(10, 30, 25)]
-    public async Task HistoryRequestsThirtyLocalCalendarDaysIncludingDaylightSavingAndPartialToday(int month, int day, int transitionHours)
+    [InlineData(3, 30, 23, false)]
+    [InlineData(10, 30, 25, true)]
+    public async Task HistoryRequestsThirtyLocalCalendarDaysIncludingDaylightSavingAndPartialToday(
+        int month, int day, int transitionHours, bool batchIncludesToday)
     {
         var daylight = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(new DateTime(2020, 1, 1), new DateTime(2030, 12, 31),
             TimeSpan.FromHours(1), TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 2, 0, 0), 3, 5, DayOfWeek.Sunday),
@@ -67,9 +68,11 @@ public sealed class ConnectionTrafficServiceTests
         Assert.Contains(source.Days, range => range.End - range.Start == TimeSpan.FromHours(transitionHours));
         for (var index = 1; index < source.Days.Count; index++) Assert.Equal(source.Days[index - 1].End, source.Days[index].Start);
         var queries = WindowsConnectionHistory.CreateQueries(source.Days);
-        Assert.InRange(queries.Count, 3, 4);
+        Assert.Equal(3, queries.Count);
         Assert.Equal(30, queries.Sum(query => query.Count));
         Assert.Contains(queries, query => query.Count == 1 && query.End - query.Start == TimeSpan.FromHours(transitionHours));
+        Assert.Equal(batchIncludesToday ? source.Days[^1].Start : (DateTimeOffset?)null, queries[^1].PartialDayStart);
+        Assert.Equal(clock.At, queries[^1].End);
     }
 
     [Fact]
@@ -105,7 +108,7 @@ public sealed class ConnectionTrafficServiceTests
             if (index < 3) await releaseOthers.Task.WaitAsync(ct);
             else if (index == 3) await releaseOne.Task.WaitAsync(ct);
             else lastStarted.TrySetResult();
-            return new WindowsConnectionHistory.HistorySamples(1, _ => 10, _ => 20);
+            return new WindowsConnectionHistory.HistorySamples(1, _ => (10, 20));
         })).ToArray();
         var history = new WindowsConnectionHistory(() => profiles);
         var operation = history.ReadAsync(end, [new(new(2026, 10, 20), start, end)], CancellationToken.None);
@@ -141,18 +144,19 @@ public sealed class ConnectionTrafficServiceTests
                 await unblock.Task.WaitAsync(ct);
                 throw new UnauthorizedAccessException("first profile blocked");
             }
-            return new(1, _ => 30, _ => 40);
+            return new(1, _ => (30, 40));
         }
         Task<WindowsConnectionHistory.HistorySamples> Second(WindowsConnectionHistory.HistoryQuery query, CancellationToken ct)
         {
-            if (query.First != 0) return Task.FromResult(new WindowsConnectionHistory.HistorySamples(1, _ => 50, _ => 60));
+            if (query.First != 0) return Task.FromResult(new WindowsConnectionHistory.HistorySamples(1, _ => (50, 60)));
             secondStarted.TrySetResult();
             return Task.FromException<WindowsConnectionHistory.HistorySamples>(new InvalidOperationException("second profile blocked"));
         }
         var history = new WindowsConnectionHistory(() => [First, Second]);
 
+        var transitionEnd = start.AddHours(23);
         var operation = history.ReadAsync(end,
-            [new(new DateOnly(2026, 10, 20), start, start.AddDays(1)), new(new DateOnly(2026, 10, 21), start.AddDays(1), end)], default);
+            [new(new DateOnly(2026, 10, 20), start, transitionEnd), new(new DateOnly(2026, 10, 21), transitionEnd, end)], default);
         try
         {
             await Task.WhenAll(firstStarted.Task, secondStarted.Task).WaitAsync(TimeSpan.FromSeconds(5));
@@ -165,6 +169,49 @@ public sealed class ConnectionTrafficServiceTests
         Assert.Equal(new ConnectionDailyUsage(new DateOnly(2026, 10, 21), 80, 100, 2, 2), result.Days[1]);
         Assert.Equal("Windows usage history: 1 day(s) unavailable for a connection profile. first profile blocked" + Environment.NewLine +
             "Windows usage history: 1 day(s) unavailable for a connection profile. second profile blocked", result.Diagnostic);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(null)]
+    public async Task WindowsHistoryBatchesTodayAndRetriesSplitRangesIfWindowsCannotSupplyTheBatch(int? bucketCount)
+    {
+        var date = new DateOnly(2026, 10, 20);
+        var start = new DateTimeOffset(2026, 10, 20, 0, 0, 0, TimeSpan.Zero);
+        var today = start.AddDays(2);
+        var end = today.AddHours(12);
+        var queries = new List<WindowsConnectionHistory.HistoryQuery>();
+        var history = new WindowsConnectionHistory(() => [ReadProfile]);
+
+        var result = await history.ReadAsync(end,
+            [new(date, start, start.AddDays(1)), new(date.AddDays(1), start.AddDays(1), today), new(date.AddDays(2), today, end)],
+            CancellationToken.None);
+
+        Assert.Equal(new(0, 3, start, end, today), queries[0]);
+        if (bucketCount == 3) Assert.Single(queries);
+        else Assert.Equal([queries[0], new(0, 2, start, today), new(2, 1, today, end)], queries);
+        Assert.Equal(new ConnectionDailyUsage[]
+        {
+            new(date, 1, 10, 1, 1),
+            new(date.AddDays(1), 2, 20, 1, 1),
+            new(date.AddDays(2), 3, 30, 1, 1)
+        }, result.Days);
+        Assert.Empty(result.Diagnostic);
+
+        Task<WindowsConnectionHistory.HistorySamples> ReadProfile(WindowsConnectionHistory.HistoryQuery query, CancellationToken token)
+        {
+            queries.Add(query);
+            if (query.PartialDayStart.HasValue && bucketCount is null)
+                throw new InvalidOperationException("Windows could not read the batch.");
+            var count = query.PartialDayStart.HasValue ? bucketCount!.Value : query.Count;
+            return Task.FromResult(new WindowsConnectionHistory.HistorySamples(count, index =>
+            {
+                var day = (ulong)(query.First + index + 1);
+                return (day, day * 10);
+            }));
+        }
     }
 
     private sealed class TestClock : TimeProvider

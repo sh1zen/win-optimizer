@@ -4,7 +4,7 @@ using WinOptimizer.Core.Features.Common.Interfaces;
 
 namespace WinOptimizer.Infrastructure.Features.Common.Services;
 
-/// <summary>Clears only policy values owned by the settings catalogue.</summary>
+/// <summary>Clears policies owned by current and previous catalogue settings.</summary>
 public class PolicyCleanupService(
     ICompatibleSettingsRegistry compatibleSettingsRegistry,
     IWindowsRegistryService registryService,
@@ -15,26 +15,31 @@ public class PolicyCleanupService(
         var seen = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         var failures = new List<string>();
         var cleared = 0;
-        foreach (var setting in compatibleSettingsRegistry.GetAllBypassedSettings().Values.SelectMany(group => group))
+        var policyValues = compatibleSettingsRegistry.GetAllBypassedSettings().Values
+            .SelectMany(group => group)
+            .SelectMany(setting => setting.RegistrySettings)
+            .Where(value => value.IsGroupPolicy && !string.IsNullOrWhiteSpace(value.KeyPath) && value.ValueName != null)
+            .Select(value => (value.KeyPath, Name: value.ValueName!))
+            .Concat([
+                // Older versions used these values for the Widgets taskbar button.
+                (@"HKEY_CURRENT_USER\Software\Policies\Microsoft\Dsh", "AllowNewsAndInterests"),
+                (@"HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Dsh", "AllowNewsAndInterests")
+            ]);
+        foreach (var (keyPath, name) in policyValues)
         {
-            foreach (var value in setting.RegistrySettings)
+            if (!seen.TryGetValue(keyPath, out var names))
+                seen[keyPath] = names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (!names.Add(name)) continue;
+
+            if (registryService.DeleteValue(keyPath, name))
             {
-                if (!value.IsGroupPolicy || string.IsNullOrWhiteSpace(value.KeyPath) || value.ValueName is not { } name)
-                    continue;
-                if (!seen.TryGetValue(value.KeyPath, out var names))
-                    seen[value.KeyPath] = names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                if (!names.Add(name)) continue;
-
-                if (registryService.DeleteValue(value.KeyPath, name))
-                {
-                    cleared++;
-                    continue;
-                }
-
-                var target = $@"{value.KeyPath}\{name}";
-                failures.Add(target);
-                logService.Log(LogLevel.Warning, $"[PolicyCleanup] Could not clear managed policy '{target}'");
+                cleared++;
+                continue;
             }
+
+            var target = $@"{keyPath}\{name}";
+            failures.Add(target);
+            logService.Log(LogLevel.Warning, $"[PolicyCleanup] Could not clear managed policy '{target}'");
         }
 
         if (failures.Count > 0)

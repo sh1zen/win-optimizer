@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using FluentIcons.Common;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
@@ -21,6 +22,55 @@ namespace WinOptimizer.UI.Tests.Services;
 /// <summary>Exercises section history and shell routing on a real WinUI Frame with fake settings.</summary>
 public sealed class SectionNavigationTests
 {
+    [Fact]
+    public async Task OverviewGridWrapsCategoriesAndShortcutsTogetherAndExposesNavigation()
+    {
+        var frame = new Frame();
+        var window = new Window { Content = frame };
+        try
+        {
+            frame.Navigate(typeof(NavigationSectionPage));
+            var page = Assert.IsType<NavigationSectionPage>(frame.Content);
+            var panel = Assert.IsType<UniformWrapPanel>(page.Sections.FindName("CardGrid"));
+            window.Activate();
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask);
+            var cards = panel.Children.Cast<NavigationCard>().ToArray();
+            Assert.Equal(3, cards.Length);
+            Assert.All(cards, card => Assert.True(card.IsTile));
+            Assert.Equal("Extra tool", cards[2].Title);
+
+            panel.Width = 960;
+            page.UpdateLayout();
+            var first = cards[0].TransformToVisual(panel).TransformPoint(default);
+            var last = cards[2].TransformToVisual(panel).TransformPoint(default);
+            Assert.Equal(first.Y, last.Y, 0.5);
+            Assert.Equal(panel.ActualWidth, last.X + cards[2].ActualWidth, 0.5);
+            var icon = Assert.IsType<Border>(cards[0].FindName("IconTile"));
+            var title = Assert.IsType<TextBlock>(cards[0].FindName("CardTitle"));
+            var chevron = Assert.IsType<FontIcon>(cards[0].FindName("Chevron"));
+            var iconPosition = icon.TransformToVisual(cards[0]).TransformPoint(default);
+            var titlePosition = title.TransformToVisual(cards[0]).TransformPoint(default);
+            var chevronPosition = chevron.TransformToVisual(cards[0]).TransformPoint(default);
+            Assert.True(titlePosition.Y >= iconPosition.Y + icon.ActualHeight);
+            Assert.Equal(cards[0].ActualWidth - iconPosition.X, chevronPosition.X + chevron.ActualWidth, 1d);
+
+            panel.Width = 460;
+            page.UpdateLayout();
+            var second = cards[1].TransformToVisual(panel).TransformPoint(default);
+            Assert.Equal(first.X, second.X, 0.5);
+            Assert.Equal(cards[0].ActualHeight + 12, second.Y, 0.5);
+            Assert.Equal(panel.ActualWidth, cards[1].ActualWidth, 0.5);
+
+            var nativeCard = Assert.IsType<CommunityToolkit.WinUI.Controls.SettingsCard>(cards[0].FindName("Card"));
+            var peer = new CommunityToolkit.WinUI.Controls.SettingsCardAutomationPeer(nativeCard);
+            Assert.True(nativeCard.IsTabStop);
+            Assert.Equal(AutomationControlType.Button, peer.GetAutomationControlType());
+            Assert.Equal(cards[0].Title, peer.GetName());
+            Assert.NotNull(peer.GetPattern(PatternInterface.Invoke));
+        }
+        finally { window.Close(); }
+    }
+
     [Fact]
     public void RepairSidebarButtonOpensServicingAndStaysSelectedInHistory()
     {
@@ -127,9 +177,11 @@ public sealed partial class NavigationSectionPage : Page, ISectionNavigationPage
         var model = new Mock<ISectionPageViewModel>();
         model.SetupProperty(vm => vm.CurrentSectionKey, "Overview");
         model.SetupGet(vm => vm.IsInDetailPage).Returns(() => model.Object.CurrentSectionKey != "Overview");
+        model.SetupGet(vm => vm.IsNotLoading).Returns(true);
         model.SetupGet(vm => vm.SearchText).Returns("");
         model.Setup(vm => vm.InitializeAsync()).Returns(Task.CompletedTask);
         var feature = new Mock<ISettingsFeatureViewModel>();
+        feature.SetupGet(vm => vm.DisplayName).Returns("Category");
         feature.SetupGet(vm => vm.Settings).Returns(new ObservableCollection<SettingItemViewModel>());
         model.Setup(vm => vm.GetSectionViewModel(It.IsAny<string>())).Returns(feature.Object);
         ViewModel = model.Object;
@@ -140,9 +192,11 @@ public sealed partial class NavigationSectionPage : Page, ISectionNavigationPage
             var section = new Mock<ISectionInfo>();
             section.SetupGet(item => item.Key).Returns(key);
             section.SetupGet(item => item.ModuleId).Returns(key);
+            section.SetupGet(item => item.IconGlyphKey).Returns("UpdateIconSymbol");
             return new SectionPageRoute(section.Object,
                 index == 0 ? typeof(NavigationDetailPage) : typeof(NavigationSecondDetailPage));
         });
+        Sections.OverviewCards.Add(new NavigationCard { IsTile = true, Title = "Extra tool" });
         Sections.Configure(ViewModel, routes, Icon.Settings, localization.Object,
             new Mock<IConfigReviewService>().Object, new Mock<IEventBus>().Object,
             destination => NavigationRouter.NavigateWithinSection(Frame, destination));

@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
@@ -48,7 +50,7 @@ public sealed class DriversViewModelTests : IDisposable
         _settings = new(_preferences.Object, _localization.Object, _scanner.Object);
         _vm = new(_scanner.Object, _settings, _localization.Object, _tasks.Object, _dispatcher.Object, _removal.Object, _dialogs.Object, _mode.Object,
             _packages.Object);
-        _scanner.Setup(x => x.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>(), It.IsAny<ConfirmDriverLicenseAsync?>()))
+        _scanner.Setup(x => x.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Report(new()));
     }
     private static DriverScanReport Report(DriverScanOptions options, bool online = true) => new(new([], [], true, []),
@@ -81,24 +83,55 @@ public sealed class DriversViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task ScanRequestsNvidiaLicenseReviewBeforeConfirmingAcquisition()
+    public async Task NvidiaLicenseAppearsOnlyAfterSelectingDownload()
     {
         var license = new Uri("https://www.nvidia.com/license");
-        _dialogs.Setup(dialog => dialog.ShowConfirmationAsync(It.Is<ConfirmationRequest>(request =>
-            request.ReferenceLink.HasValue && request.ReferenceLink.Value.Uri == license && request.Message == "Drivers_ScanLicenseConfirm")))
-            .ReturnsAsync(new ConfirmationResponse { Confirmed = true });
+        var payload = new Uri("https://download.nvidia.com/driver.exe");
+        var report = Report(new());
+        var device = new DriverDevice("gpu", "GPU", "Display", "oem.inf", true, "1.0", [@"PCI\GPU"]);
+        var inventory = report.Inventory with { Devices = [device] };
+        var catalog = new DriverCatalogRecord(
+            [new(DriverSources.Nvidia, "offer", "1", DateTimeOffset.UnixEpoch, null, null, [payload])],
+            [new(payload, [])])
+        {
+            LicenseRequired = true, LicensePage = license, Verification = DriverVerification.LicenseRequired,
+            PackageVersion = "2.0", ListedHardwareIds = [@"PCI\GPU"]
+        };
+        var update = new DriverUpdate("offer", "NVIDIA driver", "NVIDIA", "Display", @"PCI\GPU", "", "", DriverCertification.Unverified)
+        { Catalog = catalog };
+        report = report with { Inventory = inventory, Updates = [], PendingUpdates = [new(update, [device])] };
         _scanner.Setup(scanner => scanner.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(),
-                It.IsAny<CancellationToken>(), It.IsAny<ConfirmDriverLicenseAsync?>()))
-            .Returns(async (DriverScanOptions options, IProgress<DriverScanProgress>? _, CancellationToken ct, ConfirmDriverLicenseAsync? confirm) =>
-            {
-                Assert.True(await confirm!(license, ct));
-                return Report(options);
-            });
+                It.IsAny<CancellationToken>())).ReturnsAsync(report);
 
         await _vm.ScanCommand.ExecuteAsync(null);
 
-        _dialogs.Verify(dialog => dialog.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>()), Times.Once);
-        Assert.True(_vm.HasReport);
+        _dialogs.VerifyNoOtherCalls();
+        _packages.VerifyNoOtherCalls();
+        _vm.SelectedGroup = _vm.ResultGroups.Single(group => group.LabelKey == "Drivers_VerificationPending");
+        var row = Assert.Single(_vm.VisibleRows);
+        Assert.Equal("2.0", row.CandidateVersion);
+        Assert.True(row.CanDownload);
+        row.IsDownloadSelected = true;
+        _dialogs.Setup(dialog => dialog.ShowConfirmationAsync(It.Is<ConfirmationRequest>(request =>
+            request.ReferenceLink.HasValue && request.ReferenceLink.Value.Uri == license && request.Message == "Drivers_LicenseConfirm")))
+            .ReturnsAsync(new ConfirmationResponse { Confirmed = false });
+        await _vm.DownloadCommand.ExecuteAsync(null);
+        _packages.VerifyNoOtherCalls();
+
+        var component = new DriverComponent("gpu.inf", "Display", "NVIDIA", "2.0", "",
+            [new(@"PCI\GPU", DriverIdentifierKind.Hardware, 0)], ["Models"], "inf", "cat", "Windows", true, DriverCertification.Whql);
+        var verified = update with { Catalog = catalog with { Verification = DriverVerification.Verified, Components = [component] } };
+        _dialogs.Setup(dialog => dialog.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>()))
+            .ReturnsAsync(new ConfirmationResponse { Confirmed = true });
+        _packages.Setup(service => service.AcquireAsync(update, inventory, report.Options, It.IsAny<IProgress<DriverScanProgress>?>(),
+            It.IsAny<CancellationToken>(), true)).ReturnsAsync(new DriverPackageResult(verified, @"C:\Drivers\nvidia"));
+        await _vm.DownloadCommand.ExecuteAsync(null);
+
+        _dialogs.Verify(dialog => dialog.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>()), Times.Exactly(2));
+        _packages.VerifyAll();
+        Assert.True(_vm.IsVerifiedCandidateCategory);
+        Assert.Equal("2.0", Assert.Single(_vm.VisibleRows).CandidateVersion);
+        Assert.Contains(@"C:\Drivers\nvidia", _vm.Status);
     }
 
     [Fact]
@@ -123,7 +156,7 @@ public sealed class DriversViewModelTests : IDisposable
         var original = new DriverScanOptions
         {
             Sources = DriverSources.WindowsUpdate | DriverSources.Nvidia | DriverSources.Asus,
-            NvidiaChannels = NvidiaChannels.Studio, AutomaticVerificationLimit = 6
+            NvidiaChannels = NvidiaChannels.Studio
         };
         _preferences.Setup(x => x.GetPreferenceAsync("Drivers", It.IsAny<DriverScanOptions>())).ReturnsAsync(original);
         var pending = new TaskCompletionSource<OperationResult>();
@@ -200,9 +233,9 @@ public sealed class DriversViewModelTests : IDisposable
             Inventory = report.Inventory with { Devices = [device] },
             Updates = [new(update, [device]) { Applicability = DriverApplicability.PackageMatch }]
         };
-        _scanner.Setup(scanner => scanner.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>(), It.IsAny<ConfirmDriverLicenseAsync?>()))
+        _scanner.Setup(scanner => scanner.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(report);
-        _packages.Setup(service => service.AcquireAsync(update, report.Inventory, true, It.IsAny<IProgress<DriverScanProgress>?>(),
+        _packages.Setup(service => service.AcquireAsync(update, report.Inventory, report.Options, It.IsAny<IProgress<DriverScanProgress>?>(),
             It.IsAny<CancellationToken>(), false)).ReturnsAsync(new DriverPackageResult(update, @"C:\Drivers\fixture"));
         await _vm.ScanCommand.ExecuteAsync(null);
         var removal = Assert.IsType<DriverResultItem>(Assert.Single(_vm.ResultGroups[0].Items));
@@ -247,15 +280,15 @@ public sealed class DriversViewModelTests : IDisposable
         _settings.OnlyWhqlUpdates = false;
         var scan = _vm.ScanCommand.ExecuteAsync(null);
         Assert.False(scan.IsCompleted);
-        _scanner.Verify(x => x.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>(), It.IsAny<ConfirmDriverLicenseAsync?>()), Times.Never);
+        _scanner.Verify(x => x.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>()), Times.Never);
         write.SetResult(OperationResult.Failed("write failed"));
         await scan;
         Assert.Equal("write failed", _vm.Status);
-        _scanner.Verify(x => x.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>(), It.IsAny<ConfirmDriverLicenseAsync?>()), Times.Never);
+        _scanner.Verify(x => x.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>()), Times.Never);
         _preferences.Setup(x => x.SetPreferenceAsync("Drivers", It.IsAny<DriverScanOptions>())).ReturnsAsync(OperationResult.Succeeded());
         Assert.True(await _settings.ResetAsync());
         await _vm.ScanCommand.ExecuteAsync(null);
-        _scanner.Verify(x => x.ScanAsync(It.Is<DriverScanOptions>(options => options.OnlyWhqlUpdates), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>(), It.IsAny<ConfirmDriverLicenseAsync?>()), Times.Once);
+        _scanner.Verify(x => x.ScanAsync(It.Is<DriverScanOptions>(options => options.OnlyWhqlUpdates), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
     [Fact]
     public async Task PreferenceLoadFailure_BlocksScan_AndCanBeRetried()
@@ -268,10 +301,38 @@ public sealed class DriversViewModelTests : IDisposable
         Assert.True(_vm.ShowEmptyState);
         Assert.False(_vm.HasReport);
         Assert.True(_vm.ShowScanInformation);
-        _scanner.Verify(x => x.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>(), It.IsAny<ConfirmDriverLicenseAsync?>()), Times.Never);
+        _scanner.Verify(x => x.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>()), Times.Never);
         await _vm.ScanCommand.ExecuteAsync(null);
         Assert.Equal(3, _vm.ResultGroups.Count);
     }
+
+    [Fact]
+    public async Task FirstScanKeepsOverviewVisibleWhileReadingPolicyAndDoesNotRunSettingsDetection()
+    {
+        var saved = new DriverScanOptions { OnlyWhqlUpdates = false };
+        var preferences = new TaskCompletionSource<DriverScanOptions>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _preferences.Setup(p => p.GetPreferenceAsync("Drivers", It.IsAny<DriverScanOptions>())).Returns(preferences.Task);
+
+        var initialization = _vm.InitializeAsync();
+        var scan = _vm.ScanCommand.ExecuteAsync(null);
+        Assert.True(_vm.ShowEmptyState);
+        Assert.True(_vm.IsBusy);
+        Assert.False(_vm.IsScanning);
+
+        preferences.SetResult(saved);
+        await Task.WhenAll(initialization, scan);
+        _preferences.Verify(p => p.GetPreferenceAsync("Drivers", It.IsAny<DriverScanOptions>()), Times.Once);
+        _scanner.Verify(s => s.DetectSourcesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _scanner.Verify(s => s.ScanAsync(saved, It.IsAny<IProgress<DriverScanProgress>?>(),
+            It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal("Drivers_FilterAll", _vm.FilterSummary);
+        Assert.True(_vm.HasReport);
+
+        Assert.True(await _settings.LoadAsync());
+        _scanner.Verify(s => s.DetectSourcesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        Assert.False(_settings.OnlyWhqlUpdates);
+    }
+
     [Fact]
     public async Task Scan_PublishesSelectableCategories_AndReadOnlyUpdates()
     {
@@ -306,7 +367,7 @@ public sealed class DriversViewModelTests : IDisposable
     public async Task Presentation_TracksThePendingScan_AndNotifiesWhenAReportArrives()
     {
         var pending = new TaskCompletionSource<DriverScanReport>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _scanner.Setup(x => x.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>(), It.IsAny<ConfirmDriverLicenseAsync?>()))
+        _scanner.Setup(x => x.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>()))
             .Returns(pending.Task);
         var changed = new List<string?>();
         _vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
@@ -332,7 +393,7 @@ public sealed class DriversViewModelTests : IDisposable
     [Fact]
     public async Task OnlineFailure_IsShownAsIncomplete_AndKeepsLocalEvidence()
     {
-        _scanner.Setup(x => x.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>(), It.IsAny<ConfirmDriverLicenseAsync?>()))
+        _scanner.Setup(x => x.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Report(new(), false));
         await _vm.ScanCommand.ExecuteAsync(null);
         _vm.SelectedGroup = _vm.ResultGroups[2];
@@ -345,7 +406,7 @@ public sealed class DriversViewModelTests : IDisposable
     public async Task WhqlFilteredEmptyUpdates_ExplainTheActiveFilter_WithoutChangingOtherCategories()
     {
         var source = new DriverSourceOutcome(DriverSources.WindowsUpdate, DriverSourceState.Success, 2, [], null);
-        _scanner.Setup(x => x.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>(), It.IsAny<ConfirmDriverLicenseAsync?>()))
+        _scanner.Setup(x => x.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Report(new()) with { Updates = [], ExcludedUpdates = 2, Sources = [source] });
         await _vm.ScanCommand.ExecuteAsync(null);
         Assert.Equal(["Drivers_Unreferenced", "Drivers_Disconnected", "Drivers_Updates", "Drivers_Sources"],
@@ -353,6 +414,7 @@ public sealed class DriversViewModelTests : IDisposable
         _vm.SelectedGroup = _vm.ResultGroups[2];
         Assert.True(_vm.HasEmptyCategory);
         Assert.Equal("Drivers_FilterWhql", _vm.CategoryEmptyDescription);
+        Assert.True(await _settings.LoadAsync());
         _settings.OnlyWhqlUpdates = false;
         await _settings.FlushAsync();
         Assert.True(_vm.HasRescanHint);
@@ -367,6 +429,7 @@ public sealed class DriversViewModelTests : IDisposable
         var group = _vm.ResultGroups[0];
         var changed = new List<string?>();
         _vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.True(await _settings.LoadAsync());
         _settings.OnlyWhqlUpdates = false;
         await _settings.FlushAsync();
         Assert.Equal("Drivers_Rescan", _vm.RescanHint);
@@ -381,8 +444,8 @@ public sealed class DriversViewModelTests : IDisposable
         var gate = new TaskCompletionSource<DriverScanReport>();
         IProgress<DriverScanProgress>? reporter = null;
         CancellationToken token = default;
-        _scanner.Setup(x => x.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>(), It.IsAny<ConfirmDriverLicenseAsync?>()))
-            .Returns((DriverScanOptions _, IProgress<DriverScanProgress>? progress, CancellationToken ct, ConfirmDriverLicenseAsync? _) => { reporter = progress; token = ct; return gate.Task; });
+        _scanner.Setup(x => x.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>()))
+            .Returns((DriverScanOptions _, IProgress<DriverScanProgress>? progress, CancellationToken ct) => { reporter = progress; token = ct; return gate.Task; });
         var operation = _vm.ScanCommand.ExecuteAsync(null);
         _vm.Dispose();
         Assert.True(token.IsCancellationRequested);
@@ -451,7 +514,7 @@ public sealed class DriversViewModelTests : IDisposable
             Comparisons = [new(device, component, identifier, identifier, DriverVersionRelation.Newer, false)]
         };
         const string coverageNotice = "Catalog query limit reached.";
-        _scanner.Setup(scanner => scanner.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>(), It.IsAny<ConfirmDriverLicenseAsync?>()))
+        _scanner.Setup(scanner => scanner.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(report with
             {
                 DisconnectedDevices = [device, other],
@@ -468,6 +531,7 @@ public sealed class DriversViewModelTests : IDisposable
             window.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1120, 720));
             window.Activate();
             await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask);
+            Assert.Null(Assert.IsType<Border>(page.FindName("ResultsPanel")).Child);
             await _vm.ScanCommand.ExecuteAsync(null);
             var coverage = Assert.IsType<Border>(page.FindName("CoverageBanner"));
             Assert.Equal(Visibility.Visible, coverage.Visibility);
@@ -546,8 +610,8 @@ public sealed class DriversViewModelTests : IDisposable
         var strings = await UseEnglishAsync();
         var completion = new TaskCompletionSource<DriverScanReport>();
         IProgress<DriverScanProgress>? reporter = null;
-        _scanner.Setup(scanner => scanner.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>(), It.IsAny<ConfirmDriverLicenseAsync?>()))
-            .Returns((DriverScanOptions _, IProgress<DriverScanProgress>? progress, CancellationToken _, ConfirmDriverLicenseAsync? _) =>
+        _scanner.Setup(scanner => scanner.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>()))
+            .Returns((DriverScanOptions _, IProgress<DriverScanProgress>? progress, CancellationToken _) =>
             {
                 reporter = progress;
                 return completion.Task;
@@ -567,12 +631,23 @@ public sealed class DriversViewModelTests : IDisposable
             var activity = Assert.IsType<ItemsControl>(page.FindName("ScanActivityList"));
             var card = Assert.IsType<Border>(page.FindName("ScanProgressCard"));
             var results = Assert.IsType<Border>(page.FindName("ResultsPanel"));
+            var detailsButton = Assert.IsType<ToggleButton>(page.FindName("ScanDetailsButton"));
+            var details = Assert.IsType<StackPanel>(page.FindName("ScanDetailsPanel"));
+            var driverMessage = Assert.IsType<TextBlock>(page.FindName("ScanDriversMessage"));
+            var driverList = Assert.IsType<ItemsRepeater>(page.FindName("ScanDriverList"));
+            var toggleDetails = Assert.IsAssignableFrom<IToggleProvider>(
+                new ToggleButtonAutomationPeer(detailsButton).GetPattern(PatternInterface.Toggle));
 
             Assert.Equal(Visibility.Collapsed, viewport.Visibility);
             var start = Assert.IsType<Button>(page.FindName("ScanButton"));
             Assert.Equal(_vm.ScanLabel, start.Content);
             Assert.InRange(start.ActualHeight, 36, 60);
             var hero = Assert.IsType<Border>(page.FindName("ScanHero"));
+            var heroContent = Assert.IsType<Grid>(hero.Child);
+            var artwork = Assert.Single(heroContent.Children.OfType<Image>());
+            Assert.True(artwork.ActualWidth > 0);
+            var artworkRight = artwork.TransformToVisual(heroContent).TransformPoint(new(artwork.ActualWidth, 0)).X;
+            Assert.InRange(Math.Abs(heroContent.ActualWidth - artworkRight), 0, 1);
             var categories = Assert.IsAssignableFrom<Panel>(page.FindName("ScanCategories"));
             Assert.InRange(Math.Abs(hero.ActualWidth - categories.ActualWidth), 0, 1);
             Assert.Contains(VisibleLabels(hero), label => label.Text == _vm.FilterSummary);
@@ -582,14 +657,35 @@ public sealed class DriversViewModelTests : IDisposable
             Assert.Equal(Visibility.Visible, viewport.Visibility);
             Assert.Equal(strings["Drivers_DetectingDevices"], title.Text);
             Assert.Single(activity.Items);
+            Assert.Equal(Visibility.Collapsed, details.Visibility);
+            toggleDetails.Toggle();
+            Assert.Equal(Visibility.Visible, details.Visibility);
+            Assert.Equal(strings["Drivers_Inventory"], driverMessage.Text);
 
-            reporter!.Report(new("Drivers_SearchingUpdates") { Phase = DriverScanPhase.CheckSources });
+            reporter!.Report(new("Drivers_SearchingUpdates")
+            {
+                Phase = DriverScanPhase.CheckSources,
+                DetectedDevices =
+                [
+                    new("wifi", "Wi-Fi adapter", "Net", "wifi.inf", true, "2.1.0", []),
+                    new("usb", "USB camera", "Camera", "camera.inf", false, "1.0.0", []),
+                    new("audio", "Audio device", "Media", "audio.inf", true, "", []),
+                    new("unknown", "Unbound device", "Unknown", "", true, "", [])
+                ]
+            });
+            Assert.Collection(Assert.IsAssignableFrom<IReadOnlyList<DriverScanRow>>(driverList.ItemsSource),
+                row => Assert.Equal(new("Audio device", strings["Drivers_Unknown"]), row),
+                row => Assert.Equal(new("Wi-Fi adapter", "2.1.0"), row));
+            Assert.Equal(Visibility.Collapsed, driverMessage.Visibility);
+            _dialogs.Verify(dialogs => dialogs.ShowTaskOutputDialogAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>()), Times.Never);
+            toggleDetails.Toggle();
+            Assert.Equal(Visibility.Collapsed, details.Visibility);
             Assert.Equal(strings["Drivers_CheckingSourcesTitle"], title.Text);
             Assert.Collection(activity.Items.Cast<DriverScanActivity>(),
                 item => Assert.True(item.IsComplete), item => Assert.True(item.IsComplete), item => Assert.True(item.IsActive));
             Assert.True(_vm.SourcesMilestone.IsCurrent);
             Assert.True(Assert.IsType<Button>(page.FindName("CancelScanButton")).IsEnabled);
-            Assert.True(Assert.IsType<Button>(page.FindName("ScanDetailsButton")).IsEnabled);
+            Assert.True(detailsButton.IsEnabled);
 
             foreach (var width in new[] { 1000, 520 })
             {
@@ -610,34 +706,21 @@ public sealed class DriversViewModelTests : IDisposable
                 Assert.InRange(Math.Abs(left - (page.ActualWidth - card.ActualWidth) / 2), 0, 1);
             }
 
-            reporter.Report(new("Drivers_Downloading", 1, 4) { BytesTransferred = 2L << 20 });
-            var transfer = Assert.Single(activity.Items.Cast<DriverScanActivity>(), item => item.IsActive);
-            Assert.Contains(strings["Drivers_Downloading"], transfer.Text);
-            Assert.Contains("MB", transfer.Text);
-
-            var cancel = Assert.IsType<Button>(page.FindName("CancelScanButton"));
-            reporter.Report(new("Drivers_ExtractingPackage", 1, 4)
-            { ActivePackageStages = ["Drivers_ExtractingPackage", "Drivers_Downloading"], BytesTransferred = 2L << 20 });
-            Assert.True(cancel.IsEnabled);
-            var extraction = Assert.Single(activity.Items.Cast<DriverScanActivity>(), item => item.IsActive);
-            Assert.Contains(strings["Drivers_ExtractingPackage"], extraction.Text);
-            Assert.Contains(strings["Drivers_Downloading"], extraction.Text);
-
-            reporter.Report(new("Drivers_VerifyingInfs", 1, 4));
-            Assert.True(cancel.IsEnabled);
-            var verification = Assert.Single(activity.Items.Cast<DriverScanActivity>(), item => item.IsActive);
-            Assert.Contains(strings["Drivers_VerifyingInfs"], verification.Text);
-            Assert.DoesNotContain(strings["Drivers_Downloading"], verification.Text);
-            await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask);
-            Assert.Contains(VisibleLabels(card), label => label.Text == verification.Text);
-
             reporter.Report(new("Drivers_PreparingResults") { Phase = DriverScanPhase.PrepareResults });
             Assert.Equal(strings["Drivers_PreparingResults"], title.Text);
             Assert.True(_vm.ResultsMilestone.IsCurrent);
             Assert.Equal(Visibility.Collapsed, results.Visibility);
+            toggleDetails.Toggle();
+            window.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(520, 800));
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask);
+            page.UpdateLayout();
+            Assert.Contains(VisibleLabels(driverList), label => label.Text == "Wi-Fi adapter");
+            Assert.Contains(VisibleLabels(driverList), label => label.Text == "2.1.0");
             completion.SetResult(Report(new()));
             await scan;
             Assert.Equal(Visibility.Collapsed, viewport.Visibility);
+            Assert.Equal(Visibility.Collapsed, details.Visibility);
+            Assert.Empty(_vm.ScanDrivers);
             Assert.Equal(Visibility.Visible, results.Visibility);
         }
         finally
@@ -668,10 +751,8 @@ public sealed class DriversViewModelTests : IDisposable
         }
     }
 
-    [Theory]
-    [InlineData("Drivers_ExtractingPackage")]
-    [InlineData("Drivers_VerifyingInfs")]
-    public async Task Scan_PublishesSharedProgress_WhileRetainingLifecycleAndCancellation(string packageStage)
+    [Fact]
+    public async Task Scan_PublishesSharedProgress_WhileRetainingLifecycleAndCancellation()
     {
         var tasks = new WinOptimizer.Infrastructure.Features.Common.Services.TaskProgressService(Mock.Of<ILogService>());
         using var shell = new WinOptimizer.UI.ViewModels.TaskProgressViewModel(tasks, _dispatcher.Object, _dialogs.Object, _localization.Object, Mock.Of<ILogService>());
@@ -681,26 +762,23 @@ public sealed class DriversViewModelTests : IDisposable
         using var page = new DriversViewModel(_scanner.Object, _settings, _localization.Object, tasks, _dispatcher.Object, _removal.Object, _dialogs.Object, _mode.Object, scanNotifications: notifications);
         var completion = new TaskCompletionSource<DriverScanReport>();
         IProgress<DriverScanProgress>? reporter = null;
-        _scanner.Setup(scanner => scanner.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>(), It.IsAny<ConfirmDriverLicenseAsync?>()))
-            .Returns((DriverScanOptions _, IProgress<DriverScanProgress>? progress, CancellationToken _, ConfirmDriverLicenseAsync? _) => { reporter = progress; return completion.Task; });
+        _scanner.Setup(scanner => scanner.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>()))
+            .Returns((DriverScanOptions _, IProgress<DriverScanProgress>? progress, CancellationToken _) => { reporter = progress; return completion.Task; });
         var scan = page.ScanCommand.ExecuteAsync(null);
         Assert.True(tasks.IsTaskRunning);
         Assert.True(shell.IsTaskRunning);
         Assert.True(shell.IsLoading);
         Assert.True(shell.IsIndeterminate);
         reporter!.Report(new("Drivers_SearchingUpdates") { Phase = DriverScanPhase.CheckSources });
-        reporter.Report(new("Drivers_VerifyingPackages", 2, 8));
-        Assert.Equal(25, shell.ProgressValue);
-        Assert.False(shell.IsIndeterminate);
-        Assert.Equal("Drivers_VerifyingPackages (2/8)", shell.LastTerminalLine);
+        reporter.Report(new("Drivers_PreparingResults") { Phase = DriverScanPhase.PrepareResults });
+        Assert.True(shell.IsIndeterminate);
+        Assert.Equal("Drivers_PreparingResults", shell.LastTerminalLine);
         Assert.False(page.HasStatus);
         Assert.False(shell.IsTaskFailed);
         Assert.True(shell.IsLoading);
-        await page.ShowScanDetailsCommand.ExecuteAsync(null);
+        await shell.ShowDetailsCommand.ExecuteAsync(null);
         _dialogs.Verify(dialogs => dialogs.ShowTaskOutputDialogAsync("Dialog_TerminalOutput_Title",
-            It.Is<IReadOnlyList<string>>(lines => lines.SequenceEqual(new[] { "Drivers_SearchingUpdates", "Drivers_VerifyingPackages (2/8)" }))), Times.Once);
-        reporter.Report(new(packageStage, 2, 8));
-        Assert.Equal($"{packageStage} (2/8)", shell.LastTerminalLine);
+            It.Is<IReadOnlyList<string>>(lines => lines.SequenceEqual(new[] { "Drivers_SearchingUpdates", "Drivers_PreparingResults" }))), Times.Once);
         Assert.True(page.CancelScanCommand.CanExecute(null));
         page.CancelScanCommand.Execute(null);
         Assert.True(tasks.CurrentTaskCancellationSource!.IsCancellationRequested);
@@ -723,7 +801,7 @@ public sealed class DriversViewModelTests : IDisposable
         var tasks = new WinOptimizer.Infrastructure.Features.Common.Services.TaskProgressService(Mock.Of<ILogService>());
         using var activity = new WinOptimizer.UI.ViewModels.TaskProgressViewModel(tasks, _dispatcher.Object, _dialogs.Object, _localization.Object, Mock.Of<ILogService>());
         using var page = new DriversViewModel(_scanner.Object, _settings, _localization.Object, tasks, _dispatcher.Object, _removal.Object, _dialogs.Object, _mode.Object);
-        _scanner.Setup(scanner => scanner.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>(), It.IsAny<ConfirmDriverLicenseAsync?>()))
+        _scanner.Setup(scanner => scanner.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new DriverScanException("Inventory unavailable"));
         await page.ScanCommand.ExecuteAsync(null);
         Assert.False(tasks.IsTaskRunning);
@@ -737,14 +815,14 @@ public sealed class DriversViewModelTests : IDisposable
     [Fact]
     public async Task EmptyUpdateCategory_DistinguishesUnavailableSearchFromSuccessfulEmptyResults()
     {
-        _scanner.Setup(scanner => scanner.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>(), It.IsAny<ConfirmDriverLicenseAsync?>()))
+        _scanner.Setup(scanner => scanner.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Report(new(), false) with { Updates = [] });
         await _vm.ScanCommand.ExecuteAsync(null);
         _vm.SelectedGroup = _vm.ResultGroups[2];
         Assert.True(_vm.HasEmptyCategory);
         Assert.Equal("Drivers_UpdatesUnavailableTitle", _vm.CategoryEmptyTitle);
         Assert.Equal("Drivers_UpdatesUnavailable", _vm.CategoryEmptyDescription);
-        _scanner.Setup(scanner => scanner.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>(), It.IsAny<ConfirmDriverLicenseAsync?>()))
+        _scanner.Setup(scanner => scanner.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Report(new()) with { Updates = [] });
         await _vm.ScanCommand.ExecuteAsync(null);
         _vm.SelectedGroup = _vm.ResultGroups[2];

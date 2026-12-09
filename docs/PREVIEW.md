@@ -4,12 +4,16 @@
 
 1. Open **Extension → Preview**.
 2. Turn on **Preview with Space**.
-3. Select one file, folder, or shortcut on the desktop or in File Explorer.
+3. Select one or more files, folders, or shortcuts on the desktop or in File Explorer.
 4. Press **Space**.
 5. Press **Esc** to close the preview.
 
 The Space shortcut applies to the file list with keyboard focus. You can still
 type spaces in search, address, and rename fields.
+
+For a multiple selection, use **Previous item** and **Next item** to move
+through the selection in the same popup. The counter shows your position.
+**Open** and **Show in File Explorer** apply to the item on screen.
 
 The summary shows the item's name, properties, and default Windows app icon.
 If the app icon is unavailable, the summary uses Windows file-type artwork.
@@ -59,10 +63,11 @@ Preview controls use the app color selected in **Settings**.
 Preview lists up to 400 direct entries in a folder or archive. It shows
 up to 96 Ki characters of text.
 
-Folder totals cover up to 100,000 entries, including subfolders. Preview
-marks totals as partial if it reaches the limit or skips links, offline
-items, or unreadable folders. Size on disk uses the Windows Shell
-allocation property for each file.
+Folder totals include all readable descendants. Preview marks totals as partial
+if it skips links, offline items, or unreadable folders. Closing the preview or
+moving to another item cancels the scan. Size on disk uses the allocation
+reported by Windows, including named streams on file systems that support them.
+Preview shows **Unavailable** when it cannot read the allocation.
 
 Preview shows available properties for remote or offline items, broken
 links, and unreadable files.

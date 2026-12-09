@@ -51,8 +51,8 @@ internal sealed class WindowsDiskToolsService(
     public Task<IReadOnlyList<DiskRecoveryVolume>> GetRecoveryVolumesAsync(CancellationToken ct) =>
         Task.Run(DiskFileRecovery.GetVolumes, ct);
 
-    public Task<DiskRecoveryScan> ScanDeletedFilesAsync(string source, IProgress<int> progress, CancellationToken ct) =>
-        Task.Run(() => DiskFileRecovery.Scan(source, user, log, progress, ct), ct);
+    public Task<DiskRecoveryScan> ScanDeletedFilesAsync(string source, IProgress<int> progress, CancellationToken ct,
+        bool deepScan = false) => Task.Run(() => DiskFileRecovery.Scan(source, user, log, progress, ct, deepScan), ct);
 
     public Task<DiskRecoveryResult> RecoverDeletedFilesAsync(DiskRecoveryScan scan, IReadOnlyCollection<int> selection,
         string destination, IProgress<int> progress, CancellationToken ct) =>

@@ -3,6 +3,8 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml;
 using System.Globalization;
 using WinOptimizer.UI.Features.Optimize.ViewModels;
+using WinOptimizer.UI.Features.Utilities;
+using WinOptimizer.UI.Features.Utilities.ViewModels;
 
 namespace WinOptimizer.UI.Features.Optimize.Pages;
 
@@ -10,16 +12,21 @@ namespace WinOptimizer.UI.Features.Optimize.Pages;
 public sealed partial class NetworkOptimizePage : Page
 {
     public NetworkOptimizationViewModel ViewModel { get; }
-    public NetworkOptimizePage() : this(App.Services.GetRequiredService<NetworkOptimizationViewModel>()) { }
+    public NetworkOptimizePage() : this(App.Services.GetRequiredService<NetworkOptimizationViewModel>(),
+        App.Services.GetRequiredService<ConnectionViewModel>()) { }
 
-    /// <summary>Uses an explicit view model so native presentation checks can isolate the Windows boundary.</summary>
-    public NetworkOptimizePage(NetworkOptimizationViewModel viewModel)
+    /// <summary>Uses explicit view models so native presentation checks can isolate the Windows boundary.</summary>
+    public NetworkOptimizePage(NetworkOptimizationViewModel viewModel, ConnectionViewModel stats)
     {
         ViewModel = viewModel;
         InitializeComponent();
-        Loaded += async (_, _) => await ViewModel.RefreshAsync();
+        Loaded += async (_, _) => await Task.WhenAll(ViewModel.RefreshAsync(), stats.PreloadHistoryAsync());
         Unloaded += (_, _) => ViewModel.RunSpeedTestCommand.Cancel();
     }
+
+    private void Connection_Click(object sender, RoutedEventArgs e) => Frame.Navigate(typeof(ConnectionPage));
+
+    private void SavedWifi_Click(object sender, RoutedEventArgs e) => Frame.Navigate(typeof(SavedWifiPage));
 
     /// <summary>Places the cards side by side when their actual content area is wide enough.</summary>
     private void InternetSummary_SizeChanged(object sender, SizeChangedEventArgs e)

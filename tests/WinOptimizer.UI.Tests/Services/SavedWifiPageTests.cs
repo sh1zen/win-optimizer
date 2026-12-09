@@ -35,6 +35,7 @@ public sealed class SavedWifiPageTests
             page.UpdateLayout();
             Assert.Single(vm.Profiles);
             Assert.Contains(Descendants<TextBlock>(page), text => text.Text == "synthetic-password" && text.IsTextSelectionEnabled);
+            Assert.Empty(Descendants<HyperlinkButton>(page));
             var unloaded = new TaskCompletionSource();
             page.Unloaded += (_, _) => unloaded.TrySetResult();
             window.Content = new Grid();

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using WinOptimizer.UI.Features.Customize.ViewModels;
@@ -10,6 +11,8 @@ namespace WinOptimizer.UI.Features.Customize.Pages;
 /// </summary>
 public sealed partial class TaskbarCustomizePage : Page
 {
+    private Window? _window;
+
     public CustomizeViewModel ViewModel { get; }
 
     public TaskbarCustomizePage()
@@ -30,5 +33,20 @@ public sealed partial class TaskbarCustomizePage : Page
 
         // Lightweight refresh: re-read setting states from the system
         _ = ViewModel.TaskbarViewModel.RefreshSettingStatesAsync();
+        _window = App.MainWindow;
+        if (_window is not null) _window.Activated += OnWindowActivated;
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        if (_window is not null) _window.Activated -= OnWindowActivated;
+        _window = null;
+        base.OnNavigatedFrom(e);
+    }
+
+    private async void OnWindowActivated(object sender, WindowActivatedEventArgs args)
+    {
+        if (args.WindowActivationState != WindowActivationState.Deactivated)
+            await ViewModel.TaskbarViewModel.RefreshSettingStatesAsync();
     }
 }

@@ -23,10 +23,12 @@ public class PolicyCleanupServiceTests
         _registry.Setup(registry => registry.DeleteValue(PolicyPath, "Second")).Returns(true);
         _registry.Setup(registry => registry.DeleteValue(child, "Third")).Returns(true);
 
-        Assert.Equal(3, CreateService().CleanupPolicyValues());
+        Assert.Equal(5, CreateService().CleanupPolicyValues());
         _registry.Verify(registry => registry.DeleteValue(PolicyPath, "First"), Times.Once);
         _registry.Verify(registry => registry.DeleteValue(PolicyPath, "Second"), Times.Once);
         _registry.Verify(registry => registry.DeleteValue(child, "Third"), Times.Once);
+        _registry.Verify(registry => registry.DeleteValue(@"HKEY_CURRENT_USER\Software\Policies\Microsoft\Dsh", "AllowNewsAndInterests"), Times.Once);
+        _registry.Verify(registry => registry.DeleteValue(@"HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Dsh", "AllowNewsAndInterests"), Times.Once);
         _registry.VerifyNoOtherCalls();
     }
 
@@ -43,7 +45,12 @@ public class PolicyCleanupServiceTests
         _registry.Verify(registry => registry.DeleteValue(PolicyPath, "Cleared"), Times.Once);
     }
 
-    private PolicyCleanupService CreateService() => new(_catalogue.Object, _registry.Object, Mock.Of<ILogService>());
+    private PolicyCleanupService CreateService()
+    {
+        _registry.Setup(registry => registry.DeleteValue(@"HKEY_CURRENT_USER\Software\Policies\Microsoft\Dsh", "AllowNewsAndInterests")).Returns(true);
+        _registry.Setup(registry => registry.DeleteValue(@"HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Dsh", "AllowNewsAndInterests")).Returns(true);
+        return new PolicyCleanupService(_catalogue.Object, _registry.Object, Mock.Of<ILogService>());
+    }
 
     private void SetCatalogue(params RegistrySetting[] values) =>
         _catalogue.Setup(catalogue => catalogue.GetAllBypassedSettings()).Returns(

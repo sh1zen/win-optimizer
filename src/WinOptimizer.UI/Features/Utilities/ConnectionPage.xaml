@@ -11,8 +11,6 @@
     <ScrollViewer Style="{StaticResource PageScrollViewerStyle}">
         <StackPanel Style="{StaticResource PageStackStyle}">
             <common:PageHeader Title="{x:Bind ViewModel.Title, Mode=OneWay}" Description="{x:Bind ViewModel.Description, Mode=OneWay}" Icon="Globe"/>
-            <Button Content="{x:Bind ViewModel.SavedWifiLabel, Mode=OneWay}" Click="SavedWifi_Click" HorizontalAlignment="Left"/>
-            <InfoBar IsOpen="{x:Bind ViewModel.HasStatus, Mode=OneWay}" Message="{x:Bind ViewModel.Status, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasStatus, Mode=OneWay}" Severity="{x:Bind ViewModel.StatusSeverity, Mode=OneWay}" IsClosable="False"/>
             <Border Style="{StaticResource PageCardStyle}">
                 <StackPanel Spacing="10">
                     <TextBlock Text="{x:Bind ViewModel.LiveTitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap"/>
@@ -36,7 +34,16 @@
             </Border>
             <Border Style="{StaticResource PageCardStyle}">
                 <StackPanel Spacing="10">
-                    <TextBlock Text="{x:Bind ViewModel.HistoryTitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap"/>
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="{x:Bind ViewModel.HistoryTitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap"/>
+                        <ProgressRing Grid.Column="1" IsActive="{x:Bind ViewModel.IsHistoryLoading, Mode=OneWay}"
+                                      Visibility="{x:Bind ViewModel.IsHistoryLoading, Mode=OneWay}" Width="20" Height="20"
+                                      AutomationProperties.Name="{x:Bind ViewModel.HistoryTitle, Mode=OneWay}"/>
+                    </Grid>
+                    <TextBlock x:Name="HistoryTimestamp" Text="{x:Bind ViewModel.HistoryCapturedAt, Mode=OneWay}"
+                               Visibility="{x:Bind ViewModel.HasHistorySnapshot, Mode=OneWay}" TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     <TextBlock Text="{x:Bind ViewModel.HistoryTotal, Mode=OneWay}" FontSize="24" FontWeight="SemiBold" IsTextSelectionEnabled="True"/>
                     <TextBlock Text="{x:Bind ViewModel.HistorySummary, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                     <controls:WrapPanel HorizontalSpacing="20" VerticalSpacing="6">
@@ -44,12 +51,7 @@
                         <StackPanel Orientation="Horizontal" Spacing="6"><Border Width="12" Height="12" CornerRadius="3" Background="{ThemeResource AccentFillColorDefaultBrush}"/><TextBlock Text="{x:Bind ViewModel.SentLabel, Mode=OneWay}"/></StackPanel>
                     </controls:WrapPanel>
                     <TextBlock Text="{x:Bind ViewModel.HistoryScale, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12"/>
-                    <!-- Keep loading feedback centered over the usage plot without moving its content. -->
-                    <Grid>
-                        <Canvas x:Name="DailyChart" Height="180" SizeChanged="Chart_SizeChanged" AutomationProperties.Name="{x:Bind ViewModel.HistoryTitle, Mode=OneWay}"/>
-                        <ProgressRing IsActive="{x:Bind ViewModel.IsHistoryLoading, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsHistoryLoading, Mode=OneWay}"
-                                      Width="40" Height="40" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
-                    </Grid>
+                    <Canvas x:Name="DailyChart" Height="180" SizeChanged="Chart_SizeChanged" AutomationProperties.Name="{x:Bind ViewModel.HistoryTitle, Mode=OneWay}"/>
                     <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                         <TextBlock Text="{x:Bind ViewModel.HistoryStart, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                         <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.HistoryEnd, Mode=OneWay}" HorizontalAlignment="Right" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>

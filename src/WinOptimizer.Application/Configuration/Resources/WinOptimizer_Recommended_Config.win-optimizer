@@ -740,18 +740,6 @@
             "InputType": 0
           },
           {
-            "Id": "explorer-context-menu-sfc",
-            "Name": "Add 'SFC /SCANNOW' to Context Menu",
-            "IsSelected": false,
-            "InputType": 0
-          },
-          {
-            "Id": "explorer-context-menu-dism",
-            "Name": "Add 'Repair Windows Image' to Context Menu",
-            "IsSelected": false,
-            "InputType": 0
-          },
-          {
             "Id": "explorer-context-menu-ps1-edit-run",
             "Name": "Add 'Edit or Run with' to PS1 Context Menu",
             "IsSelected": false,
@@ -760,12 +748,6 @@
           {
             "Id": "explorer-context-menu-compress-to",
             "Name": "Add 'Compress To' to Context Menu",
-            "IsSelected": false,
-            "InputType": 0
-          },
-          {
-            "Id": "explorer-context-menu-chkdsk",
-            "Name": "Add 'CHKDSK' to Context Menu",
             "IsSelected": false,
             "InputType": 0
           },

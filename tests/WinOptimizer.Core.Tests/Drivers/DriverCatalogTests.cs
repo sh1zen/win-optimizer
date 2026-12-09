@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using System.Text.Json;
 using Moq;
 using WinOptimizer.Core.Features.Drivers.Interfaces;
 using WinOptimizer.Core.Features.Drivers.Models;
@@ -47,6 +47,15 @@ public sealed class DriverCatalogTests
         Assert.Empty(match.Update.Version);
         Assert.Same(Device, Assert.Single(match.Devices));
         Assert.Empty(match.Comparisons);
+    }
+
+    [Fact]
+    public void CachedNvidiaOfferRetainsItsLicensePage()
+    {
+        var catalog = JsonSerializer.Deserialize<DriverCatalogRecord>("""
+            { "References": [], "Payloads": [], "ScanLicensePage": "https://www.nvidia.com/license" }
+            """);
+        Assert.Equal(new Uri("https://www.nvidia.com/license"), catalog?.LicensePage);
     }
 
     [Fact]
@@ -166,170 +175,39 @@ public sealed class DriverCatalogTests
     }
 
     [Fact]
-    public async Task AutomaticVerificationPrioritizesMatchingHardwareAndRetriesTheGroupWithWhqlDisabled()
-    {
-        var inventory = new Mock<IDriverInventorySource>();
-        inventory.Setup(source => source.ReadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Inventory);
-        var source = new Mock<IDriverUpdateSource>();
-        source.SetupGet(item => item.Source).Returns(DriverSources.Nvidia);
-        source.Setup(item => item.Supports(Inventory)).Returns(true);
-        var payload = new DriverPayload(new("https://example.test/display.cab"), []);
-        DriverUpdate Listing(string id, int day, string[] hardware)
-        {
-            var update = Candidate(id);
-            return update with { Catalog = update.Catalog! with
-            { ListedHardwareIds = hardware, ReleaseDate = new(2026, 3, day), Payloads = [payload] } };
-        }
-        var unrelated = Listing("unrelated", 3, [@"PCI\OTHER"]);
-        var newest = Listing("newest", 2, [Subsystem]);
-        var fallback = Listing("fallback", 1, [Subsystem]);
-        var installer = Listing("installer", 4, [Subsystem]);
-        installer = installer with { Catalog = installer.Catalog! with { Payloads = [new(new("https://example.test/display.msi"), [])] } };
-        source.Setup(item => item.SearchAsync(It.IsAny<DriverDiscoveryContext>(), null, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new DriverUpdateSearchResult([installer, unrelated, newest, fallback], []));
-        var packages = new Mock<IDriverPackageService>(MockBehavior.Strict);
-        var attempts = new ConcurrentBag<string>();
-        packages.Setup(item => item.AcquireAsync(newest, Inventory, false, null, It.IsAny<CancellationToken>(), false))
-            .Callback(() => attempts.Add(newest.Id)).ThrowsAsync(new DriverScanException("Unavailable payload"));
-        packages.Setup(item => item.AcquireAsync(fallback, Inventory, false, null, It.IsAny<CancellationToken>(), false))
-            .Callback(() => attempts.Add(fallback.Id)).ReturnsAsync(new DriverPackageResult(fallback with
-            {
-                Catalog = fallback.Catalog! with { Verification = DriverVerification.Verified, Components =
-                    [Inf(Subsystem) with { Certification = DriverCertification.Unverified }] }
-            }));
-
-        var report = await new DriverScanService(inventory.Object, [source.Object], packages.Object)
-            .ScanAsync(new() { OnlyWhqlUpdates = false, AutomaticVerificationLimit = 2 }, null, default);
-
-        Assert.Equal(["fallback", "newest"], attempts.Order());
-        Assert.Equal(fallback.Id, Assert.Single(report.Updates).Update.Id);
-        Assert.Equal(DriverSourceState.VerificationFailed, Assert.Single(report.Sources).State);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task LargeNvidiaPackagesAreVerifiedOnlyAfterScanConsent(bool accepted)
+    public async Task ScanRetainsApplicableListingsAsPendingWithoutRequiringLicenseConsent()
     {
         var inventory = new Mock<IDriverInventorySource>();
         inventory.Setup(item => item.ReadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Inventory);
         var source = new Mock<IDriverUpdateSource>();
         source.SetupGet(item => item.Source).Returns(DriverSources.Nvidia);
         source.Setup(item => item.Supports(Inventory)).Returns(true);
-        var update = Candidate("large");
-        var license = new Uri("https://www.nvidia.com/license");
-        update = update with { SizeBytes = 1100L << 20, Catalog = update.Catalog! with
+        var listing = Candidate("large") with { SizeBytes = 1100L << 20 };
+        listing = listing with { Catalog = listing.Catalog! with
         {
-            Payloads = [new(new("https://download.nvidia.com/driver.exe"), [])], LicenseRequired = true,
-            ScanLicensePage = license, Verification = DriverVerification.LicenseRequired
+            Payloads = [new(new("https://download.nvidia.com/driver.exe"), [])],
+            ClaimsWhql = true,
+            LicenseRequired = true,
+            Verification = DriverVerification.LicenseRequired
         } };
+        var otherDevice = Candidate("different-device");
+        otherDevice = otherDevice with { Catalog = otherDevice.Catalog! with { ListedHardwareIds = [@"PCI\OTHER"] } };
+        var otherPlatform = Candidate("different-platform");
+        otherPlatform = otherPlatform with { Catalog = otherPlatform.Catalog! with { Target = new("ARM64") } };
         source.Setup(item => item.SearchAsync(It.IsAny<DriverDiscoveryContext>(), null, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new DriverUpdateSearchResult([update], []));
-        var calls = 0;
-        var packages = new Mock<IDriverPackageService>(MockBehavior.Strict);
-        packages.Setup(item => item.AcquireAsync(update, Inventory, false, null, It.IsAny<CancellationToken>(), true))
-            .ReturnsAsync(() =>
-            {
-                Assert.Equal(1, calls);
-                return new DriverPackageResult(update with { Catalog = update.Catalog! with
-                { Verification = DriverVerification.Verified, Components = [Inf(Subsystem)] } });
-            });
+            .ReturnsAsync(new DriverUpdateSearchResult([listing, otherDevice, otherPlatform], []));
 
-        var report = await new DriverScanService(inventory.Object, [source.Object], packages.Object)
-            .ScanAsync(new(), null, default, (page, _) =>
-            {
-                Assert.Equal(license, page);
-                calls++;
-                return Task.FromResult(accepted);
-            });
+        var report = await new DriverScanService(inventory.Object, [source.Object]).ScanAsync(new(), null, default);
 
-        Assert.Equal(1, calls);
-        packages.Verify(item => item.AcquireAsync(update, Inventory, false, null, It.IsAny<CancellationToken>(), true),
-            accepted ? Times.Once() : Times.Never());
-        var outcome = Assert.Single(report.Sources);
-        if (accepted)
-        {
-            Assert.Equal(update.Id, Assert.Single(report.Updates).Update.Id);
-            Assert.Equal(DriverSourceState.Success, outcome.State);
-        }
-        else
-        {
-            Assert.Empty(report.Updates);
-            Assert.Equal(DriverSourceState.Partial, outcome.State);
-            Assert.Contains("license", Assert.Single(outcome.Notices));
-        }
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task VerificationRunsTwoPackagesAndWaitsForCompletionOrCancellation(bool cancel)
-    {
-        var inventory = new Mock<IDriverInventorySource>();
-        inventory.Setup(item => item.ReadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Inventory);
-        var source = new Mock<IDriverUpdateSource>();
-        source.SetupGet(item => item.Source).Returns(DriverSources.Nvidia);
-        source.Setup(item => item.Supports(Inventory)).Returns(true);
-        var failed = Candidate("unsupported");
-        failed = failed with { Catalog = failed.Catalog! with { Payloads = [new(new("https://download.nvidia.com/one.exe"), [])] } };
-        var blocked = failed with { Id = "blocked", Catalog = failed.Catalog! with
-        { References = [failed.Catalog.References[0] with { Id = "blocked" }] } };
-        var reporter = new Mock<IProgress<DriverScanProgress>>();
-        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        reporter.Setup(item => item.Report(It.Is<DriverScanProgress>(value => value.Completed == 1 && value.Total == 2)))
-            .Callback(() => completed.TrySetResult());
-        source.Setup(item => item.SearchAsync(It.IsAny<DriverDiscoveryContext>(), reporter.Object, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new DriverUpdateSearchResult([blocked, failed], []));
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var cancellation = new CancellationTokenSource();
-        var packages = new Mock<IDriverPackageService>(MockBehavior.Strict);
-        packages.Setup(item => item.AcquireAsync(blocked, Inventory, false, It.IsAny<IProgress<DriverScanProgress>>(), It.IsAny<CancellationToken>(), false))
-            .Returns(async (DriverUpdate _, DriverInventory _, bool _, IProgress<DriverScanProgress> progress, CancellationToken ct, bool _) =>
-            {
-                progress.Report(new("Drivers_Downloading") { BytesTransferred = 1024 });
-                progress.Report(new("Drivers_ExtractingPackage"));
-                started.SetResult();
-                await release.Task.WaitAsync(ct);
-                progress.Report(new("Drivers_VerifyingInfs"));
-                return new DriverPackageResult(blocked with { Catalog = blocked.Catalog! with
-                { Verification = DriverVerification.Verified, Components = [Inf(Subsystem)] } });
-            });
-        packages.Setup(item => item.AcquireAsync(failed, Inventory, false, It.IsAny<IProgress<DriverScanProgress>>(), It.IsAny<CancellationToken>(), false))
-            .Returns(async (DriverUpdate _, DriverInventory _, bool _, IProgress<DriverScanProgress> progress, CancellationToken ct, bool _) =>
-            {
-                await started.Task.WaitAsync(ct);
-                progress.Report(new("Drivers_VerifyingInfs"));
-                return new DriverPackageResult(failed with { Catalog = failed.Catalog! with
-                { Verification = DriverVerification.Unsupported, VerificationDetail = "Requires executing its installer." } });
-            });
-        var scan = new DriverScanService(inventory.Object, [source.Object], packages.Object)
-            .ScanAsync(new(), reporter.Object, cancellation.Token);
-
-        try
-        {
-            await Task.WhenAll(started.Task, completed.Task).WaitAsync(TimeSpan.FromSeconds(10));
-            Assert.False(scan.IsCompleted);
-            reporter.Verify(item => item.Report(It.Is<DriverScanProgress>(value => value.BytesTransferred == 1024)), Times.Once);
-            reporter.Verify(item => item.Report(It.Is<DriverScanProgress>(value =>
-                value.ActivePackageStages.Contains("Drivers_ExtractingPackage") && value.ActivePackageStages.Contains("Drivers_VerifyingInfs"))), Times.Once);
-            reporter.Verify(item => item.Report(It.Is<DriverScanProgress>(value => value.Completed == 1 &&
-                value.ActivePackageStages.SequenceEqual(new[] { "Drivers_ExtractingPackage" }))), Times.Once);
-            if (cancel)
-            {
-                await cancellation.CancelAsync();
-                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => scan.WaitAsync(TimeSpan.FromSeconds(10)));
-                return;
-            }
-
-            release.SetResult();
-            var result = await scan.WaitAsync(TimeSpan.FromSeconds(10));
-            Assert.Equal(blocked.Id, Assert.Single(result.Updates).Update.Id);
-            var outcome = Assert.Single(result.Sources);
-            Assert.Equal(DriverSourceState.Partial, outcome.State);
-            Assert.Contains(outcome.Notices, note => note.Contains("Requires executing", StringComparison.Ordinal));
-        }
-        finally { release.TrySetResult(); }
+        var pending = Assert.Single(report.PendingUpdates);
+        Assert.Equal(listing, pending.Update);
+        Assert.Same(Device, Assert.Single(pending.Devices));
+        Assert.Equal(DriverApplicability.Unknown, pending.Applicability);
+        Assert.Empty(pending.Comparisons);
+        Assert.Empty(report.Updates);
+        Assert.Equal(2, report.ExcludedUpdates);
+        Assert.Equal(DriverSourceState.Success, Assert.Single(report.Sources).State);
+        Assert.Empty(report.Notices);
     }
 
     [Fact]
@@ -351,6 +229,7 @@ public sealed class DriverCatalogTests
         Assert.True(report.UpdatesChecked);
         Assert.Contains(report.Sources, item => item.Source == DriverSources.Intel && item.State == DriverSourceState.Unavailable);
         Assert.Equal("verified", Assert.Single(report.Updates).Update.Id);
-        Assert.Equal(1, report.ExcludedUpdates);
+        Assert.Equal("metadata", Assert.Single(report.PendingUpdates).Update.Id);
+        Assert.Equal(0, report.ExcludedUpdates);
     }
 }

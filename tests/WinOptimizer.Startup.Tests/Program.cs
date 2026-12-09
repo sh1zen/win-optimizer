@@ -17,8 +17,10 @@ using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.Core.Features.Disks;
 using WinOptimizer.Core.Features.Extensions;
 using WinOptimizer.Core.Features.Management;
+using WinOptimizer.Core.Features.Optimize.Interfaces;
 using WinOptimizer.Core.Features.SystemInformation.Interfaces;
 using WinOptimizer.Core.Features.SystemInformation.Models;
+using WinOptimizer.Core.Features.Utilities;
 using WinOptimizer.Infrastructure.Features.Extensions;
 using WinOptimizer.UI.Features.AdvancedTools.ViewModels;
 using WinOptimizer.UI.Features.Benchmark;
@@ -30,6 +32,7 @@ using WinOptimizer.UI.Features.Extensions.Notch;
 using WinOptimizer.UI.Features.Extensions.Preview;
 using WinOptimizer.UI.Features.Extensions.ViewModels;
 using WinOptimizer.UI.Features.Management.ViewModels;
+using WinOptimizer.UI.Features.Optimize.ViewModels;
 using WinOptimizer.UI.Features.Settings.ViewModels;
 using WinOptimizer.UI.Features.Utilities.ViewModels;
 using WinUIApplication = Microsoft.UI.Xaml.Application;
@@ -70,6 +73,7 @@ public sealed partial class StartupTestApplication(string resultPath) : WinOptim
         services.AddTransient(_ => new EnvironmentEditorViewModelTests().Create());
         var localization = new Mock<ILocalizationService>();
         localization.Setup(service => service.GetString(It.IsAny<string>())).Returns((string key) => key);
+        localization.Setup(service => service.GetString("Connection_CapturedAt")).Returns("Updated {0}");
         localization.Setup(service => service.GetString(It.Is<string>(key => key.StartsWith("Dashboard_", StringComparison.Ordinal) ||
             key.StartsWith("Benchmark_", StringComparison.Ordinal) || key.StartsWith("Disks_", StringComparison.Ordinal) ||
             key.StartsWith("Recovery_", StringComparison.Ordinal)), It.IsAny<object[]>()))
@@ -99,6 +103,28 @@ public sealed partial class StartupTestApplication(string resultPath) : WinOptim
         monitorStartup.Setup(service => service.ApplyAsync(It.IsAny<SystemMonitorOptions>()))
             .ReturnsAsync(OperationResult.Succeeded());
         var dispatcher = new ExtensionTestDispatcher();
+        services.AddSingleton<IDispatcherService>(dispatcher);
+        var network = new Mock<IOptimizationToolsService>();
+        network.Setup(service => service.ReadNetworkTuningsAsync()).ReturnsAsync([]);
+        services.AddSingleton(network.Object);
+        services.AddSingleton(Mock.Of<IInternetSpeedTest>());
+        services.AddSingleton(Mock.Of<ISettingApplicationService>());
+        var connection = new Mock<IConnectionService>();
+        connection.Setup(service => service.ReadAsync()).ReturnsAsync(new ConnectionSnapshot(DateTimeOffset.UnixEpoch, [], [], ""));
+        services.AddSingleton(connection.Object);
+        var traffic = new Mock<IConnectionTrafficService>();
+        traffic.Setup(service => service.ReadHistoryAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ConnectionUsageHistory(DateTimeOffset.UnixEpoch, [], ""));
+        traffic.Setup(service => service.SampleAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ConnectionLiveTraffic(DateTimeOffset.UnixEpoch, []));
+        services.AddSingleton(traffic.Object);
+        services.AddSingleton(Mock.Of<IConnectionHistoryCache>());
+        var savedWifi = new Mock<ISavedWifiService>();
+        savedWifi.Setup(service => service.ReadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new SavedWifiSnapshot([], ""));
+        services.AddSingleton(savedWifi.Object);
+        services.AddTransient<NetworkOptimizationViewModel>();
+        services.AddSingleton<ConnectionViewModel>();
+        services.AddTransient<SavedWifiViewModel>();
         var preview = new PreviewSettingsSnapshot(false, false);
         services.AddSingleton(new UtilitiesCatalogViewModel(localization.Object, dispatcher));
         services.AddSingleton(provider => new ExtensionsViewModel(extensionPreferences.Object, localization.Object,

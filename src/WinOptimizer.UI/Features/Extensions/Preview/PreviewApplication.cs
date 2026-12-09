@@ -126,10 +126,10 @@ internal sealed class PreviewApplication : CompanionApplication
                 _pendingSelection = null;
                 try
                 {
-                    var path = await Task.Run(() => ExplorerPreviewSelection.ReadSingleItem(selection));
-                    if (path is not null && _pendingSelection is null && ReferenceEquals(_input, listener) &&
+                    var paths = await Task.Run(() => ExplorerPreviewSelection.ReadItems(selection));
+                    if (paths.Count > 0 && _pendingSelection is null && ReferenceEquals(_input, listener) &&
                         ExplorerPreviewSelection.Capture() == selection)
-                        Open(path, selection);
+                        Open(paths, selection);
                 }
                 catch (Exception ex) when (ex is COMException or InvalidCastException)
                 { Trace.TraceError(ex.ToString()); }
@@ -138,17 +138,20 @@ internal sealed class PreviewApplication : CompanionApplication
         finally { _resolvingSelection = false; }
     }
 
-    private async void Open(string path, ExplorerPreviewSelection.FocusedView view)
+    private void Open(IReadOnlyList<string> paths, ExplorerPreviewSelection.FocusedView view)
     {
         if (_popup is not { Window: var window, Surface: var surface }) return;
-        var ct = surface.Begin(Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar)));
         DesktopPopupPlacement.Center(window, view, CompactSize);
+        surface.SetSelection(paths);
+        ShowPreviewWindow(window);
+    }
+
+    private async void LoadItem(string path, CancellationToken ct)
+    {
+        if (_popup is not { Surface: var surface }) return;
         try
         {
-            var content = _loader.ReadAsync(path, ct);
-            ShowPreviewWindow(window);
-            var item = await content;
-            ct.ThrowIfCancellationRequested();
+            var item = await _loader.ReadAsync(path, ct);
             await surface.PresentAsync(item, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
@@ -177,6 +180,7 @@ internal sealed class PreviewApplication : CompanionApplication
         var window = new Window { Title = localization.GetString("QuickPreview_Title") };
         var surface = new PreviewSurface(localization, new ProcessExecutor(), DismissPreview,
             current => DesktopPopupPlacement.Resize(window, current.MeasureClientHeight));
+        surface.ItemRequested += LoadItem;
         window.Content = surface;
         TintedDesktopBackdrop? backdrop = null;
         if (DesktopAcrylicController.IsSupported())

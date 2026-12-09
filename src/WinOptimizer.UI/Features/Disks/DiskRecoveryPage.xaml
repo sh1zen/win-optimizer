@@ -7,18 +7,23 @@
       xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
       NavigationCacheMode="Required">
     <Page.Resources>
-        <Style x:Key="RecoveryListItem" TargetType="ListViewItem">
-            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-            <Setter Property="Padding" Value="10,0"/>
-            <Setter Property="MinHeight" Value="44"/>
-        </Style>
-        <Style x:Key="RecoverySubtleText" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Features/Disks/DiskPageStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="RecoveryListItem" TargetType="ListViewItem">
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="Padding" Value="10,0"/>
+                <Setter Property="MinHeight" Value="44"/>
+            </Style>
+            <Style x:Key="RecoverySubtleText" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            </Style>
+        </ResourceDictionary>
     </Page.Resources>
-    <Grid Style="{StaticResource PageGridStyle}">
+    <Grid Style="{StaticResource PageGridStyle}" Padding="0,8,0,8" RowSpacing="0">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -27,10 +32,10 @@
         </Grid.RowDefinitions>
         <common:PageHeader x:Name="ToolHeader" Title="{x:Bind T('Disks_Recovery')}" Description="{x:Bind T('Disks_RecoveryDescription')}" Icon="DocumentSearch"/>
 
-        <Border x:Name="ScanHero" Grid.Row="1" Style="{StaticResource ScanIllustratedHeroStyle}">
-            <Grid ColumnSpacing="16">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
-                <StackPanel Spacing="9" VerticalAlignment="Center">
+        <Border x:Name="ScanHero" Grid.Row="1" Style="{StaticResource ScanIllustratedHeroStyle}" Margin="0,12">
+            <Grid ColumnSpacing="20" SizeChanged="ScanBanner_SizeChanged">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel Spacing="10" VerticalAlignment="Center">
                     <TextBlock x:Name="ScanHeading" Style="{StaticResource ScanHeroTitleStyle}"
                                TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
                     <StackPanel Spacing="3">
@@ -42,16 +47,18 @@
                     </StackPanel>
                     <toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                         <Button x:Name="StartScan" Content="{x:Bind T('Recovery_Scan')}" Click="Scan_Click"
-                                Style="{StaticResource ScanHeroActionStyle}"/>
+                                Style="{StaticResource DiskPrimaryActionStyle}"/>
+                        <Button x:Name="StartDeepScan" Content="{x:Bind T('Recovery_DeepScan')}" Click="Scan_Click"
+                                Style="{StaticResource DiskActionStyle}"/>
                         <Button x:Name="RefreshVolumes" Content="{x:Bind T('Button_Refresh')}" Click="Refresh_Click"
-                                Padding="18,7" MinHeight="36" CornerRadius="18"/>
+                                Style="{StaticResource DiskActionStyle}"/>
                         <Button x:Name="ChangeSource" Content="{x:Bind T('Recovery_ChangeSource')}" Click="ChangeSource_Click"
-                                Visibility="Collapsed" Padding="18,7" MinHeight="36" CornerRadius="18"/>
+                                Visibility="Collapsed" Style="{StaticResource DiskActionStyle}"/>
                         <Button x:Name="CancelOperation" Content="{x:Bind T('Button_Cancel')}" Click="Cancel_Click"
-                                Visibility="Collapsed" Padding="18,7" MinHeight="36" CornerRadius="18"/>
+                                Visibility="Collapsed" Style="{StaticResource DiskActionStyle}"/>
                     </toolkit:WrapPanel>
                 </StackPanel>
-                <Image x:Name="ScanArtwork" Grid.Column="1" Style="{StaticResource ScanHeroArtworkStyle}"
+                <Image x:Name="ScanArtwork" Grid.Column="1" Style="{StaticResource ScanHeroArtworkStyle}" MaxHeight="140"
                        Source="ms-appx:///Assets/Scan/recovery.png"/>
             </Grid>
         </Border>
@@ -74,24 +81,30 @@
                     <Style TargetType="ListViewItem" BasedOn="{StaticResource RecoveryListItem}">
                         <Setter Property="Background" Value="{ThemeResource AppSurfaceBrush}"/>
                         <Setter Property="Padding" Value="0"/>
-                        <Setter Property="Margin" Value="4,0"/>
-                        <Setter Property="VerticalAlignment" Value="Center"/>
+                        <Setter Property="Margin" Value="4"/>
+                        <Setter Property="VerticalAlignment" Value="Stretch"/>
                         <Setter Property="VerticalContentAlignment" Value="Stretch"/>
                     </Style>
                 </ListView.ItemContainerStyle>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="local:RecoveryVolumeRow">
-                        <Border Style="{StaticResource PageSurfaceStyle}" Background="Transparent" CornerRadius="12" Padding="12,9">
-                            <Grid ColumnSpacing="10">
+                        <Border Style="{StaticResource DiskCardStyle}" Background="Transparent" CornerRadius="12" Padding="12,9">
+                            <Grid ColumnSpacing="10" RowSpacing="8">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <fluent:FluentIcon Icon="HardDrive" FontSize="24" VerticalAlignment="Center"
-                                                   Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                <Border Style="{StaticResource DiskIconTileStyle}" Width="34" Height="34" CornerRadius="10">
+                                    <fluent:FluentIcon Icon="HardDrive" FontSize="19" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="2">
                                     <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}"/>
                                     <TextBlock Text="{x:Bind Format}" Style="{StaticResource RecoverySubtleText}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Spacing="4">
                                     <ProgressBar Maximum="100" Value="{x:Bind UsedPercent}" IsHitTestVisible="False"
                                                  AutomationProperties.Name="{x:Bind Space}"/>
-                                    <TextBlock Text="{x:Bind Space}" Style="{StaticResource RecoverySubtleText}"/>
+                                    <TextBlock Text="{x:Bind Space}" Style="{StaticResource RecoverySubtleText}"
+                                               TextWrapping="Wrap" TextTrimming="None"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -100,23 +113,27 @@
             </ListView>
         </Grid>
 
-        <Border x:Name="Results" Grid.Row="2" Style="{StaticResource PageSurfaceStyle}" Visibility="Collapsed">
+        <Border x:Name="Results" Grid.Row="2" Style="{StaticResource DiskCardStyle}" Visibility="Collapsed">
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <Grid Margin="12,12,12,8" ColumnSpacing="10">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <TextBox x:Name="Search" PlaceholderText="{x:Bind T('Recovery_Search')}" TextChanged="Search_TextChanged" MaxLength="512"
+                <Grid Margin="14,14,14,10" ColumnSpacing="8" SizeChanged="FilterToolbar_SizeChanged">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <TextBox x:Name="Search" Grid.ColumnSpan="2" PlaceholderText="{x:Bind T('Recovery_Search')}" TextChanged="Search_TextChanged" MaxLength="512"
+                             Style="{StaticResource DiskFieldStyle}"
                              AutomationProperties.Name="{x:Bind T('Recovery_Search')}"/>
-                    <ComboBox x:Name="FileTypes" Grid.Column="1" MinWidth="118" MaxWidth="190"
+                    <ComboBox x:Name="FileTypes" Grid.Column="2" Style="{StaticResource DiskSelectorStyle}"
                               SelectionChanged="Filter_SelectionChanged" AutomationProperties.Name="{x:Bind T('ContextMenu_TargetFileType')}"/>
-                    <ComboBox x:Name="Qualities" Grid.Column="2" MinWidth="132" MaxWidth="190"
+                    <ComboBox x:Name="Qualities" Grid.Column="3" Style="{StaticResource DiskSelectorStyle}"
                               SelectionChanged="Filter_SelectionChanged" AutomationProperties.Name="{x:Bind T('Recovery_AllQualities')}"/>
                 </Grid>
 
-                <Grid x:Name="ResultsLayout" Grid.Row="1" Margin="0,0,0,8" SizeChanged="ResultsLayout_SizeChanged">
+                <Grid x:Name="ResultsLayout" Grid.Row="1" SizeChanged="ResultsLayout_SizeChanged">
                     <Grid.ColumnDefinitions><ColumnDefinition x:Name="FolderColumn" Width="184"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition x:Name="FolderRow" Height="*"/><RowDefinition x:Name="TableRow" Height="0"/></Grid.RowDefinitions>
-                    <Border x:Name="FolderPane" Margin="12,0,8,0" Padding="4" CornerRadius="10"
+                    <Border x:Name="FolderPane" Margin="12,0,8,0" Padding="6" CornerRadius="14"
                             Background="{ThemeResource ControlFillColorSecondaryBrush}">
                         <Grid RowSpacing="4">
                             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
@@ -140,7 +157,7 @@
                     </Border>
 
                     <Grid x:Name="CompactFolderPane" Grid.Column="1" Margin="12,0,12,0" Visibility="Collapsed">
-                        <ComboBox x:Name="CompactFolders" HorizontalAlignment="Stretch" SelectionChanged="CompactFolders_SelectionChanged"
+                        <ComboBox x:Name="CompactFolders" Style="{StaticResource DiskSelectorStyle}" SelectionChanged="CompactFolders_SelectionChanged"
                                   PlaceholderText="{x:Bind T('Recovery_Folders')}"
                                   AutomationProperties.Name="{x:Bind T('Recovery_Folders')}">
                             <ComboBox.ItemTemplate>
@@ -191,8 +208,9 @@
                             <TextBlock Grid.Column="5" Text="{x:Bind T('Recovery_Health')}" Style="{StaticResource RecoverySubtleText}"
                                        HorizontalAlignment="Right" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind T('Recovery_Health')}"/>
                         </Grid>
-                        <ListView x:Name="FileList" Grid.Row="2" Padding="0,0,10,0" SelectionMode="None"
+                        <ListView x:Name="FileList" Grid.Row="2" Padding="0,0,10,0" SelectionMode="None" SizeChanged="FileList_SizeChanged"
                                   ItemContainerStyle="{StaticResource RecoveryListItem}" AutomationProperties.Name="{x:Bind T('Disks_AllFiles')}">
+                            <ListView.Clip><RectangleGeometry x:Name="FileListClip"/></ListView.Clip>
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="local:RecoveryFileRow">
                                     <Grid ColumnSpacing="8">
@@ -232,8 +250,8 @@
                     </Grid>
                 </Grid>
 
-                <Border x:Name="ScanStatistics" Grid.Row="2" Style="{StaticResource ScanStatusCardStyle}"
-                        Margin="12,4,12,12" Padding="12,8">
+                <Border x:Name="ScanStatistics" Grid.Row="2" Style="{StaticResource DiskCardStyle}" CornerRadius="14"
+                        Background="{ThemeResource ControlFillColorSecondaryBrush}" Margin="12,4,12,6" Padding="12,6">
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <StackPanel VerticalAlignment="Center">
@@ -242,20 +260,23 @@
                             <TextBlock x:Name="ResultsCount" Style="{StaticResource ScanSecondaryTextStyle}"/>
                         </StackPanel>
                         <Button x:Name="Recover" Grid.Column="1" Content="{x:Bind T('Recovery_Restore')}" Click="Recover_Click"
-                                Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Center"/>
+                                Style="{StaticResource DiskPrimaryActionStyle}" VerticalAlignment="Center"/>
                     </Grid>
                 </Border>
             </Grid>
         </Border>
 
-        <InfoBar Grid.Row="3" IsOpen="{x:Bind Operation.HasResult, Mode=OneWay}" Severity="{x:Bind Operation.Severity, Mode=OneWay}"
+        <InfoBar Grid.Row="3" Margin="0,8,0,0" IsOpen="{x:Bind Operation.HasResult, Mode=OneWay}"
+                 Visibility="{x:Bind Operation.HasResult, Mode=OneWay}" Severity="{x:Bind Operation.Severity, Mode=OneWay}"
                  IsClosable="False">
             <StackPanel Spacing="6">
                 <TextBlock Text="{x:Bind Operation.Result, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
                            AutomationProperties.LiveSetting="Polite"/>
                 <toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="4">
-                    <Button x:Name="OpenOutput" Content="{x:Bind T('WIMUtil_Button_OpenFolder')}" Click="OpenOutput_Click" Visibility="Collapsed"/>
-                    <Button x:Name="OutputDetails" Content="{x:Bind T('Recovery_Details')}" Click="OutputDetails_Click" Visibility="Collapsed"/>
+                    <Button x:Name="OpenOutput" Content="{x:Bind T('WIMUtil_Button_OpenFolder')}" Click="OpenOutput_Click"
+                            Style="{StaticResource DiskActionStyle}" Visibility="Collapsed"/>
+                    <Button x:Name="OutputDetails" Content="{x:Bind T('Recovery_Details')}" Click="OutputDetails_Click"
+                            Style="{StaticResource DiskActionStyle}" Visibility="Collapsed"/>
                 </toolkit:WrapPanel>
             </StackPanel>
         </InfoBar>

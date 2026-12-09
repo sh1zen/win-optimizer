@@ -4,51 +4,69 @@
       xmlns:common="using:WinOptimizer.UI.Features.Common.Controls"
       xmlns:fluent="using:FluentIcons.WinUI"
       xmlns:toolkit="using:CommunityToolkit.WinUI.Controls">
+    <Page.Resources>
+        <ResourceDictionary Source="ms-appx:///Features/Disks/DiskPageStyles.xaml"/>
+    </Page.Resources>
     <Grid Style="{StaticResource PageGridStyle}">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
-        <common:PageHeader x:Name="ToolHeader" Icon="{x:Bind ToolIcon}" Title="{x:Bind ToolTitle}" Description="{x:Bind ToolDescription}"/>
-        <ScrollView x:Name="PageScroll" Grid.Row="1" Padding="{StaticResource ScrollContentPadding}" HorizontalScrollMode="Disabled">
-            <StackPanel Spacing="{StaticResource PageCardSpacing}">
-                <Border x:Name="InputCard" Style="{StaticResource PageCardStyle}">
-                    <StackPanel Spacing="14">
-                        <ContentControl IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}" HorizontalContentAlignment="Stretch">
-                            <StackPanel Spacing="12">
-                                <StackPanel x:Name="PathPanel" Spacing="8">
-                                    <TextBox x:Name="TargetPath" Header="{x:Bind T('Disks_Path')}"/>
-                                    <toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                                        <Button Content="{x:Bind T('Disks_SelectFile')}" Click="SelectFile_Click"/>
-                                        <Button x:Name="FolderPicker" Content="{x:Bind T('Disks_SelectFolder')}" Click="SelectFolder_Click"/>
-                                    </toolkit:WrapPanel>
-                                </StackPanel>
-                                <toolkit:WrapPanel x:Name="DeletePanel" HorizontalSpacing="8" VerticalSpacing="8">
-                                    <Button Content="{x:Bind T('Disks_ListLocks')}" Click="ListLocks_Click" Style="{StaticResource AccentButtonStyle}"/>
-                                    <Button Content="{x:Bind T('Disks_Unlock')}" Click="Unlock_Click"
-                                            IsEnabled="{x:Bind ViewModel.CanWrite, Mode=OneWay}"/>
-                                    <Button Content="{x:Bind T('Disks_ForceDelete')}" Click="ForceDelete_Click"
-                                            IsEnabled="{x:Bind ViewModel.CanWrite, Mode=OneWay}"/>
-                                </toolkit:WrapPanel>
-                                <StackPanel x:Name="PermissionsPanel" Spacing="8">
-                                    <Button Content="{x:Bind T('Disks_ResetPermissions')}" Click="RepairPermissions_Click" Style="{StaticResource AccentButtonStyle}"
-                                            IsEnabled="{x:Bind ViewModel.CanWrite, Mode=OneWay}"/>
-                                </StackPanel>
-                                <StackPanel x:Name="ShadowPanel" Spacing="8">
-                                    <Button Content="{x:Bind T('Disks_FindVersions')}" Click="FindVersions_Click" Style="{StaticResource AccentButtonStyle}"/>
-                                    <ComboBox x:Name="VersionSelector" Header="{x:Bind T('Disks_SelectVersion')}" HorizontalAlignment="Stretch"/>
-                                    <Button Content="{x:Bind T('Disks_RestoreCopy')}" Click="RestoreVersion_Click"
-                                            IsEnabled="{x:Bind ViewModel.CanWrite, Mode=OneWay}"/>
-                                </StackPanel>
+        <ScrollView x:Name="PageScroll" Padding="{StaticResource ScrollContentPadding}" HorizontalScrollMode="Disabled">
+            <StackPanel Spacing="{StaticResource PageCardSpacing}" Padding="0,0,0,8">
+                <Border x:Name="ToolBanner" Style="{StaticResource ScanIllustratedHeroStyle}">
+                    <Grid ColumnSpacing="16" SizeChanged="ToolBanner_SizeChanged">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3*"/>
+                            <ColumnDefinition x:Name="ArtworkColumn" Width="2*"/>
+                        </Grid.ColumnDefinitions>
+                        <common:PageHeader x:Name="ToolHeader" VerticalAlignment="Center"
+                                           Icon="{x:Bind ToolIcon}" Title="{x:Bind ToolTitle}" Description="{x:Bind ToolDescription}"/>
+                        <Image x:Name="ToolArtwork" Grid.Column="1" Style="{StaticResource ScanHeroArtworkStyle}">
+                            <Image.Source>
+                                <BitmapImage UriSource="ms-appx:///Assets/Scan/disks.png" DecodePixelWidth="720"/>
+                            </Image.Source>
+                        </Image>
+                    </Grid>
+                </Border>
+                <ContentControl IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}" HorizontalContentAlignment="Stretch">
+                    <Grid x:Name="ToolWorkspace" ColumnSpacing="12" SizeChanged="ToolWorkspace_SizeChanged">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3*"/>
+                            <ColumnDefinition x:Name="ActionsColumn" Width="2*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Border x:Name="InputCard" Style="{StaticResource DiskCardStyle}" Padding="20">
+                            <StackPanel Spacing="16">
+                                <Grid x:Name="PathPanel" ColumnSpacing="14">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource DiskIconTileStyle}">
+                                        <fluent:FluentIcon Icon="FolderOpen" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                                    </Border>
+                                    <Grid Grid.Column="1" ColumnSpacing="10" SizeChanged="PathFields_SizeChanged">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto" MaxWidth="260"/></Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                        <TextBox x:Name="TargetPath" Header="{x:Bind ToolPathLabel}" Style="{StaticResource DiskFieldStyle}"/>
+                                        <toolkit:WrapPanel x:Name="PathPickers" Grid.Column="1" VerticalAlignment="Bottom"
+                                                           HorizontalSpacing="8" VerticalSpacing="8">
+                                            <Button Content="{x:Bind T('Disks_SelectFile')}" Click="SelectFile_Click" Style="{StaticResource DiskActionStyle}"/>
+                                            <Button x:Name="FolderPicker" Content="{x:Bind T('Disks_SelectFolder')}" Click="SelectFolder_Click" Style="{StaticResource DiskActionStyle}"/>
+                                        </toolkit:WrapPanel>
+                                    </Grid>
+                                </Grid>
+                                <ComboBox x:Name="VersionSelector" Header="{x:Bind T('Disks_SelectVersion')}" Style="{StaticResource DiskSelectorStyle}"
+                                          Visibility="{x:Bind ShadowPanel.Visibility, Mode=OneWay}"/>
                                 <StackPanel x:Name="HashPanel" Spacing="12">
                                     <Button x:Name="HashDropArea" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                            MinHeight="86" Padding="16,12" AllowDrop="True" DragOver="HashDragOver" Drop="HashDrop"
-                                            Click="BrowseHashTargets_Click" AutomationProperties.Name="{x:Bind T('Disks_HashDrop')}">
-                                        <StackPanel Spacing="6">
-                                            <fluent:FluentIcon Icon="FolderOpen" FontSize="26" HorizontalAlignment="Center"
+                                            CornerRadius="16" Background="{ThemeResource ControlFillColorSecondaryBrush}" MinHeight="64" Padding="14,10"
+                                            AllowDrop="True" DragOver="HashDragOver" Drop="HashDrop" Click="BrowseHashTargets_Click"
+                                            AutomationProperties.Name="{x:Bind T('Disks_HashDrop')}">
+                                        <Grid ColumnSpacing="10">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <fluent:FluentIcon Icon="FolderOpen" FontSize="20" VerticalAlignment="Center"
                                                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-                                            <TextBlock Text="{x:Bind T('Disks_HashDrop')}" TextWrapping="Wrap" TextAlignment="Center"/>
-                                        </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="{x:Bind T('Disks_HashDrop')}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                        </Grid>
                                     </Button>
                                     <ListView x:Name="HashTargets" MaxHeight="116" SelectionMode="None" Visibility="Collapsed"
                                               AutomationProperties.Name="{x:Bind T('Disks_Path')}">
@@ -58,40 +76,90 @@
                                             </DataTemplate>
                                         </ListView.ItemTemplate>
                                     </ListView>
-                                    <toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                                        <TextBox x:Name="ExpectedHash" Header="{x:Bind T('Disks_ExpectedHash')}" Width="300" MaxLength="128"/>
-                                        <Button x:Name="CalculateHash" Content="{x:Bind T('Disks_CalculateHash')}" VerticalAlignment="Bottom"
-                                                Click="CalculateHash_Click" Style="{StaticResource AccentButtonStyle}" IsEnabled="False"/>
-                                    </toolkit:WrapPanel>
+                                    <TextBox x:Name="ExpectedHash" Header="{x:Bind T('Disks_ExpectedHash')}" MaxLength="128" Style="{StaticResource DiskFieldStyle}"/>
                                 </StackPanel>
-                                <StackPanel x:Name="UsbPanel" Spacing="8">
-                                    <ComboBox x:Name="UsbSelector" Header="{x:Bind T('Disks_UsbDevice')}" HorizontalAlignment="Stretch"/>
-                                    <toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                                        <Button Content="{x:Bind T('Disks_Eject')}" Click="Eject_Click" Style="{StaticResource AccentButtonStyle}"
-                                                IsEnabled="{x:Bind ViewModel.CanWrite, Mode=OneWay}"/>
-                                        <Button Content="{x:Bind T('Button_Refresh')}" Click="Refresh_Click"/>
-                                    </toolkit:WrapPanel>
-                                </StackPanel>
-                                <StackPanel x:Name="OptimizePanel" Spacing="8">
-                                    <ComboBox x:Name="OptimizeVolume" Header="{x:Bind T('Disks_Volume')}" MinWidth="130"/>
-                                    <toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                                        <Button Content="{x:Bind T('Disks_Analyze')}" Click="Analyze_Click" Style="{StaticResource AccentButtonStyle}"/>
-                                        <Button Content="{x:Bind T('Disks_RunOptimize')}" Click="Optimize_Click"
-                                                IsEnabled="{x:Bind ViewModel.CanWrite, Mode=OneWay}"/>
-                                        <Button Content="{x:Bind T('Button_Refresh')}" Click="Refresh_Click"/>
-                                    </toolkit:WrapPanel>
-                                </StackPanel>
+                                <Grid x:Name="UsbPanel" ColumnSpacing="14">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource DiskIconTileStyle}">
+                                        <fluent:FluentIcon Icon="UsbStick" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                                    </Border>
+                                    <ComboBox x:Name="UsbSelector" Grid.Column="1" Header="{x:Bind T('Disks_UsbDevice')}" Style="{StaticResource DiskSelectorStyle}"/>
+                                </Grid>
+                                <Grid x:Name="OptimizePanel" ColumnSpacing="14">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource DiskIconTileStyle}">
+                                        <fluent:FluentIcon Icon="HardDrive" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                                    </Border>
+                                    <ComboBox x:Name="OptimizeVolume" Grid.Column="1" Header="{x:Bind T('Disks_Volume')}" Style="{StaticResource DiskSelectorStyle}"/>
+                                </Grid>
                             </StackPanel>
-                        </ContentControl>
-                        <TextBlock x:Name="ModeMessage" Text="{x:Bind T('Disks_NormalMode')}" TextWrapping="Wrap"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed"/>
-                        <ProgressBar IsIndeterminate="True"
-                                     Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-                        <Button Content="{x:Bind T('Button_Cancel')}" Click="Cancel_Click"
+                        </Border>
+                        <Border x:Name="ActionsCard" Grid.Column="1" Style="{StaticResource DiskCardStyle}" Padding="20">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="{x:Bind T('Disks_Actions')}" Style="{StaticResource SubtitleTextBlockStyle}"
+                                           TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
+                                <StackPanel x:Name="DeletePanel" Spacing="8">
+                                    <Button Content="{x:Bind T('Disks_ListLocks')}" Click="ListLocks_Click" Style="{StaticResource DiskPrimaryActionStyle}"/>
+                                    <toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
+                                        <Button Content="{x:Bind T('Disks_Unlock')}" Click="Unlock_Click" Style="{StaticResource DiskActionStyle}"
+                                                IsEnabled="{x:Bind ViewModel.CanWrite, Mode=OneWay}"/>
+                                        <Button Content="{x:Bind T('Disks_ForceDelete')}" Click="ForceDelete_Click" Style="{StaticResource DiskActionStyle}"
+                                                IsEnabled="{x:Bind ViewModel.CanWrite, Mode=OneWay}"/>
+                                    </toolkit:WrapPanel>
+                                </StackPanel>
+                                <Button x:Name="PermissionsPanel" Content="{x:Bind T('Disks_ResetPermissions')}" Click="RepairPermissions_Click"
+                                        Style="{StaticResource DiskPrimaryActionStyle}" IsEnabled="{x:Bind ViewModel.CanWrite, Mode=OneWay}"/>
+                                <toolkit:WrapPanel x:Name="ShadowPanel" HorizontalSpacing="8" VerticalSpacing="8">
+                                    <Button Content="{x:Bind T('Disks_FindVersions')}" Click="FindVersions_Click" Style="{StaticResource DiskPrimaryActionStyle}"/>
+                                    <Button Content="{x:Bind T('Disks_RestoreCopy')}" Click="RestoreVersion_Click" Style="{StaticResource DiskActionStyle}"
+                                            IsEnabled="{x:Bind ViewModel.CanWrite, Mode=OneWay}"/>
+                                </toolkit:WrapPanel>
+                                <Button x:Name="CalculateHash" Content="{x:Bind T('Disks_CalculateHash')}" Click="CalculateHash_Click"
+                                        Style="{StaticResource DiskPrimaryActionStyle}" IsEnabled="False"
+                                        Visibility="{x:Bind HashPanel.Visibility, Mode=OneWay}"/>
+                                <toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8" Visibility="{x:Bind UsbPanel.Visibility, Mode=OneWay}">
+                                    <Button Content="{x:Bind T('Disks_Eject')}" Click="Eject_Click" Style="{StaticResource DiskPrimaryActionStyle}"
+                                            IsEnabled="{x:Bind ViewModel.CanWrite, Mode=OneWay}"/>
+                                    <Button Content="{x:Bind T('Button_Refresh')}" Click="Refresh_Click" Style="{StaticResource DiskActionStyle}"/>
+                                </toolkit:WrapPanel>
+                                <toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8" Visibility="{x:Bind OptimizePanel.Visibility, Mode=OneWay}">
+                                    <Button Content="{x:Bind T('Disks_Analyze')}" Click="Analyze_Click" Style="{StaticResource DiskPrimaryActionStyle}"/>
+                                    <Button Content="{x:Bind T('Disks_RunOptimize')}" Click="Optimize_Click" Style="{StaticResource DiskActionStyle}"
+                                            IsEnabled="{x:Bind ViewModel.CanWrite, Mode=OneWay}"/>
+                                    <Button Content="{x:Bind T('Button_Refresh')}" Click="Refresh_Click" Style="{StaticResource DiskActionStyle}"/>
+                                </toolkit:WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </ContentControl>
+                <TextBlock x:Name="ModeMessage" Text="{x:Bind T('Disks_NormalMode')}" TextWrapping="Wrap"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" Padding="8,0"/>
+                <Border Style="{StaticResource ScanProgressCardStyle}"
+                        Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <ProgressBar Style="{StaticResource ScanProgressBarStyle}" IsIndeterminate="True" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Content="{x:Bind T('Button_Cancel')}" Click="Cancel_Click" Style="{StaticResource DiskActionStyle}"
                                 Visibility="{x:Bind ViewModel.CanCancel, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-                        <InfoBar IsOpen="{x:Bind ViewModel.HasResult, Mode=OneWay}" IsClosable="False"
+                    </Grid>
+                </Border>
+                <Border x:Name="ResultCard" Style="{StaticResource ScanStatusCardStyle}"
+                        Visibility="{x:Bind ViewModel.HasResult, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="{x:Bind T('Disks_Results')}" Style="{StaticResource SubtitleTextBlockStyle}"
+                                   TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
+                        <InfoBar x:Name="ToolResult" IsClosable="False" BorderThickness="0"
+                                 IsOpen="{x:Bind ViewModel.HasResult, Mode=OneWay}"
                                  Severity="{x:Bind ViewModel.Severity, Mode=OneWay}">
-                            <TextBlock Text="{x:Bind ViewModel.Result, Mode=OneWay}" TextWrapping="Wrap"
+                            <InfoBar.Resources>
+                                <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="Transparent"/>
+                                <SolidColorBrush x:Key="InfoBarSuccessSeverityBackgroundBrush" Color="Transparent"/>
+                                <SolidColorBrush x:Key="InfoBarWarningSeverityBackgroundBrush" Color="Transparent"/>
+                                <SolidColorBrush x:Key="InfoBarErrorSeverityBackgroundBrush" Color="Transparent"/>
+                            </InfoBar.Resources>
+                            <TextBlock Margin="0,10,12,10" Text="{x:Bind ViewModel.Result, Mode=OneWay}" TextWrapping="Wrap"
                                        IsTextSelectionEnabled="True" AutomationProperties.LiveSetting="Polite"/>
                         </InfoBar>
                     </StackPanel>
