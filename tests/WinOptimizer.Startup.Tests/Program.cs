@@ -12,8 +12,10 @@ using Moq;
 using WinOptimizer.Core.Features.AdvancedTools.Experimental;
 using WinOptimizer.Core.Features.Benchmark;
 using WinOptimizer.Core.Features.Common.Enums;
+using WinOptimizer.Core.Features.Common.Events;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
+using WinOptimizer.Core.Features.Customize.Interfaces;
 using WinOptimizer.Core.Features.Disks;
 using WinOptimizer.Core.Features.Extensions;
 using WinOptimizer.Core.Features.Management;
@@ -25,6 +27,8 @@ using WinOptimizer.Infrastructure.Features.Extensions;
 using WinOptimizer.UI.Features.AdvancedTools.ViewModels;
 using WinOptimizer.UI.Features.Benchmark;
 using WinOptimizer.UI.Features.Common.Interfaces;
+using WinOptimizer.UI.Features.Customize.Interfaces;
+using WinOptimizer.UI.Features.Customize.ViewModels;
 using WinOptimizer.UI.Features.Dashboard;
 using WinOptimizer.UI.Features.Disks;
 using WinOptimizer.UI.Features.Extensions;
@@ -32,6 +36,7 @@ using WinOptimizer.UI.Features.Extensions.Notch;
 using WinOptimizer.UI.Features.Extensions.Preview;
 using WinOptimizer.UI.Features.Extensions.ViewModels;
 using WinOptimizer.UI.Features.Management.ViewModels;
+using WinOptimizer.UI.Features.Optimize.Interfaces;
 using WinOptimizer.UI.Features.Optimize.ViewModels;
 using WinOptimizer.UI.Features.Settings.ViewModels;
 using WinOptimizer.UI.Features.Utilities.ViewModels;
@@ -123,6 +128,22 @@ public sealed partial class StartupTestApplication(string resultPath) : WinOptim
         savedWifi.Setup(service => service.ReadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new SavedWifiSnapshot([], ""));
         services.AddSingleton(savedWifi.Object);
         services.AddTransient<NetworkOptimizationViewModel>();
+        services.AddTransient<FeatureOptimizationViewModel>();
+        services.AddTransient<ContextMenuViewModel>();
+        services.AddTransient<ManagementViewModel>();
+        services.AddSingleton(Mock.Of<IWindowsVersionService>());
+        services.AddSingleton(Mock.Of<IContextMenuService>());
+        services.AddSingleton(Mock.Of<IProgramIconSource>());
+        services.AddSingleton(Mock.Of<IConfigReviewService>());
+        services.AddSingleton(Mock.Of<IEventBus>());
+        foreach (var section in OptimizeViewModel.Sections)
+            services.AddSingleton(Mock.Of<IOptimizationFeatureViewModel>(feature =>
+                feature.ModuleId == section.ModuleId && feature.DisplayName == section.DisplayName));
+        foreach (var section in CustomizeViewModel.Sections)
+            services.AddSingleton(Mock.Of<ICustomizationFeatureViewModel>(feature =>
+                feature.ModuleId == section.ModuleId && feature.DisplayName == section.DisplayName));
+        services.AddSingleton<OptimizeViewModel>();
+        services.AddSingleton<CustomizeViewModel>();
         services.AddSingleton<ConnectionViewModel>();
         services.AddTransient<SavedWifiViewModel>();
         var preview = new PreviewSettingsSnapshot(false, false);

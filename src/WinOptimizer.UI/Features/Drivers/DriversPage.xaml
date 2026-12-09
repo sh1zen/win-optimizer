@@ -177,8 +177,8 @@
                                     </Button>
                                 </toolkit:WrapPanel>
                             </StackPanel>
-                            <Image Grid.Column="1" Style="{StaticResource ScanHeroArtworkStyle}" HorizontalAlignment="Right"
-                                   Source="ms-appx:///Assets/Scan/drivers.png"/>
+                            <controls:ScanBannerArtwork Grid.Column="1" Style="{StaticResource ScanHeroArtworkStyle}"
+                                                       AssetName="drivers.png"/>
                         </Grid>
                     </Border>
 

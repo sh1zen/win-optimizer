@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:WinOptimizer.UI.Features.Common.Controls" xmlns:models="using:WinOptimizer.UI.Features.Common.Models" xmlns:converters="using:WinOptimizer.UI.Features.Common.Converters" xmlns:toolkit="using:CommunityToolkit.WinUI.Controls" xmlns:helpers="using:WinOptimizer.UI.Features.Common.Helpers" x:Class="WinOptimizer.UI.Features.Common.Controls.SectionPageView" x:DefaultBindMode="OneWay">
+    xmlns:local="using:WinOptimizer.UI.Features.Common.Controls" xmlns:converters="using:WinOptimizer.UI.Features.Common.Converters" xmlns:toolkit="using:CommunityToolkit.WinUI.Controls" x:Class="WinOptimizer.UI.Features.Common.Controls.SectionPageView" x:DefaultBindMode="OneWay">
     <UserControl.Resources>
         <converters:SectionIconConverter x:Key="SectionIconConverter"/>
         <DataTemplate x:Key="ReviewBadgeTemplate">
@@ -23,32 +23,10 @@
             </local:NavigationCard>
         </DataTemplate>
     </UserControl.Resources>
-    <Grid Style="{StaticResource PageGridStyle}">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <Grid x:Name="HeaderLayout" RowSpacing="{StaticResource PageCardSpacing}">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-            <local:PageHeader Title="{x:Bind ViewModel.PageTitle}" Description="{x:Bind ViewModel.PageDescription}" Icon="{x:Bind Icon, Mode=OneTime}"/>
-            <AutoSuggestBox x:Name="SearchBox" Grid.Row="1" Grid.ColumnSpan="2" HorizontalAlignment="Stretch" PlaceholderText="{x:Bind ViewModel.SearchPlaceholder}" AutomationProperties.Name="{x:Bind ViewModel.SearchPlaceholder}" helpers:AutoSuggestBoxExtensions.PlaceholderEllipsis="True" QueryIcon="Find" Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ItemsSource="{x:Bind ViewModel.SearchSuggestions}" SuggestionChosen="SearchBox_SuggestionChosen" QuerySubmitted="SearchBox_QuerySubmitted">
-                <AutoSuggestBox.ItemTemplate>
-                    <DataTemplate x:DataType="models:SearchSuggestionItem">
-                        <StackPanel Padding="4,2">
-                            <TextBlock Text="{x:Bind SettingName, Mode=OneTime}" TextWrapping="Wrap"/>
-                            <TextBlock Text="{x:Bind SectionDisplayName, Mode=OneTime}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                        </StackPanel>
-                    </DataTemplate>
-                </AutoSuggestBox.ItemTemplate>
-            </AutoSuggestBox>
-        </Grid>
-        <Grid Grid.Row="1">
-            <Grid x:Name="OverviewContent">
-                <ProgressRing IsActive="{x:Bind ViewModel.IsLoading}" Visibility="{x:Bind ViewModel.IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}" Width="48" Height="48"/>
-                <ScrollView Padding="{StaticResource ScrollContentPadding}" x:Name="OverviewScrollView" HorizontalScrollMode="Disabled"
-                            Visibility="{x:Bind ViewModel.IsNotLoading, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <local:UniformWrapPanel x:Name="CardGrid" Style="{StaticResource CatalogGridStyle}"/>
-                </ScrollView>
-            </Grid>
-            <Frame x:Name="InnerContentFrame" Visibility="Collapsed" IsNavigationStackEnabled="False" Navigated="InnerContentFrame_Navigated"/>
-        </Grid>
-    </Grid>
+    <local:CatalogPageView x:Name="Catalog" Title="{x:Bind ViewModel.PageTitle}" Description="{x:Bind ViewModel.PageDescription}"
+                           Icon="{x:Bind Icon, Mode=OneTime}" IsLoading="{x:Bind ViewModel.IsLoading}">
+        <local:CatalogPageView.DetailContent>
+            <Frame x:Name="InnerContentFrame" IsNavigationStackEnabled="False" Navigated="InnerContentFrame_Navigated"/>
+        </local:CatalogPageView.DetailContent>
+    </local:CatalogPageView>
 </UserControl>

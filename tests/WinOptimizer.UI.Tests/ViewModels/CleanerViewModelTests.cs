@@ -775,6 +775,13 @@ public sealed class CleanerViewModelTests : IDisposable
             Assert.InRange(start.ActualHeight, 36, 60);
             var command = Assert.IsAssignableFrom<CommunityToolkit.Mvvm.Input.IAsyncRelayCommand>(start.Command);
             var hero = Assert.IsType<Border>(page.FindName("ScanHero"));
+            var artwork = Assert.IsType<ScanBannerArtwork>(page.FindName("ScanArtwork"));
+            var image = Assert.IsType<Image>(artwork.Content);
+            for (var attempt = 0; attempt < 100 && image.Source is null; attempt++) await Task.Delay(10);
+            page.UpdateLayout();
+            Assert.True(image.ActualWidth > 0);
+            var artworkRight = image.TransformToVisual(hero).TransformPoint(new(image.ActualWidth, 0)).X;
+            Assert.InRange(Math.Abs(hero.ActualWidth - hero.Padding.Right - hero.BorderThickness.Right - artworkRight), 0, 1);
             var areaSummary = Assert.IsType<TextBlock>(page.FindName("SelectedAreaSummary"));
             Assert.Equal(Visibility.Visible, areaSummary.Visibility);
             Assert.Equal(viewModel.CategorySummary, areaSummary.Text);

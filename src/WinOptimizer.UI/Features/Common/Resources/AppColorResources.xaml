@@ -49,6 +49,7 @@
             <SolidColorBrush x:Key="AppSurfaceStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
             <SolidColorBrush x:Key="ScanIllustratedHeroBrush" Color="{ThemeResource SystemColorWindowColor}"/>
             <SolidColorBrush x:Key="ScanIllustratedHeroStroke" Color="{ThemeResource SystemColorWindowTextColor}"/>
+            <SolidColorBrush x:Key="ScanArtworkAccentBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
             <SolidColorBrush x:Key="AccentSelectionBackgroundBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
             <SolidColorBrush x:Key="AccentSelectionForegroundBrush" Color="{ThemeResource SystemColorHighlightTextColor}"/>
             <SolidColorBrush x:Key="PageIconBackgroundBrush" Color="{ThemeResource SystemColorHighlightColor}"/>

@@ -79,7 +79,8 @@
                                     Command="{x:Bind ViewModel.RunCommand}" CommandParameter="Diagnosis" Style="{StaticResource ScanHeroActionStyle}"
                                     AutomationProperties.Name="{x:Bind ViewModel.DiagnosisLabel, Mode=OneWay}"/>
                         </StackPanel>
-                        <Image Grid.Column="1" Style="{StaticResource ScanHeroArtworkStyle}" Source="ms-appx:///Assets/Scan/repair.png"/>
+                        <common:ScanBannerArtwork Grid.Column="1" Style="{StaticResource ScanHeroArtworkStyle}"
+                                                 AssetName="repair.png"/>
                     </Grid>
                 </Border>
 

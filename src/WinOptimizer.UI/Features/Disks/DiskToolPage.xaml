@@ -18,11 +18,8 @@
                         </Grid.ColumnDefinitions>
                         <common:PageHeader x:Name="ToolHeader" VerticalAlignment="Center"
                                            Icon="{x:Bind ToolIcon}" Title="{x:Bind ToolTitle}" Description="{x:Bind ToolDescription}"/>
-                        <Image x:Name="ToolArtwork" Grid.Column="1" Style="{StaticResource ScanHeroArtworkStyle}">
-                            <Image.Source>
-                                <BitmapImage UriSource="ms-appx:///Assets/Scan/disks.png" DecodePixelWidth="720"/>
-                            </Image.Source>
-                        </Image>
+                        <common:ScanBannerArtwork x:Name="ToolArtwork" Grid.Column="1" Style="{StaticResource ScanHeroArtworkStyle}"
+                                                 AssetName="disks.png"/>
                     </Grid>
                 </Border>
                 <ContentControl IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}" HorizontalContentAlignment="Stretch">

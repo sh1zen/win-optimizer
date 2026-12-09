@@ -148,7 +148,8 @@
                             <Button x:Name="StartScanButton" Content="{x:Bind ViewModel.ScanLabel, Mode=OneWay}"
                                     Command="{x:Bind ViewModel.ScanCommand}" Style="{StaticResource ScanHeroActionStyle}"/>
                         </StackPanel>
-                        <Image Grid.Column="1" Style="{StaticResource ScanHeroArtworkStyle}" Source="ms-appx:///Assets/Scan/cleaner.png"/>
+                        <controls:ScanBannerArtwork x:Name="ScanArtwork" Grid.Column="1" Style="{StaticResource ScanHeroArtworkStyle}"
+                                                   AssetName="cleaner.png"/>
                     </Grid>
                 </Border>
 

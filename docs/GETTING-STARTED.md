@@ -38,7 +38,8 @@ field to open the first result. Press **Esc** or select **Close** to return to t
 5. Confirm the operation.
 6. Follow progress on the page or open the task icon in the title bar.
 
-Use the search suggestions in **Optimize** and **Customize** to find settings.
+Use **Search the program** to find **Optimize** and **Customize** settings and
+**Control** tools.
 Select **ⓘ** or press **Ctrl+D** to examine registry values, scripts, and
 dependencies for a setting. Select **Close**, or press **Esc** or **Ctrl+D** to
 close the details.

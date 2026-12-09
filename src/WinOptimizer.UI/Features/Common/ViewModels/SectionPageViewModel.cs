@@ -1,8 +1,6 @@
-using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.UI.Features.Common.Interfaces;
-using WinOptimizer.UI.Features.Common.Models;
 
 namespace WinOptimizer.UI.Features.Common.ViewModels;
 
@@ -30,9 +28,6 @@ public abstract partial class SectionPageViewModel<TSectionInfo> : ObservableObj
     [ObservableProperty]
     public partial string CurrentSectionKey { get; set; }
 
-    [ObservableProperty]
-    public partial ObservableCollection<SearchSuggestionItem> SearchSuggestions { get; set; }
-
     /// <summary>Localization key for the page title (e.g., "Category_Optimize_Title").</summary>
     protected abstract string PageTitleKey { get; }
 
@@ -47,7 +42,6 @@ public abstract partial class SectionPageViewModel<TSectionInfo> : ObservableObj
 
     public string PageTitle => _localizationService.GetString(PageTitleKey);
     public string PageDescription => _localizationService.GetString(PageDescriptionKey);
-    public string SearchPlaceholder => _localizationService.GetString("Common_Search_Placeholder") ?? "Type here to search...";
     public bool IsNotLoading => !IsLoading;
     public bool IsInDetailPage => CurrentSectionKey != "Overview";
 
@@ -77,7 +71,6 @@ public abstract partial class SectionPageViewModel<TSectionInfo> : ObservableObj
 
         _viewModelBySectionKey = new Dictionary<string, ISettingsFeatureViewModel>();
 
-        SearchSuggestions = new ObservableCollection<SearchSuggestionItem>();
         IsLoading = true;
         CurrentSectionKey = "Overview";
         SearchText = string.Empty;
@@ -119,7 +112,6 @@ public abstract partial class SectionPageViewModel<TSectionInfo> : ObservableObj
     {
         OnPropertyChanged(nameof(PageTitle));
         OnPropertyChanged(nameof(PageDescription));
-        OnPropertyChanged(nameof(SearchPlaceholder));
     }
 
     public async Task InitializeAsync()
@@ -172,41 +164,6 @@ public abstract partial class SectionPageViewModel<TSectionInfo> : ObservableObj
         return _viewModelBySectionKey.GetValueOrDefault(sectionKey);
     }
 
-    private void UpdateSearchSuggestions(string searchText)
-    {
-        SearchSuggestions.Clear();
-
-        if (string.IsNullOrWhiteSpace(searchText) || searchText.Length < 2)
-            return;
-
-        var searchLower = searchText.ToLowerInvariant();
-        var currentViewModel = GetSectionViewModel(CurrentSectionKey);
-
-        foreach (var section in SectionDefinitions)
-        {
-            var viewModel = GetSectionViewModel(section.Key);
-            if (viewModel == null || viewModel == currentViewModel)
-                continue;
-
-            foreach (var setting in viewModel.Settings)
-            {
-                if (setting.Name?.ToLowerInvariant().Contains(searchLower) == true ||
-                    setting.Description?.ToLowerInvariant().Contains(searchLower) == true)
-                {
-                    SearchSuggestions.Add(new SearchSuggestionItem(
-                        setting.Name ?? "Unknown",
-                        section.Key,
-                        viewModel.DisplayName,
-                        section.IconGlyphKey
-                    ));
-
-                    if (SearchSuggestions.Count >= 5)
-                        return;
-                }
-            }
-        }
-    }
-
     partial void OnIsLoadingChanged(bool value)
     {
         OnPropertyChanged(nameof(IsNotLoading));
@@ -243,7 +200,6 @@ public abstract partial class SectionPageViewModel<TSectionInfo> : ObservableObj
             }
         }
 
-        UpdateSearchSuggestions(value);
         OnPropertyChanged(nameof(HasNoSearchResults));
     }
 }

@@ -58,8 +58,8 @@
                                 Visibility="Collapsed" Style="{StaticResource DiskActionStyle}"/>
                     </toolkit:WrapPanel>
                 </StackPanel>
-                <Image x:Name="ScanArtwork" Grid.Column="1" Style="{StaticResource ScanHeroArtworkStyle}" MaxHeight="140"
-                       Source="ms-appx:///Assets/Scan/recovery.png"/>
+                <common:ScanBannerArtwork x:Name="ScanArtwork" Grid.Column="1" Style="{StaticResource ScanHeroArtworkStyle}" MaxHeight="140"
+                                         AssetName="recovery.png"/>
             </Grid>
         </Border>
 

@@ -15,6 +15,9 @@ embed the ICO.
 
 ## Interface artwork
 
+Each banner illustration uses one PNG. The app applies the selected accent hue
+at runtime and preserves transparency.
+
 The Disks tool banner uses `Scan/disks.png`. ImageGen generated the original
 illustration for win-optimizer.
 

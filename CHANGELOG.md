@@ -13,6 +13,7 @@
 
 ### Changed
 
+- Use title-bar search and place the cards directly below the heading in Optimize, Control, and Customize.
 - Open Stats and Saved Wi-Fi passwords from icon buttons in the Internet header. Use the app's Back button to return.
 - Show Stats before loading traffic data and request the usage history in fewer Windows calls.
 - Preload the saved Stats chart from Internet. Show it while Windows refreshes the history each time Stats opens.
@@ -28,6 +29,7 @@
 
 ### Fixed
 
+- Align scan and disk tool illustrations to the end of their banners. Recolor the artwork when the app accent changes.
 - Update illustrated banner backgrounds and outlines when the app color changes.
 - Accept File Explorer drops on the SHA-256 page when the app runs as administrator.
 

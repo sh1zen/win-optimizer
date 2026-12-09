@@ -269,10 +269,11 @@ Page stacks use `PageCardSpacing` between visible blocks. Inline notices leave t
 layout when closed. `SettingsCardStackPanel` also skips zero-height item containers
 in grouped settings lists so search filtering keeps the same card spacing.
 
-Optimize, Control, Customize, Advanced Tools, and Extensions use the available
-width for their overview tiles. `SectionPageView` puts settings categories and
-shortcuts in the same grid. Extensions keeps each switch on its tile and shows
-extension errors below the grid.
+Optimize, Control, and Customize use `CatalogPageView` for the heading and
+top-aligned, scrollable card grid. `SectionPageView` supplies settings categories,
+shortcuts, and detail navigation for Optimize and Customize. Advanced Tools and
+Extensions also use the available width for their overview tiles. Extensions keeps
+each switch on its tile and shows extension errors below the grid.
 
 ## App inventory and sorting
 
@@ -400,9 +401,12 @@ parsing and progress formatting.
 Cleaner, Drivers, Security, Repair, and File Recovery use a full-width
 illustrated WinUI banner for scan actions. Options, maintenance tools, volumes,
 or results follow the banner. Each feature shows its status and statistics
-in the banner or with the controls and results they describe. Shared styles
-use the application theme. `AppColorResources` updates the banner gradient and
-outline when the accent changes. The UI project ships the illustrations with the app.
+in the banner or with the controls and results they describe.
+`ScanBannerArtwork` uses the shared trailing-edge alignment for these banners
+and Disks tool headers. Each illustration has one packaged PNG. The control
+decodes it on load and applies the current accent hue to its pixels. The
+recoloring preserves transparency and shading. `AppColorResources` supplies
+the live accent brush, banner gradient, and outline.
 
 ## Cleaner
 
@@ -933,7 +937,8 @@ its completed summary for 30 seconds across cached page visits. The full invento
 keeps its own snapshot. `DashboardPage` owns the visible sampling session. Its
 reader collects CPU and memory counters, and metric gauges publish changes at
 their displayed precision. Quick actions use the shell journal.
-The shell title bar hosts `ProgramSearch` across pages. It presents results over
+The shell title bar hosts `ProgramSearch` across pages. It provides search from
+the Optimize, Control, and Customize overviews. It presents results over
 the shell content with an in-app acrylic backdrop. `ProgramSearchService` builds
 the on-demand index from installed translations, registered Windows settings and
 localized tool destinations. Results use the

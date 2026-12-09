@@ -299,8 +299,8 @@
                                         Command="{x:Bind ViewModel.DeepScanCommand}" Padding="18,7" MinHeight="36" CornerRadius="18"/>
                             </toolkit:WrapPanel>
                         </StackPanel>
-                        <Image x:Name="ScanArtwork" Grid.Column="1" Style="{StaticResource ScanHeroArtworkStyle}"
-                               Source="ms-appx:///Assets/Scan/security.png"/>
+                        <common:ScanBannerArtwork x:Name="ScanArtwork" Grid.Column="1" Style="{StaticResource ScanHeroArtworkStyle}"
+                                                 AssetName="security.png"/>
                     </Grid>
                 </Border>
                 <StackPanel x:Name="ScanOptions" Spacing="{StaticResource PageCardSpacing}">

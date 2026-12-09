@@ -31,7 +31,8 @@ public sealed class SectionNavigationTests
         {
             frame.Navigate(typeof(NavigationSectionPage));
             var page = Assert.IsType<NavigationSectionPage>(frame.Content);
-            var panel = Assert.IsType<UniformWrapPanel>(page.Sections.FindName("CardGrid"));
+            var catalog = Assert.IsType<CatalogPageView>(page.Sections.FindName("Catalog"));
+            var panel = Assert.IsType<UniformWrapPanel>(catalog.FindName("CardGrid"));
             window.Activate();
             await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask);
             var cards = panel.Children.Cast<NavigationCard>().ToArray();

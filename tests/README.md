@@ -41,6 +41,8 @@ and scenarios. `NUGET_PACKAGES` selects the cache; otherwise the user cache is u
 Startup and Software & Apps share `NativeTestCases` for fact/inline-data execution
 and fixture disposal on the WinUI dispatcher.
 The application owns Windows App SDK runtime initialization for these hosts.
+The Startup host opens Optimize, Control, and Customize from title-bar search.
+It checks the heading-to-card spacing at desktop and compact widths.
 The Startup host checks Dashboard drive readings on navigation and Refresh.
 It checks navigation from Internet to Stats and Saved Wi-Fi, including shell
 Back from each page. The Network host checks that the two Internet header icons
@@ -59,7 +61,9 @@ The Startup host checks column alignment, row density,
 and the display of event log results at desktop and compact widths.
 The Startup, Security, and Windows servicing hosts exercise
 scan commands and full-width banners in Cleaner, Drivers, Security, Repair,
-and File Recovery. The Startup host checks drive capacity labels, scrolling
+and File Recovery. These hosts check the trailing artwork alignment. The
+Windows servicing host also checks live recoloring and preserved artwork alpha
+in light and dark themes. The Startup host checks drive capacity labels, scrolling
 results, and selection bar spacing at compact and desktop widths. The Security
 host checks the scan actions and category cards at compact and desktop widths.
 The Windows servicing host checks the order of

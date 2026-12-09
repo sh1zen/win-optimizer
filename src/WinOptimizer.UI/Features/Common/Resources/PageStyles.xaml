@@ -92,12 +92,13 @@
         <Setter Property="BorderBrush" Value="{ThemeResource ScanIllustratedHeroStroke}"/>
         <Setter Property="Padding" Value="22,16"/>
     </Style>
-    <Style x:Key="ScanHeroArtworkStyle" TargetType="Image">
+    <Style x:Key="ScanHeroArtworkStyle" TargetType="common:ScanBannerArtwork">
         <Setter Property="MaxWidth" Value="352"/>
         <Setter Property="MaxHeight" Value="158"/>
-        <Setter Property="Stretch" Value="Uniform"/>
-        <Setter Property="HorizontalAlignment" Value="Center"/>
+        <Setter Property="AccentBrush" Value="{ThemeResource ScanArtworkAccentBrush}"/>
+        <Setter Property="HorizontalAlignment" Value="Right"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="IsTabStop" Value="False"/>
         <Setter Property="IsHitTestVisible" Value="False"/>
         <Setter Property="AutomationProperties.AccessibilityView" Value="Raw"/>
     </Style>

@@ -30,9 +30,11 @@ using WinOptimizer.UI.Features.Common.Controls;
 using WinOptimizer.UI.Features.Common.Interfaces;
 using WinOptimizer.UI.Features.Common.Resources;
 using WinOptimizer.UI.Features.Common.Models;
+using WinOptimizer.UI.Features.Customize;
 using WinOptimizer.UI.Features.Dashboard;
 using WinOptimizer.UI.Features.Disks;
 using WinOptimizer.UI.Features.Management;
+using WinOptimizer.UI.Features.Optimize;
 using WinOptimizer.UI.Features.Optimize.Pages;
 using WinOptimizer.UI.Features.Settings.ViewModels;
 using WinOptimizer.UI.Features.Utilities;
@@ -1079,6 +1081,44 @@ public sealed class StartupPresentationTests
             await WaitUntilAsync(() => overlay.Visibility == Visibility.Collapsed);
             Assert.Same(currentPage, frame.Content);
             Assert.Empty(input.Text);
+
+            var scale = shell.XamlRoot.RasterizationScale;
+            var cardSpacing = (double)Microsoft.UI.Xaml.Application.Current.Resources["PageCardSpacing"];
+            foreach (var (pageType, query, cardCount) in new[]
+            {
+                (typeof(OptimizePage), "Nav_Optimize", 8),
+                (typeof(CustomizePage), "Nav_Customize", 5),
+                (typeof(ManagementPage), "Nav_Management", 5)
+            })
+            {
+                await NavigateAsync(pageType, () =>
+                {
+                    search.Text = query;
+                    Invoke(new ButtonAutomationPeer(queryButton));
+                });
+                var page = Assert.IsAssignableFrom<Page>(frame.Content);
+                await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(5));
+                var catalog = Assert.Single(Descendants(page).OfType<CatalogPageView>());
+                Assert.DoesNotContain(Descendants(page), element => element is AutoSuggestBox);
+                Assert.Equal(cardCount, catalog.Cards.Count);
+                var header = Assert.IsType<PageHeader>(catalog.FindName("Header"));
+                var firstCard = Assert.IsType<NavigationCard>(catalog.Cards[0]);
+                foreach (var width in new[] { 1050, 480 })
+                {
+                    window.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32((int)(width * scale), (int)(760 * scale)));
+                    await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(5));
+                    var firstCardY = firstCard.TransformToVisual(header).TransformPoint(default).Y;
+                    Assert.Equal(header.ActualHeight + cardSpacing, firstCardY, 1);
+                }
+            }
+
+            await NavigateAsync(typeof(HostsEditorPage), () =>
+            {
+                search.Text = "Utilities_Hosts";
+                Invoke(new ButtonAutomationPeer(queryButton));
+            });
+            frame.GoBack();
+            Assert.IsType<ManagementPage>(frame.Content);
         }
         finally { window.Close(); }
     }
@@ -1469,7 +1509,8 @@ public sealed class StartupPresentationTests
                             Assert.IsAssignableFrom<FrameworkElement>(detail.FindName(panel)).Visibility);
                     var toolViewport = Assert.IsType<ScrollView>(toolPage.FindName("PageScroll"));
                     var banner = Assert.IsType<Border>(toolPage.FindName("ToolBanner"));
-                    var artwork = Assert.IsType<Image>(toolPage.FindName("ToolArtwork"));
+                    var artwork = Assert.IsType<ScanBannerArtwork>(toolPage.FindName("ToolArtwork"));
+                    var image = Assert.IsType<Image>(artwork.Content);
                     var inputCard = Assert.IsType<Border>(toolPage.FindName("InputCard"));
                     var actionsCard = Assert.IsType<Border>(toolPage.FindName("ActionsCard"));
                     var workspace = Assert.IsType<Grid>(toolPage.FindName("ToolWorkspace"));
@@ -1488,7 +1529,9 @@ public sealed class StartupPresentationTests
 
                     if (tools[index].panel == "DeletePanel")
                     {
-                        await WaitUntilAsync(() => artwork.Source is BitmapImage { PixelWidth: > 0 } && artwork.ActualHeight > 0);
+                        await WaitUntilAsync(() => image.Source is WriteableBitmap { PixelWidth: > 0 } && image.ActualHeight > 0);
+                        var artworkRight = image.TransformToVisual(banner).TransformPoint(new(image.ActualWidth, 0)).X;
+                        Assert.InRange(Math.Abs(banner.ActualWidth - banner.Padding.Right - banner.BorderThickness.Right - artworkRight), 0, 1);
                         Assert.Equal("Disks_FilePath", Assert.IsType<TextBox>(toolPage.FindName("TargetPath")).Header);
                     }
                     if (tools[index].panel == "PermissionsPanel")
@@ -1768,7 +1811,8 @@ public sealed class StartupPresentationTests
             var recover = Assert.IsType<Button>(page.FindName("Recover"));
             var hero = Assert.IsType<Border>(page.FindName("ScanHero"));
             var progress = Assert.IsType<Border>(page.FindName("ProgressTrack"));
-            var artwork = Assert.IsType<Image>(page.FindName("ScanArtwork"));
+            var artwork = Assert.IsType<ScanBannerArtwork>(page.FindName("ScanArtwork"));
+            var image = Assert.IsType<Image>(artwork.Content);
             var volumeChooser = Assert.IsType<Grid>(page.FindName("VolumeChooser"));
             var results = Assert.IsType<Border>(page.FindName("Results"));
             var statistics = Assert.IsType<Border>(page.FindName("ScanStatistics"));
@@ -1810,8 +1854,10 @@ public sealed class StartupPresentationTests
                 page.UpdateLayout();
                 if (width > 620)
                 {
-                    await UntilAsync(() => artwork.Source is BitmapImage { PixelWidth: > 0 } && artwork.ActualHeight > 0);
+                    await UntilAsync(() => image.Source is WriteableBitmap { PixelWidth: > 0 } && image.ActualHeight > 0);
                     Assert.InRange(artwork.ActualHeight, 1, 140);
+                    var artworkRight = image.TransformToVisual(hero).TransformPoint(new(image.ActualWidth, 0)).X;
+                    Assert.InRange(Math.Abs(hero.ActualWidth - hero.Padding.Right - hero.BorderThickness.Right - artworkRight), 0, 1);
                 }
                 else Assert.Equal(Visibility.Collapsed, artwork.Visibility);
                 var container = Assert.IsType<ListViewItem>(sourceList.ContainerFromIndex(1));

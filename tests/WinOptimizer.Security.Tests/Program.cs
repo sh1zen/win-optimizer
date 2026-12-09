@@ -108,15 +108,11 @@ public sealed partial class SecurityTestApplication(string outputDirectory) : Wi
             var scan = (Button)page.FindName("ScanButton");
             var deepScan = (Button)page.FindName("DeepScanButton");
             var hero = Assert.IsType<Border>(page.FindName("ScanHero"));
-            var artwork = Assert.IsType<Image>(page.FindName("ScanArtwork"));
+            var artwork = Assert.IsType<ScanBannerArtwork>(page.FindName("ScanArtwork"));
+            var image = Assert.IsType<Image>(artwork.Content);
             var options = Assert.IsType<StackPanel>(page.FindName("ScanOptions"));
-            if (Assert.IsType<BitmapImage>(artwork.Source).PixelWidth == 0)
-            {
-                var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                artwork.ImageOpened += (_, _) => loaded.TrySetResult();
-                artwork.ImageFailed += (_, error) => loaded.TrySetException(new InvalidOperationException(error.ErrorMessage));
-                await loaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            }
+            for (var attempt = 0; attempt < 100 && image.Source is null; attempt++) await Task.Delay(10);
+            Assert.True(Assert.IsType<WriteableBitmap>(image.Source).PixelWidth > 0);
             foreach (var width in new[] { 480, 1100 })
             {
                 window.AppWindow.ResizeClient(new SizeInt32(width, 900));
@@ -129,8 +125,10 @@ public sealed partial class SecurityTestApplication(string outputDirectory) : Wi
                 Assert.True(scan.IsEnabled);
                 Assert.True(deepScan.IsEnabled);
                 Assert.True(scan.ActualWidth > 0);
-                Assert.True(artwork.ActualWidth > 0);
-                Assert.True(artwork.TransformToVisual(scan).TransformPoint(default).X >= scan.ActualWidth);
+                Assert.True(image.ActualWidth > 0);
+                Assert.True(image.TransformToVisual(scan).TransformPoint(default).X >= scan.ActualWidth);
+                var artworkRight = image.TransformToVisual(hero).TransformPoint(new(image.ActualWidth, 0)).X;
+                Assert.InRange(Math.Abs(hero.ActualWidth - hero.Padding.Right - hero.BorderThickness.Right - artworkRight), 0, 1);
                 Assert.True(deepScan.ActualWidth > 0);
                 Assert.InRange(scan.ActualHeight, 36, 60);
                 Assert.InRange(deepScan.ActualHeight, 36, 60);

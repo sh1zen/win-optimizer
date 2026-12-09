@@ -9,14 +9,13 @@ using WinOptimizer.Core.Features.Common.Events.Settings;
 using WinOptimizer.Core.Features.Common.Events.UI;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Localization;
-using WinOptimizer.UI.Features.Common.Helpers;
 using WinOptimizer.UI.Features.Common.Interfaces;
 using WinOptimizer.UI.Features.Common.Models;
 using WinOptimizer.UI.Features.Common.ViewModels;
 
 namespace WinOptimizer.UI.Features.Common.Controls;
 
-/// <summary>Constructs section pages, owning their shared search, navigation, cards and presentation subscriptions.</summary>
+/// <summary>Supplies settings categories and their navigation to the shared catalog layout.</summary>
 public sealed partial class SectionPageView : UserControl
 {
     private IConfigReviewService _review = null!;
@@ -35,14 +34,9 @@ public sealed partial class SectionPageView : UserControl
     public Icon Icon { get; private set; }
 
     /// <summary>Lets each section owner place shortcuts after its settings categories in the same grid.</summary>
-    public UIElementCollection OverviewCards => CardGrid.Children;
+    public UIElementCollection OverviewCards => Catalog.Cards;
 
-    public SectionPageView()
-    {
-        InitializeComponent();
-        PageScrollHelper.Attach(this, OverviewScrollView);
-        SizeChanged += OnSizeChanged;
-    }
+    public SectionPageView() => InitializeComponent();
 
     /// <summary>Receives the page's catalogue and dependencies explicitly before its first load.</summary>
     public void Configure(ISectionPageViewModel viewModel, IEnumerable<SectionPageRoute> routes, Icon icon,
@@ -105,7 +99,7 @@ public sealed partial class SectionPageView : UserControl
         ViewModel.OnNavigatedFrom();
     }
 
-    /// <summary>Routes suggestions and category clicks through the same detail-navigation path.</summary>
+    /// <summary>Routes category selection through the shell journal.</summary>
     public void NavigateToSection(string sectionKey, string? searchText = null)
     {
         _navigate(new SectionPageNavigation(sectionKey, searchText));
@@ -149,12 +143,7 @@ public sealed partial class SectionPageView : UserControl
     }
 
     /// <summary>Shows the selected detail page or the category overview.</summary>
-    private void UpdateContentVisibility()
-    {
-        bool detail = ViewModel.IsInDetailPage;
-        OverviewContent.Visibility = detail ? Visibility.Collapsed : Visibility.Visible;
-        InnerContentFrame.Visibility = detail ? Visibility.Visible : Visibility.Collapsed;
-    }
+    private void UpdateContentVisibility() => Catalog.ShowDetail(ViewModel.IsInDetailPage);
 
     private void RefreshPresentation(bool applySearch)
     {
@@ -203,28 +192,5 @@ public sealed partial class SectionPageView : UserControl
         {
             NavigateToSection(item.Key);
         }
-    }
-
-    private void SearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
-    {
-        if (args.SelectedItem is SearchSuggestionItem suggestion) NavigateToSection(suggestion.SectionKey, suggestion.SettingName);
-    }
-
-    private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
-    {
-        if (args.ChosenSuggestion is SearchSuggestionItem suggestion) NavigateToSection(suggestion.SectionKey, suggestion.SettingName);
-    }
-
-    /// <summary>Places search below the heading when the page's own width cannot fit both.</summary>
-    private void OnSizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        bool wide = e.NewSize.Width >= 800;
-        HeaderLayout.RowSpacing = wide ? 0 : (double)Microsoft.UI.Xaml.Application.Current.Resources["PageCardSpacing"];
-        Grid.SetRow(SearchBox, wide ? 0 : 1);
-        Grid.SetColumn(SearchBox, wide ? 1 : 0);
-        Grid.SetColumnSpan(SearchBox, wide ? 1 : 2);
-        SearchBox.Width = wide ? 260 : double.NaN;
-        SearchBox.Margin = wide ? new Thickness(24, 0, 0, 0) : new Thickness(0);
-        SearchBox.VerticalAlignment = VerticalAlignment.Center;
     }
 }

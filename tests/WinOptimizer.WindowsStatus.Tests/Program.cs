@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -12,6 +13,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Moq;
 using Windows.Graphics;
 using WinOptimizer.Core.Features.Common.Interfaces;
@@ -394,6 +396,10 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
             await WaitForLoadedAsync(page);
             primary = PrimaryButton(page, strings);
             var hero = Assert.IsType<Border>(page.FindName("ScanHero"));
+            var artwork = Assert.Single(Assert.IsType<Grid>(hero.Child).Children.OfType<ScanBannerArtwork>());
+            var image = Assert.IsType<Image>(artwork.Content);
+            for (var attempt = 0; attempt < 100 && image.Source is null; attempt++) await Task.Delay(10);
+            var bitmap = Assert.IsType<WriteableBitmap>(image.Source);
             var card = Assert.IsType<Border>(page.FindName("CleanupCard"));
             var refresh = Assert.IsType<Button>(page.FindName("RefreshComponentStoreButton"));
             var cleanup = Assert.IsType<Button>(page.FindName("CleanupWindowsButton"));
@@ -417,6 +423,8 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
                 await Task.Delay(100);
                 shell.UpdateLayout();
                 AssertFillsViewport(hero, body, 16);
+                var artworkRight = image.TransformToVisual(hero).TransformPoint(new(image.ActualWidth, 0)).X;
+                Assert.InRange(Math.Abs(hero.ActualWidth - hero.Padding.Right - hero.BorderThickness.Right - artworkRight), 0, 1);
                 AssertFillsViewport(card, body, 16);
                 AssertControlInside(primary, hero);
                 Assert.True(card.TransformToVisual(hero).TransformPoint(default).Y >= hero.ActualHeight);
@@ -430,7 +438,7 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
                 Assert.InRange(Math.Abs(refreshPosition.Y - card.BorderThickness.Top - card.Padding.Top), 0, 1);
                 AssertControlInside(cleanup, card);
                 if (width == 1100 && sidebarWidth == 48)
-                    CheckBannerAccent(hero, colors);
+                    CheckBannerAccent(hero, artwork, bitmap, colors);
                 if (width == 480 && sidebarWidth == 80)
                     await CheckGuidanceAsync(guidance, strings, theme);
             }
@@ -774,14 +782,15 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
         Assert.InRange(origin.Y, 0, surface.ActualHeight - control.ActualHeight + 1);
     }
 
-    /// <summary>Checks that arranged content fills the viewport inside its reserved scrollbar inset.</summary>
-    private static void CheckBannerAccent(Border hero, AppColorResources colors)
+    /// <summary>Checks live recoloring of the banner surface and packaged artwork.</summary>
+    private static void CheckBannerAccent(Border hero, ScanBannerArtwork artwork, WriteableBitmap bitmap, AppColorResources colors)
     {
         if (new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
         {
             var palette = Assert.IsType<ResourceDictionary>(colors.ThemeDictionaries["HighContrast"]);
             Assert.Same(palette["ScanIllustratedHeroBrush"], hero.Background);
             Assert.Same(palette["ScanIllustratedHeroStroke"], hero.BorderBrush);
+            Assert.Same(palette["ScanArtworkAccentBrush"], artwork.AccentBrush);
             return;
         }
 
@@ -793,6 +802,9 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
             var purpleStops = gradient.GradientStops.Select(stop => stop.Color).ToArray();
             var purpleStroke = stroke.Color;
             Assert.True(purpleStops[^1].B > purpleStops[^1].G);
+            var purple = bitmap.PixelBuffer.ToArray();
+            var highlight = Enumerable.Range(0, purple.Length / 4).Select(pixel => pixel * 4)
+                .First(offset => purple[offset + 3] == 255 && purple[offset] - purple[offset + 1] > 32);
 
             colors.Apply(AppColor.Green);
             Assert.Same(gradient, hero.Background);
@@ -802,6 +814,11 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
             var green = gradient.GradientStops[^1].Color;
             Assert.True(green.G > green.R && green.G > green.B);
             Assert.NotEqual(purpleStroke, stroke.Color);
+            var (lightAccent, darkAccent) = AppColorResources.ColorsFor(AppColor.Green);
+            Assert.Equal(artwork.ActualTheme == ElementTheme.Light ? lightAccent : darkAccent, artwork.AccentBrush!.Color);
+            var greenPixels = bitmap.PixelBuffer.ToArray();
+            Assert.True(greenPixels[highlight + 1] > greenPixels[highlight] && greenPixels[highlight + 1] > greenPixels[highlight + 2]);
+            Assert.True(Enumerable.Range(0, purple.Length / 4).All(pixel => purple[pixel * 4 + 3] == greenPixels[pixel * 4 + 3]));
         }
         finally { colors.Apply(AppColor.Blue); }
     }

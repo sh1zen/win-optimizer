@@ -316,7 +316,6 @@ public class SectionPageViewModelTests : IDisposable
         // Assert
         raisedProperties.Should().Contain(nameof(vm.PageTitle));
         raisedProperties.Should().Contain(nameof(vm.PageDescription));
-        raisedProperties.Should().Contain(nameof(vm.SearchPlaceholder));
     }
 
     [Fact]

@@ -24,6 +24,7 @@ public sealed partial class AppColorResources : ResourceDictionary
         {
             var dictionary = (ResourceDictionary)ThemeDictionaries[theme];
             dictionary["AccentSelectionForegroundBrush"] = dictionary["AccentTextFillColorPrimaryBrush"];
+            dictionary["ScanArtworkAccentBrush"] = dictionary["AccentFillColorDefaultBrush"];
 
             // Give native transitions opaque endpoints to avoid flashing as both color and opacity change.
             var interactionTheme = (ResourceDictionary)interactionPalette.ThemeDictionaries[theme];
