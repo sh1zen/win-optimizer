@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [v26.12.09] - 2026-12-09
+
 ### Added
 
 - Show circular download progress in the app update toast.
