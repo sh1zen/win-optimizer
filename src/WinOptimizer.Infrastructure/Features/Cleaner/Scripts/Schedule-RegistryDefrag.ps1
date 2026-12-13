@@ -34,7 +34,7 @@ function Assert-BootSequenceAvailable {
     if (-not $loader.ReturnValue -or $loader.Element.String -notmatch '\\winload\.(efi|exe)$') {
         throw 'Cannot identify the Windows boot loader.'
     }
-    return $Matches[1]
+    return [pscustomobject]@{ Id = $currentId; Extension = $Matches[1] }
 }
 
 function New-ProtectedDirectory([string]$Path) {
@@ -84,7 +84,7 @@ try {
     if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -or $env:PROCESSOR_ARCHITEW6432) {
         throw 'Offline registry compaction requires x64 Windows.'
     }
-    $extension = Assert-BootSequenceAvailable
+    $windowsLoader = Assert-BootSequenceAvailable
     $adk = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Windows Kits\10\Assessment and Deployment Kit'
     $pe = Join-Path $adk 'Windows Preinstallation Environment\amd64'
     $source = Join-Path $pe 'en-us\winpe.wim'
@@ -146,9 +146,9 @@ try {
     if ($cancelSignal.WaitOne(0)) { throw [OperationCanceledException]::new() }
 
     $peSystem = Join-Path $mount 'Windows\System32'
-    $loaderPath = "\Windows\System32\Boot\winload.$extension"
+    $loaderPath = "\Windows\System32\Boot\winload.$($windowsLoader.Extension)"
     if (-not [IO.File]::Exists((Join-Path $mount $loaderPath.TrimStart('\')))) {
-        $loaderPath = "\Windows\System32\winload.$extension"
+        $loaderPath = "\Windows\System32\winload.$($windowsLoader.Extension)"
         if (-not [IO.File]::Exists((Join-Path $mount $loaderPath.TrimStart('\')))) {
             throw 'The Windows PE image lacks a compatible boot loader.'
         }
@@ -209,16 +209,18 @@ public static class WinOptimizerRegistryDefrag
     }
 
     // A same-volume rename replaces the destination without a delete/recreate interval.
-    public static void Replace(string source, string destination)
+    public static void Move(string source, string destination, bool replace)
     {
         const uint replaceExisting = 1;
         const uint writeThrough = 8;
-        if (!MoveFileEx(source, destination, replaceExisting | writeThrough))
+        if (!MoveFileEx(source, destination, writeThrough | (replace ? replaceExisting : 0)))
             throw new Win32Exception(Marshal.GetLastWin32Error());
     }
 }
 '@
-    $plan = [pscustomobject]@{ Job = $jobName; Loader = $loaderId; Device = $deviceId; Volumes = @($planVolumes) }
+    $plan = [pscustomobject]@{
+        Job = $jobName; Loader = $loaderId; Device = $deviceId; WindowsLoader = $windowsLoader.Id; Volumes = @($planVolumes)
+    }
     $plan | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $peSystem 'RegistryDefrag.json') -Encoding UTF8
     @'
 @echo off
@@ -244,7 +246,7 @@ wpeinit
     $null = Invoke-Tool $bcdedit @('/set', $loaderId, 'systemroot', '\Windows')
     $null = Invoke-Tool $bcdedit @('/set', $loaderId, 'winpe', 'yes')
     $null = Invoke-Tool $bcdedit @('/set', $loaderId, 'detecthal', 'yes')
-    $null = Assert-BootSequenceAvailable
+    if ((Assert-BootSequenceAvailable).Id -ne $windowsLoader.Id) { throw 'The Windows boot entry changed while preparing maintenance.' }
     if ($cancelSignal.WaitOne(0)) { throw [OperationCanceledException]::new() }
     # Preserve the newest attempt even if the maintenance image never starts.
     $scheduleMarker = [IO.File]::Open((Join-Path $job 'scheduled'), [IO.FileMode]::CreateNew)

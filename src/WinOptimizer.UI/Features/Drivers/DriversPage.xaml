@@ -85,41 +85,6 @@
                                    Style="{StaticResource ScanSecondaryTextStyle}"/>
                     </toolkit:WrapPanel>
                 </Border>
-                <Border x:Name="CoverageBanner" Padding="17,10" CornerRadius="12" BorderThickness="1"
-                        BorderBrush="{ThemeResource AppSurfaceStrokeBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        Visibility="{x:Bind ViewModel.HasLimitedCoverage, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <StackPanel Spacing="8">
-                        <Grid ColumnSpacing="14">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <fluent:FluentIcon Icon="Warning" IconVariant="Regular" FontSize="30" VerticalAlignment="Center"
-                                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite">
-                                <TextBlock Text="{x:Bind ViewModel.CoverageTitle, Mode=OneWay}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                <TextBlock Text="{x:Bind ViewModel.CoverageSummary, Mode=OneWay}" FontSize="13" TextWrapping="Wrap" MaxLines="2"
-                                           TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                            </StackPanel>
-                            <ToggleButton x:Name="CoverageToggle" Grid.Column="2" Padding="8,5" VerticalAlignment="Center" Background="Transparent" BorderThickness="0"
-                                          AutomationProperties.Name="{x:Bind ViewModel.CoverageDetailsLabel, Mode=OneWay}">
-                                <Grid ColumnSpacing="7">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                    <TextBlock x:Name="CoverageToggleLabel" Text="{x:Bind ViewModel.CoverageDetailsLabel, Mode=OneWay}" TextWrapping="Wrap"
-                                               MaxWidth="160" VerticalAlignment="Center"/>
-                                    <fluent:FluentIcon Grid.Column="1" Icon="ChevronDown" IconVariant="Regular" FontSize="14" VerticalAlignment="Center"
-                                                       Visibility="{x:Bind CoverageToggle.IsChecked, Mode=OneWay, Converter={StaticResource InverseBooleanToVisibilityConverter}}"/>
-                                    <fluent:FluentIcon Grid.Column="1" Icon="ChevronUp" IconVariant="Regular" FontSize="14" VerticalAlignment="Center"
-                                                       Visibility="{x:Bind CoverageToggle.IsChecked, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-                                </Grid>
-                            </ToggleButton>
-                        </Grid>
-                        <Border x:Name="CoverageDetailsPanel" Padding="0,8,0,0" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-                                Visibility="{x:Bind CoverageToggle.IsChecked, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
-                            <ScrollViewer MaxHeight="134" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                                <TextBlock Text="{x:Bind ViewModel.CoverageDetails, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                            </ScrollViewer>
-                        </Border>
-                    </StackPanel>
-                </Border>
                 <Border x:Name="StatusPanel" Padding="16,12" Visibility="{x:Bind ViewModel.HasStatus, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" Style="{StaticResource PageCardStyle}">
                     <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -128,7 +93,7 @@
                     </Grid>
                 </Border>
                 <TextBlock Text="{x:Bind ViewModel.RescanHint, Mode=OneWay}" TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Visibility="{x:Bind ViewModel.HasRescanHint, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-                <Border x:Name="NoticesPanel" Padding="16,12" Visibility="{x:Bind ViewModel.ShowStandaloneNotices, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" Style="{StaticResource PageCardStyle}">
+                <Border x:Name="NoticesPanel" Padding="16,12" Visibility="{x:Bind ViewModel.HasNotices, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" Style="{StaticResource PageCardStyle}">
                     <ScrollViewer Padding="{StaticResource ScrollContentPadding}" MaxHeight="140" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                         <TextBlock Text="{x:Bind ViewModel.Notices, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontSize="12" AutomationProperties.LiveSetting="Polite"/>
                     </ScrollViewer>

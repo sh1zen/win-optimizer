@@ -32,7 +32,8 @@ public class AppSortingTests
         _preferences.Setup(p => p.SetPreferenceAsync(It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync(OperationResult.Succeeded());
     }
 
-    internal SoftwareAppsViewModel Create(ILocalizationService? localization = null, IReadOnlyList<ItemDefinition>? apps = null)
+    internal SoftwareAppsViewModel Create(ILocalizationService? localization = null, IReadOnlyList<ItemDefinition>? apps = null,
+        TimeProvider? clock = null)
     {
         localization ??= _text.Object;
         if (apps is not null)
@@ -50,7 +51,8 @@ public class AppSortingTests
         return new SoftwareAppsViewModel(windows, external, localization, Mock.Of<ILogService>(), _preferences.Object,
             Mock.Of<IConfigReviewModeService>(), Mock.Of<IConfigReviewBadgeService>(), Mock.Of<IApplicationModeService>(),
             Mock.Of<IUninstallResidueReview>(), new LeftoverAppsViewModel(Mock.Of<ILeftoverService>(), localization,
-                Mock.Of<IDialogService>(), Mock.Of<IApplicationModeService>(), Mock.Of<ITaskProgressService>(), _dispatcher.Object, Mock.Of<ILogService>()));
+                Mock.Of<IDialogService>(), Mock.Of<IApplicationModeService>(), Mock.Of<ITaskProgressService>(), _dispatcher.Object, Mock.Of<ILogService>()),
+            clock: clock);
     }
 
     private AppItemViewModel Item(string id, string name, string group, int? metric)
@@ -61,6 +63,54 @@ public class AppSortingTests
             Id = id, Name = name, Description = "", GroupName = group, AppxPackageName = ["Vendor." + id], IsInstalled = true,
             Metadata = new AppMetadata(date, metric, date),
         }, _text.Object, _dispatcher.Object, Mock.Of<IThemeService>());
+    }
+
+    [Fact]
+    public void RecentInstallationsCombinesWithInventoryAndSearchInAllViews()
+    {
+        var now = DateTimeOffset.UnixEpoch.AddDays(40);
+        var clock = new Mock<TimeProvider>();
+        clock.Setup(provider => provider.GetUtcNow()).Returns(() => now);
+        using var vm = Create(clock: clock.Object);
+        var windows = vm.WindowsAppsViewModel;
+        var external = vm.ExternalAppsViewModel;
+        foreach (var list in new[] { windows.Items, external.Items })
+        {
+            list.Add(Item("boundary", "Boundary editor", "A", 20));
+            list.Add(Item("fresh", "Fresh camera", "A", 40));
+            list.Add(Item("old", "Old camera", "A", 19));
+            list.Add(Item("undated", "Undated camera", "A", null));
+            list.Add(Item("future", "Future camera", "A", 41));
+            var available = Item("available", "Available camera", "A", 39);
+            available.IsInstalled = false;
+            list.Add(available);
+        }
+        var retained = Item("retained", "Retained camera", "A", 39);
+        retained.IsInstalled = false;
+        retained.IsRetainedOnDevice = true;
+        windows.Items.Add(retained);
+
+        vm.ShowRecentInstallations = true;
+        string[] recent = ["boundary", "fresh"];
+        Assert.Equal(recent, Ids(windows.ItemsView.Cast<AppItemViewModel>()));
+        Assert.Equal(recent, Ids(windows.WindowsAppsFiltered));
+        Assert.Equal(recent, Ids(external.ItemsView.Cast<AppItemViewModel>()));
+        Assert.Equal(recent, Ids(external.Categories.Single().Apps));
+
+        vm.SearchText = "camera";
+        windows.ShowHiddenInstalledApps = true;
+        Assert.Equal(["fresh", "retained"], Ids(windows.WindowsAppsFiltered));
+        vm.SelectExternalAppsTab();
+        Assert.Equal(["fresh"], Ids(external.Categories.Single().Apps));
+
+        vm.SearchText = "";
+        now = now.AddTicks(1);
+        vm.RefreshRecentInstallations();
+        Assert.Equal(["fresh"], Ids(external.ItemsView.Cast<AppItemViewModel>()));
+        vm.ShowRecentInstallations = false;
+        Assert.Equal(["boundary", "fresh", "future", "old", "undated"], Ids(external.Categories.Single().Apps));
+
+        static IEnumerable<string> Ids(IEnumerable<AppItemViewModel> items) => items.Select(item => item.Id);
     }
 
     [Theory]

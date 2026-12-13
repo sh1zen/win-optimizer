@@ -258,6 +258,8 @@
   "Notch_Traffic": "Network traffic",
   "Notch_TrafficDescription": "See current download and upload rates and today's total usage.",
   "Notch_TrafficToday": "Today · {0}",
+  "Notch_Disk": "Disk",
+  "Notch_DiskFree": "{0} free",
   "Notch_Uptime": "System uptime",
   "Notch_UptimeDescription": "See how long Windows has been running.",
   "Notch_UptimeDays": "{0} d {1} h {2} min",
@@ -3440,6 +3442,7 @@
   "Setting_start-power-sleep-option_Description": "Display the Sleep option in the Start Menu power button menu",
 
   "WindowsApps_ShowHiddenInstalled": "Show hidden or inactive apps",
+  "WindowsApps_ShowHiddenInstalled_Short": "Hidden",
   "WindowsApps_ShowHiddenInstalled_Tooltip": "Include Windows app packages retained on this device but not registered for the current account. Requires administrator permissions. Apps absent from the device stay hidden.",
   "WindowsApps_Status_Inactive": "Installed (inactive)",
   "WindowsApps_Status_Inactive_Tooltip": "This app package is retained on the device but is not detected as installed for the current account.",
@@ -3452,6 +3455,10 @@
   "SoftwareApps_Button_UninstallSelected": "Uninstall selected",
   "SoftwareApps_SearchLabel": "Search",
   "SoftwareApps_SearchPlaceholder": "Search apps",
+
+  "SoftwareApps_Filter_Recent": "Recent",
+
+  "SoftwareApps_Filter_Recent_Tooltip": "Show only apps installed in the last {0} days.",
 
   "SoftwareApps_Tab_WindowsApps": "Windows Apps & Features",
 
@@ -4822,6 +4829,8 @@
 
 
   "Cleaner_RegistryDefragScheduled": "Awaiting restart",
+  "Cleaner_RegistryDefragNoSavings": "No significant space savings",
+  "Cleaner_RegistryDefragAnalysisOnly": "Analysis only",
 
 
 
@@ -4912,9 +4921,6 @@
 
   "Drivers_CategoryEmptyDescription": "The scan found no matching items. Choose another category to continue.",
   "Drivers_NoDevicesMatch": "No devices match your search.",
-  "Drivers_LimitedCoverage": "Scan finished with limited coverage",
-  "Drivers_CoverageSummary": "Some driver sources or device bindings could only be checked in part.",
-  "Drivers_ViewScanDetails": "View scan details",
   "Drivers_WhqlOnly": "WHQL only",
   "Drivers_AllCertification": "All certification levels",
   "Drivers_FilterSettings": "Filter settings",

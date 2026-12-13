@@ -97,6 +97,7 @@ public partial class WindowsAppsViewModel : BaseViewModel, IWindowsAppsItemsProv
     [ObservableProperty]
     public partial string SearchText { get; set; }
     private SearchHelper.PreparedSearch _search;
+    private RecentInstallationFilter? _recentInstallationFilter;
 
     [ObservableProperty]
     public partial AppSortMode SortMode { get; set; } = AppSortMode.GroupAsc;
@@ -120,6 +121,7 @@ public partial class WindowsAppsViewModel : BaseViewModel, IWindowsAppsItemsProv
     }
 
     public string ShowHiddenInstalledAppsLabel => _localizationService.GetString("WindowsApps_ShowHiddenInstalled");
+    public string HiddenInstalledAppsText => _localizationService.GetString("WindowsApps_ShowHiddenInstalled_Short");
     public string ShowHiddenInstalledAppsTooltip => _localizationService.GetString("WindowsApps_ShowHiddenInstalled_Tooltip");
 
     partial void OnSortModeChanged(AppSortMode value)
@@ -179,6 +181,18 @@ public partial class WindowsAppsViewModel : BaseViewModel, IWindowsAppsItemsProv
     partial void OnSearchTextChanged(string value)
     {
         _search = SearchHelper.Prepare(value);
+        RefreshInventoryFilter();
+    }
+
+    internal void SetRecentInstallationFilter(RecentInstallationFilter? filter)
+    {
+        if (_recentInstallationFilter is null && filter is null) return;
+        _recentInstallationFilter = filter;
+        RefreshInventoryFilter();
+    }
+
+    private void RefreshInventoryFilter()
+    {
         using (ItemsView.DeferRefresh())
         {
             ItemsView.RefreshFilter();
@@ -200,6 +214,7 @@ public partial class WindowsAppsViewModel : BaseViewModel, IWindowsAppsItemsProv
         if (obj is AppItemViewModel app)
         {
             return (app.IsInstalled || (ShowHiddenInstalledApps && app.IsRetainedOnDevice)) &&
+                (_recentInstallationFilter?.Includes(app.InstallationDate) ?? true) &&
                 _search.Matches([app.Name, app.Description, app.Id]);
         }
         return false;
@@ -614,6 +629,7 @@ public partial class WindowsAppsViewModel : BaseViewModel, IWindowsAppsItemsProv
         OnPropertyChanged(nameof(SectionCapabilitiesHeader));
         OnPropertyChanged(nameof(SectionOptionalFeaturesHeader));
         OnPropertyChanged(nameof(ShowHiddenInstalledAppsLabel));
+        OnPropertyChanged(nameof(HiddenInstalledAppsText));
         OnPropertyChanged(nameof(ShowHiddenInstalledAppsTooltip));
     }
 

@@ -49,6 +49,24 @@ public sealed class CleanerRegistrySessionsTests : IDisposable
         Assert.Equal(_root, session.GetFolderPath(folder));
     }
 
+    [Theory]
+    [InlineData(false, @"HKEY_CURRENT_USER\Software\Classes")]
+    [InlineData(true, @"HKEY_USERS\" + Sid + "_Classes")]
+    public void InteractiveClassesHiveUsesTheInteractiveAccountFileAndKey(bool ots, string key)
+    {
+        _user.SetupGet(user => user.IsOtsElevation).Returns(ots);
+        _user.SetupGet(user => user.InteractiveUserSid).Returns(Sid);
+        _user.Setup(user => user.GetInteractiveUserFolderPath(Environment.SpecialFolder.LocalApplicationData)).Returns(_root);
+        Directory.CreateDirectory(Path.Combine(_root, @"Microsoft\Windows"));
+        var file = Path.Combine(_root, @"Microsoft\Windows\UsrClass.dat");
+        File.WriteAllBytes(file, []);
+        using var session = _sessions.Open(null);
+
+        Assert.Equal(key, session.UserClassesPath);
+        Assert.Equal(new CleanerRegistryHive(key, file), session.GetUserClassesHive());
+        _native.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public void OpeningARegisteredAccountDoesNotLoadItsHiveUntilRead()
     {
@@ -98,6 +116,8 @@ public sealed class CleanerRegistrySessionsTests : IDisposable
         using (var session = _sessions.Open(Sid))
         {
             session.Reader.GetSubKeyNames(@"HKEY_USERS\" + Sid + @"\Software\Classes\CLSID", true);
+            Assert.Equal(new CleanerRegistryHive(@"HKEY_USERS\" + Sid + "_Classes",
+                Path.Combine(_root, @"AppData\Local\Microsoft\Windows\UsrClass.dat")), session.GetUserClassesHive());
             session.Reader.GetSubKeyNames(@"HKEY_USERS\" + Sid + @"\Software\Microsoft", false);
         }
         _native.Verify(native => native.OpenKey(@"HKEY_USERS\" + Sid + @"_Classes\CLSID", true, false), Times.Once);
@@ -124,6 +144,8 @@ public sealed class CleanerRegistrySessionsTests : IDisposable
             session.Reader.GetSubKeyNames(@"HKEY_USERS\" + Sid + @"\Software\Microsoft", false);
             session.Reader.GetSubKeyNames(@"HKEY_USERS\" + Sid + @"\Software\Classes\CLSID", false);
             session.Reader.GetSubKeyNames(@"HKEY_USERS\" + Sid + @"\Software\Classes\CLSID", true);
+            Assert.Equal(@"HKEY_USERS\" + Sid + "_Classes", session.UserClassesPath);
+            Assert.Equal(new CleanerRegistryHive(@"HKEY_USERS\owned-classes", classesHive), session.GetUserClassesHive());
         }
         _native.Verify(native => native.Mount(userHive), Times.Once);
         _native.Verify(native => native.Mount(classesHive), Times.Once);
@@ -164,9 +186,10 @@ public sealed class CleanerRegistrySessionsTests : IDisposable
         var boot = new Mock<IRegistryDefragBoot>();
         boot.Setup(x => x.ScheduleAsync(It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
             .Callback(() => _native.Verify(native => native.Unmount("apply-mount"), Times.Once)).Returns(Task.CompletedTask);
-        var compactor = new RegistryHiveCompactor(_sessions, new TestCleanerBackupVault(Path.Combine(_root, "vault")), hives.Object, boot.Object);
+        var compactor = new RegistryHiveCompactor(_sessions, new TestCleanerBackupVault(Path.Combine(_root, "vault")), hives.Object, boot.Object,
+            Path.Combine(_root, "system"));
         var result = compactor.Scan(new() { RegistryAccountSids = [Sid] }, default);
-        var target = Assert.IsType<CleanerHiveTarget>(Assert.Single(result.Findings).Target);
+        var target = Assert.IsType<CleanerHiveTarget>(Assert.Single(result.Findings, finding => finding.CanClean).Target);
         Assert.Equal(@"HKEY_USERS\" + Sid, target.KeyPath);
         Assert.Equal(original, target.SourcePath);
         await compactor.ScheduleAsync([target], default);

@@ -42,6 +42,12 @@
             <Setter Property="MinHeight" Value="36"/>
             <Setter Property="Padding" Value="12,6"/>
         </Style>
+        <Style x:Key="InventoryFilterToggleStyle" TargetType="ToggleButton">
+            <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}"/>
+            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
         <Style x:Key="InventoryViewButtonStyle" TargetType="ToggleButton">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
@@ -854,16 +860,28 @@
                 <toolkit:WrapPanel x:Name="InventoryFilters" Grid.Column="1" VerticalAlignment="Center"
                                    HorizontalSpacing="20" VerticalSpacing="8"
                                    Visibility="{x:Bind ViewModel.IsInventoryTabSelected, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <ToggleButton x:Name="ShowHiddenInstalledAppsToggle"
-                                  Width="36" Height="36" Padding="0" VerticalAlignment="Center"
-                                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                                  CornerRadius="{StaticResource ControlCornerRadius}"
+                    <ToggleButton x:Name="RecentInstallationsToggle" Style="{StaticResource InventoryFilterToggleStyle}"
+                                  AutomationProperties.Name="{x:Bind ViewModel.RecentInstallationsLabel}"
+                                  AutomationProperties.HelpText="{x:Bind ViewModel.RecentInstallationsTooltip}"
+                                  ToolTipService.ToolTip="{x:Bind ViewModel.RecentInstallationsTooltip}"
+                                  IsChecked="{x:Bind ViewModel.ShowRecentInstallations, Mode=TwoWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fluentIcons:FluentIcon Icon="CalendarClock" IconVariant="Regular" FontSize="18"
+                                                    VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
+                            <TextBlock Text="{x:Bind ViewModel.RecentInstallationsLabel}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton x:Name="ShowHiddenInstalledAppsToggle" Style="{StaticResource InventoryFilterToggleStyle}"
                                   Visibility="{x:Bind ViewModel.IsWindowsAppsTabSelected, Converter={StaticResource BooleanToVisibilityConverter}}"
                                   AutomationProperties.Name="{x:Bind ViewModel.WindowsAppsViewModel.ShowHiddenInstalledAppsLabel}"
                                   ToolTipService.ToolTip="{x:Bind ViewModel.WindowsAppsViewModel.ShowHiddenInstalledAppsTooltip}"
                                   IsChecked="{x:Bind ViewModel.WindowsAppsViewModel.ShowHiddenInstalledApps, Mode=TwoWay}">
-                        <fluentIcons:FluentIcon Icon="{x:Bind GetHiddenAppsIcon(ViewModel.WindowsAppsViewModel.ShowHiddenInstalledApps)}"
-                                                IconVariant="Regular" FontSize="18" AutomationProperties.AccessibilityView="Raw"/>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fluentIcons:FluentIcon Icon="{x:Bind GetHiddenAppsIcon(ViewModel.WindowsAppsViewModel.ShowHiddenInstalledApps)}"
+                                                    IconVariant="Regular" FontSize="18" VerticalAlignment="Center"
+                                                    AutomationProperties.AccessibilityView="Raw"/>
+                            <TextBlock Text="{x:Bind ViewModel.WindowsAppsViewModel.HiddenInstalledAppsText}" VerticalAlignment="Center"/>
+                        </StackPanel>
                     </ToggleButton>
                     <DropDownButton x:Name="SortButton" MinHeight="36" MinWidth="120"
                                     CornerRadius="{StaticResource ControlCornerRadius}"

@@ -78,6 +78,40 @@ public sealed class CleanerViewModelTests : IDisposable
         Assert.Equal(0, _vm.CategoryReports[1].CompletedCount);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RegistryDefragReviewShowsDiagnosticsAndOnlySelectsActionableHives(bool includeActionable)
+    {
+        await _vm.InitializeAsync();
+        foreach (var area in _vm.Areas) area.IsSelected = area.Value == CleanerArea.RegistryDefrag;
+        CleanerFinding Hive(string key, long bytes, bool canClean = false, string? error = null) =>
+            new(Guid.NewGuid(), CleanerArea.RegistryDefrag, "Cleaner_RegistryDefrag", key, bytes, canClean,
+                new CleanerHiveTarget(key)) { UnavailableReason = error };
+        var noSavings = Hive(@"HKEY_LOCAL_MACHINE\SYSTEM", 0);
+        var analysisOnly = Hive(@"HKEY_USERS\.DEFAULT", 8192);
+        var denied = Hive(@"HKEY_LOCAL_MACHINE\SECURITY", 0, error: "access denied");
+        var actionable = Hive(@"HKEY_LOCAL_MACHINE\SOFTWARE", 16384, canClean: true);
+        Results(includeActionable ? [noSavings, analysisOnly, denied, actionable] : [noSavings, analysisOnly, denied]);
+
+        await _vm.ScanCommand.ExecuteAsync(null);
+
+        Assert.True(_vm.HasCategoryItems);
+        Assert.False(_vm.HasEmptyCategory);
+        Assert.Equal(includeActionable, _vm.SelectedCategory!.HasSelectableItems);
+        Assert.Equal(3, _vm.SelectedCategory.ProtectedCount);
+        var group = Assert.Single(_vm.SelectedCategoryGroups);
+        Assert.Equal(includeActionable ? 4 : 3, group.Items.Count);
+        Assert.Contains("Cleaner_RegistryDefragNoSavings", group.Items[0].Detail);
+        Assert.Contains("Cleaner_RegistryDefragAnalysisOnly", group.Items[1].Detail);
+        Assert.Contains("access denied", group.Items[2].Detail);
+        _vm.ClearSelectionCommand.Execute(null);
+        _vm.SelectAllCommand.Execute(null);
+        Assert.Equal(includeActionable ? 1 : 0, _vm.SelectedCount);
+        Assert.Equal(includeActionable, _vm.ApplyCommand.CanExecute(null));
+        Assert.All(group.Items.Take(3), item => Assert.False(item.IsSelected));
+    }
+
     /// <summary>Exercises native category navigation, shared selections and responsive review panes.</summary>
     [Theory]
     [InlineData("en")]

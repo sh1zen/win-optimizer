@@ -27,6 +27,7 @@ internal sealed class TestCleanerRegistrySessions(IInteractiveUserService user, 
     {
         public string UserPrefix => sid is not null ? @"HKEY_USERS\" + sid : owner.User.IsOtsElevation ? @"HKEY_USERS\" + owner.User.InteractiveUserSid : "HKEY_CURRENT_USER";
         public bool IsInteractive => sid is null && !owner.User.IsOtsElevation;
+        public string UserClassesPath => IsInteractive ? @"HKEY_CURRENT_USER\Software\Classes" : UserPrefix + "_Classes";
         public ICleanerRegistryReader Reader => owner.RegistryReader;
         public ICleanerRegistryEditor Editor => owner.RegistryEditor;
         public string GetFolderPath(Environment.SpecialFolder folder) => sid is null ? owner.User.GetInteractiveUserFolderPath(folder) :
@@ -41,6 +42,11 @@ internal sealed class TestCleanerRegistrySessions(IInteractiveUserService user, 
             _ => throw new ArgumentOutOfRangeException(nameof(folder))
         };
         public CleanerRegistryHive GetUserHive() => new(UserPrefix, Path.Combine(GetFolderPath(Environment.SpecialFolder.UserProfile), "NTUSER.DAT"));
+        public CleanerRegistryHive? GetUserClassesHive()
+        {
+            var file = Path.Combine(GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\Windows\UsrClass.dat");
+            return File.Exists(file) ? new(UserClassesPath, file) : null;
+        }
         public void Dispose() => owner.Closed.Add(sid);
     }
 }

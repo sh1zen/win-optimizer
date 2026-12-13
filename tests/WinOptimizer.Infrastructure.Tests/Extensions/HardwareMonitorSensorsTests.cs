@@ -9,6 +9,22 @@ namespace WinOptimizer.Infrastructure.Tests.Extensions;
 public sealed class HardwareMonitorSensorsTests
 {
     [Fact]
+    public async Task DashboardMonitorReadsTemperatureAndClosesItsSession()
+    {
+        var gpu = Hardware("Graphics", HardwareType.GpuNvidia, [Sensor("Core", SensorType.Temperature, 55)]);
+        var session = new FakeSession { HasLowLevelAccess = true, Hardware = [gpu.Object] };
+        using var sensors = new HardwareMonitorSensors(() => session);
+        var monitor = new WindowsSystemMonitorService(new WindowsSystemMonitorProbe(sensors));
+
+        var sample = await monitor.ReadAsync(default);
+
+        Assert.Equal(new SystemMonitorSensor("Core · Graphics", 55), Assert.Single(sample.Temperatures));
+        Assert.DoesNotContain(sample.Notices, notice => notice.StartsWith("Fans:", StringComparison.Ordinal));
+        await monitor.StopAsync();
+        Assert.Equal(1, session.Closes);
+    }
+
+    [Fact]
     public void SamplingOpensOnceUpdatesSubhardwareAndClosesBeforeReopening()
     {
         var parent = Hardware("Processor", HardwareType.Cpu, [Sensor("Package", SensorType.Temperature, 48)]);

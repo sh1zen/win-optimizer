@@ -619,6 +619,7 @@ public sealed partial class PreviewApplication
         });
         var graphicsRequests = new List<bool>();
         var dailyTrafficRequests = 0;
+        var diskReads = 0;
         var weatherQueries = new List<DesktopWeatherLocation>();
         var photonQueries = new List<string>();
         var firstPlace = new DesktopWeatherLocation("Rome, New York, United States", 43.21, -75.46);
@@ -641,6 +642,10 @@ public sealed partial class PreviewApplication
         {
             dailyTrafficRequests++;
             return Task.FromResult(new ConnectionDailyUsage(DateOnly.FromDateTime(DateTime.Today), 2L << 20, 6L << 20, 1, 1));
+        }, readDisk: () =>
+        {
+            Interlocked.Increment(ref diskReads);
+            return new DesktopDiskCapacity(750L << 30, 390L << 30);
         });
         var opened = new List<string>();
         NotchWindow? window = null;
@@ -705,9 +710,29 @@ public sealed partial class PreviewApplication
                 ((ISelectionItemProvider)new RadioButtonAutomationPeer(tab).GetPattern(PatternInterface.SelectionItem)).Select();
             }
             var panel = (Grid)root.FindName("Panel");
+            var navigation = (StackPanel)root.FindName("NavigationButtons");
+            var player = (Grid)root.FindName("MediaPanel");
+            var artworkFrame = (Border)root.FindName("ArtworkFrame");
+            var mediaDetails = (StackPanel)root.FindName("MediaDetails");
+            var transport = (StackPanel)root.FindName("MediaTransport");
+            var timeline = (Grid)root.FindName("MediaTimeline");
             var track = (TextBlock)root.FindName("TrackTitle");
+            var artist = (TextBlock)root.FindName("TrackArtist");
             var playbackButton = (Button)root.FindName("PlaybackButton");
             var playbackIcon = (SymbolIcon)root.FindName("PlaybackIcon");
+            Windows.Foundation.Rect Bounds(FrameworkElement element) => element.TransformToVisual(root)
+                .TransformBounds(new(0, 0, element.ActualWidth, element.ActualHeight));
+            static double CenterX(Windows.Foundation.Rect bounds) => bounds.X + bounds.Width / 2;
+            static double CenterY(Windows.Foundation.Rect bounds) => bounds.Y + bounds.Height / 2;
+            void CheckCenteredHeader()
+            {
+                var header = Bounds(navigation);
+                var lastTab = navigation.Children.OfType<RadioButton>().Last(tab => tab.Visibility == Visibility.Visible);
+                var settings = Bounds((Button)root.FindName("SettingsButton"));
+                Require(header.Width > 0 && Math.Abs(CenterX(header) - root.ActualWidth / 2) <= 1.5 &&
+                    Bounds(lastTab).Right < settings.Left,
+                    $"The tabs and actions should form a centered row. Header {header}, window width {root.ActualWidth:F1}.");
+            }
             Invoke(grip);
             ContentPresenter? playbackFace = null;
             await WaitForNotchAsync(() => panel.Visibility == Visibility.Visible && !playbackButton.IsEnabled &&
@@ -717,6 +742,14 @@ public sealed partial class PreviewApplication
                 playbackFace.Background is SolidColorBrush { Color.R: 27, Color.G: 28, Color.B: 32 } &&
                 playbackFace.Foreground is SolidColorBrush { Color.R: 130, Color.G: 132, Color.B: 138 },
                 "The disabled play button should show a readable muted glyph on the dark media controls.");
+            root.UpdateLayout();
+            CheckCenteredHeader();
+            var playerBounds = Bounds(player);
+            Require(playerBounds.Width > 0 && Math.Abs(CenterX(playerBounds) - root.ActualWidth / 2) <= 1.5 &&
+                Math.Abs(CenterY(Bounds(artworkFrame)) - CenterY(Bounds(mediaDetails))) <= 1.5 &&
+                Math.Abs(CenterX(Bounds(transport)) - CenterX(Bounds(mediaDetails))) <= 1.5 && track.TextAlignment == TextAlignment.Center &&
+                timeline.Visibility == Visibility.Collapsed && artist.Visibility == Visibility.Collapsed,
+                $"The idle player should center its artwork and controls. Player {playerBounds}, window width {root.ActualWidth:F1}.");
             hasMediaSession = true;
             await WaitForNotchAsync(() => panel.Visibility == Visibility.Visible && track.Text == "Sample track");
             Require(playbackButton.IsEnabled && playbackIcon.Symbol == Symbol.Pause,
@@ -741,7 +774,9 @@ public sealed partial class PreviewApplication
             var mediaWave = (StackPanel)root.FindName("MediaWave");
             await WaitForNotchAsync(() => artwork.Source is not null && waveFrame.Visibility == Visibility.Visible &&
                 mediaWave.Children.OfType<Border>().Any(bar => bar.Height > 2));
-            Require(seek.Visibility == Visibility.Visible && seek.Minimum == 5 && seek.Maximum == 85 && seek.Value == 25 &&
+            Require(timeline.Visibility == Visibility.Visible && artist.Visibility == Visibility.Visible &&
+                Math.Abs(Bounds(player).Width - playerBounds.Width) <= 1.5 &&
+                seek.Visibility == Visibility.Visible && seek.Minimum == 5 && seek.Maximum == 85 && seek.Value == 25 &&
                 seeks.Count == 0, "The initial player update did not honor the reported seek limits.");
             var scrub = (IRangeValueProvider)new SliderAutomationPeer(seek).GetPattern(PatternInterface.RangeValue);
             scrub.SetValue(40);
@@ -803,6 +838,25 @@ public sealed partial class PreviewApplication
             var sysInfo = (ToggleSwitch)details.FindName("SysInfoToggle");
             var weatherSwitch = ModuleSwitch(NotchModule.Weather);
             var overviewSwitch = (ToggleSwitch)details.FindName("OverviewToggle");
+            var sysInfoAction = (Button)details.FindName("OpenSysInfo");
+            static double SwitchRightEdge(ToggleSwitch control, FrameworkElement reference)
+            {
+                var track = Descendants<Microsoft.UI.Xaml.Shapes.Rectangle>(control).Single(shape => shape.Name == "OuterBorder");
+                return track.TransformToVisual(reference).TransformPoint(default).X + track.ActualWidth;
+            }
+            var moduleSwitches = notch.GeneralModuleOptions.Select(option => ModuleSwitch(option.Module))
+                .Prepend(overviewSwitch).ToArray();
+            foreach (var width in new[] { 920d, 540d })
+            {
+                settingsHost.Width = width;
+                details.UpdateLayout();
+                var expected = SwitchRightEdge(sysInfo, details);
+                var rightEdges = moduleSwitches.Select(toggle => SwitchRightEdge(toggle, details)).ToArray();
+                Require(rightEdges.All(edge => Math.Abs(edge - expected) <= 1) &&
+                    sysInfoAction.TransformToVisual(details).TransformPoint(default).X - expected is >= 9 and <= 11,
+                    $"Notch module switches did not align with Sys info at width {width}. Edges: {string.Join(", ", rightEdges)}. Sys info: {expected}.");
+            }
+            settingsHost.ClearValue(FrameworkElement.WidthProperty);
             var overviewTab = (RadioButton)root.FindName("OverviewTab");
             var moduleCount = notch.GeneralModuleOptions.Count + 2;
             Require(!sysInfo.IsOn && !overviewSwitch.IsOn && overviewTab.Visibility == Visibility.Collapsed &&
@@ -847,7 +901,12 @@ public sealed partial class PreviewApplication
             Require(notch.ModuleCountText == $"{moduleCount}/{moduleCount} modules enabled" &&
                 graphicsRequests.SequenceEqual([true]) && dailyTrafficRequests == 1,
                 "Enabling Sys info did not start the selected background readers and update the overview.");
-            Invoke((Button)details.FindName("OpenSysInfo"));
+            details.UpdateLayout();
+            var infoCard = Descendants<CommunityToolkit.WinUI.Controls.SettingsCard>(details)
+                .Single(card => Descendants<ToggleSwitch>(card).Contains(sysInfo));
+            var groupInset = infoCard.ActualWidth - SwitchRightEdge(sysInfo, infoCard);
+            var actionWidth = ((FrameworkElement)VisualTreeHelper.GetParent(sysInfoAction)).ActualWidth;
+            Invoke(sysInfoAction);
             var sysPage = (NotchSysInfoPage)settingsHost.Content;
             await LoadedAsync(sysPage);
             var readingSwitches = Descendants<ToggleSwitch>(sysPage).ToArray();
@@ -855,6 +914,12 @@ public sealed partial class PreviewApplication
                 .Select(control => ((NotchModuleOption)control.Tag).Module).Order()
                 .SequenceEqual(Enum.GetValues<NotchModule>().Where(module => (module & NotchExtension.DashboardModules) != 0)),
                 "The Sys info arrow did not open the selected dashboard readings.");
+            sysPage.UpdateLayout();
+            var readingCard = Descendants<CommunityToolkit.WinUI.Controls.SettingsCard>(sysPage).First();
+            var readingSwitch = Descendants<ToggleSwitch>(readingCard).Single();
+            var readingInset = readingCard.ActualWidth - SwitchRightEdge(readingSwitch, readingCard);
+            Require(Math.Abs(groupInset - readingInset - actionWidth) <= 1,
+                "The Sys info readings list reserved space for a details action it does not have.");
             var uptimeSwitch = readingSwitches.Single(control => control.Tag is NotchModuleOption { Module: NotchModule.Uptime });
             Toggle(uptimeSwitch);
             await notch.FlushAsync();
@@ -941,9 +1006,11 @@ public sealed partial class PreviewApplication
             var shortcutItems = (ItemsControl)root.FindName("ShortcutItems");
             await WaitForNotchAsync(() => playerTile.ActualHeight >= 120 && calendarTile.ActualHeight >= 180 &&
                 track.Text == "Sample track" && Descendants<Button>(shortcutItems).Any(button => button.Tag is NotchShortcut));
+            CheckCenteredHeader();
             Require(new FrameworkElement[] { playerTile, shortcutTile, calendarTile, weatherTile }
                 .All(tile => tile.Visibility == Visibility.Visible) &&
                 Grid.GetRow(playerTile) == 0 && Grid.GetColumn(playerTile) == 0 &&
+                playerTile.HorizontalAlignment == HorizontalAlignment.Stretch && track.TextAlignment == TextAlignment.Left &&
                 Grid.GetRow(shortcutTile) == 0 && Grid.GetColumn(shortcutTile) == 1 &&
                 Grid.GetRow(calendarTile) == 1 && Grid.GetColumn(calendarTile) == 0 &&
                 Grid.GetRow(weatherTile) == 1 && Grid.GetColumn(weatherTile) == 1 &&
@@ -1010,30 +1077,44 @@ public sealed partial class PreviewApplication
             Require(requestsBeforeDashboard == 2 && dailyBeforeDashboard == 2, "The background readers did not resume after enabling Sys info.");
             Select("DashboardTab");
             var dashboard = (NotchDashboard)root.FindName("DashboardPanel");
+            var primary = (ItemsControl)dashboard.FindName("PrimaryReadings");
             var rows = (ItemsControl)dashboard.FindName("Readings");
             NotchReadingRow Row(NotchModule module) => rows.Items.Cast<NotchReadingRow>().Single(row => row.Module == module);
-            await WaitForNotchAsync(() => dashboard.Visibility == Visibility.Visible && Row(NotchModule.Cpu).Value == "42%" &&
-                Row(NotchModule.Traffic).Detail == $"Today · {8d:N2} MiB");
-            Require(graphicsRequests.Count == requestsBeforeDashboard && Row(NotchModule.Cpu).Value == "42%" &&
-                Row(NotchModule.Memory).Value == $"{10d:0.0} / {16d:0.0} GB" &&
-                Row(NotchModule.Gpu).Value == "68%" && Row(NotchModule.Traffic).Value.Contains($"{4d:0.0} MB/s") &&
+            NotchMetricReading Metric(string title) => primary.Items.Cast<NotchMetricReading>().Single(item => item.Title == title);
+            await WaitForNotchAsync(() => dashboard.Visibility == Visibility.Visible && Metric("CPU").Value == "42%" &&
+                Metric("Disk").Value == "48%" && Metric("Network").Detail == $"Today · {8d:N2} MiB");
+            Require(primary.Items.Cast<NotchMetricReading>().Select(item => item.Title).SequenceEqual(["CPU", "RAM", "Disk", "Network"]) &&
+                graphicsRequests.Count == requestsBeforeDashboard && Volatile.Read(ref diskReads) == 1 &&
+                Metric("RAM").Value == $"{62.5d:0}%" && Metric("RAM").Detail == $"{16d:N2} GiB" &&
+                Metric("Disk").Detail == $"{390d:N2} GiB free" &&
+                Row(NotchModule.Gpu).Value == "68%" && Metric("Network").Value == $"{4d:0.0} MB/s" &&
+                Metric("Network").Upload == $"{2d:0.0} KB/s" &&
                 Row(NotchModule.Uptime).Value.Contains("min") && dailyTrafficRequests == dailyBeforeDashboard,
-                "The dashboard did not render the enabled readings.");
+                "The dashboard did not render CPU, RAM, Windows volume capacity and both network rates in order.");
+            await WaitForNotchAsync(() => Descendants<Microsoft.UI.Xaml.Shapes.Path>(primary)
+                .Count(path => path.Data is PathGeometry { Figures.Count: 1 } geometry && geometry.Figures[0].Segments[0] is ArcSegment) == 3);
+            var tiles = Enumerable.Range(0, primary.Items.Count)
+                .Select(index => (FrameworkElement)primary.ContainerFromIndex(index)).ToArray();
+            var positions = tiles.Select(tile => tile.TransformToVisual(dashboard).TransformPoint(default)).ToArray();
+            Require(positions.All(position => Math.Abs(position.Y - positions[0].Y) <= 1) &&
+                positions.Zip(positions.Skip(1), (left, right) => left.X < right.X).All(inOrder => inOrder),
+                "The meters and network activity did not fit in one row.");
+            var downRate = Descendants<TextBlock>(primary).Single(block => block.Text == Metric("Network").Value);
+            var upRate = Descendants<TextBlock>(primary).Single(block => block.Text == Metric("Network").Upload);
+            Require(upRate.TransformToVisual(primary).TransformPoint(default).Y > downRate.TransformToVisual(primary).TransformPoint(default).Y,
+                "Network upload should be below download.");
             SystemMonitorMetricChart? Chart(NotchModule module) => Descendants<SystemMonitorMetricChart>(dashboard)
                 .SingleOrDefault(chart => ReferenceEquals(chart.Section, Row(module).Graph));
             static int Traces(SystemMonitorMetricChart? chart) => chart is null ? 0 :
                 Descendants<Microsoft.UI.Xaml.Shapes.Path>(chart).Count(trace =>
                     trace.Data is PathGeometry geometry && geometry.Figures.Any(figure => figure.Segments.OfType<BezierSegment>().Any()));
-            await WaitForNotchAsync(() => Traces(Chart(NotchModule.Cpu)) == 1 && Traces(Chart(NotchModule.Memory)) == 1 &&
-                Traces(Chart(NotchModule.Gpu)) == 7);
+            await WaitForNotchAsync(() => Traces(Chart(NotchModule.Gpu)) == 7);
             var gpuChart = Chart(NotchModule.Gpu)!;
             Require(gpuChart.PlotOnly && AutomationProperties.GetHelpText(gpuChart).Contains("GPU Core · Sample GPU: 68%") &&
                 gpuChart.ActualHeight <= 45, "The GPU card did not retain its per-sensor traces.");
-            var trafficValue = Descendants<TextBlock>(dashboard).Single(block => block.Text == Row(NotchModule.Traffic).Value);
-            var todayValue = Descendants<TextBlock>(dashboard).Single(block => block.Text == Row(NotchModule.Traffic).Detail);
-            Require(todayValue.TransformToVisual(dashboard).TransformPoint(default).Y >
-                trafficValue.TransformToVisual(dashboard).TransformPoint(default).Y,
-                "Today's usage should appear below the live traffic rates.");
+            Require(Descendants<StackPanel>(primary).Any(layout =>
+                Equals(ToolTipService.GetToolTip(layout), Metric("Network").Detail)),
+                "Today's usage should remain available on the network readings.");
             double DashboardBottomGap()
             {
                 var last = rows.ContainerFromIndex(rows.Items.Count - 1) as FrameworkElement;
@@ -1042,7 +1123,7 @@ public sealed partial class PreviewApplication
                     : double.PositiveInfinity;
             }
             await WaitForNotchAsync(() => !dashboard.CanScroll && DashboardBottomGap() is >= 9 and <= 12.5);
-            var cpuHistory = Row(NotchModule.Cpu).Graph!.Readings.Single().History;
+            var cpu = Metric("CPU");
 
             await notch.SetModuleAsync(NotchModule.Gpu, false);
             Require(graphicsEnabled?.Invoke() == false && graphicsRequests.Count == requestsBeforeDashboard,
@@ -1051,13 +1132,13 @@ public sealed partial class PreviewApplication
             Require(graphicsEnabled?.Invoke() == true && graphicsRequests.Count == requestsBeforeDashboard,
                 "Enabling GPU sampling replaced the active CPU reader.");
 
-            var historyBeforeCollapse = cpuHistory.Count;
+            var samplesBeforeCollapse = Volatile.Read(ref gpuSamples);
             Invoke((Button)root.FindName("CollapseButton"));
-            await WaitForNotchAsync(() => cpuHistory.Count > historyBeforeCollapse);
-            Require(!notch.PinnedModules.HasFlag(NotchModule.Cpu) && cpuHistory.All(value => value == 42) &&
+            await WaitForNotchAsync(() => Volatile.Read(ref gpuSamples) > samplesBeforeCollapse);
+            Require(!notch.PinnedModules.HasFlag(NotchModule.Cpu) && Volatile.Read(ref diskReads) == 1 &&
                 graphicsRequests.Count == requestsBeforeDashboard && dailyTrafficRequests == dailyBeforeDashboard,
-                "Collapsing the Notch stopped unpinned readings or inserted a gap in CPU history.");
-            Console.WriteLine("PASS: Notch keeps background telemetry without compact pins and draws smooth curves through measured points.");
+                "Collapsing the Notch stopped background readings or kept polling the Windows volume.");
+            Console.WriteLine("PASS: Notch shows capacity rings and separate network rates, with background telemetry and GPU curves.");
             foreach (var module in new[] { NotchModule.Cpu, NotchModule.Gpu, NotchModule.Memory, NotchModule.Traffic })
                 await notch.SetPinnedAsync(module, true);
             var audioPin = CompactPin(NotchModule.AudioVisualizer);
@@ -1094,12 +1175,13 @@ public sealed partial class PreviewApplication
                 wave.Children.OfType<Border>().Any(bar => bar.Height > 2));
             Invoke((Button)root.FindName("Grip"));
             await WaitForNotchAsync(() => panel.Visibility == Visibility.Visible && dashboard.Visibility == Visibility.Visible);
-            Require(ReferenceEquals(cpuHistory, Row(NotchModule.Cpu).Graph!.Readings.Single().History) &&
-                cpuHistory.Count > historyBeforeCollapse,
-                "Reopening the Notch did not retain the history collected in compact mode.");
+            await WaitForNotchAsync(() => Volatile.Read(ref diskReads) == 2 && Metric("Disk").Value == "48%");
+            Require(ReferenceEquals(cpu, Metric("CPU")) && cpu.Value == "42%" &&
+                graphicsRequests.Count == requestsBeforeDashboard,
+                "Reopening the Notch did not reuse live CPU telemetry and refresh the disk reading.");
             await notch.SetModuleAsync(NotchModule.Cpu, false);
-            Require(!rows.Items.Cast<NotchReadingRow>().Any(row => row.Module == NotchModule.Cpu),
-                "Turning off CPU did not remove its row immediately.");
+            Require(!primary.Items.Cast<NotchMetricReading>().Any(item => item.Title == "CPU"),
+                "Turning off CPU did not remove its ring immediately.");
             Toggle(ModuleSwitch(NotchModule.Calendar));
             await notch.FlushAsync();
             Require(((RadioButton)root.FindName("CalendarTab")).Visibility == Visibility.Collapsed &&

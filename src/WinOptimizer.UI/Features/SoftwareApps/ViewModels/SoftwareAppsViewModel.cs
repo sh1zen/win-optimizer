@@ -23,6 +23,7 @@ public partial class SoftwareAppsViewModel : BaseViewModel
     private readonly IApplicationModeService _applicationModeService;
     private readonly IUninstallResidueReview _uninstallResidueReview;
     private readonly IDispatcherService? _dispatcher;
+    private readonly RecentInstallationFilter _recentInstallationFilter;
     private bool _isSubscribed;
 
     public SoftwareAppsViewModel(
@@ -36,7 +37,8 @@ public partial class SoftwareAppsViewModel : BaseViewModel
         IApplicationModeService applicationModeService,
         IUninstallResidueReview uninstallResidueReview,
         LeftoverAppsViewModel leftoverAppsViewModel,
-        IDispatcherService? dispatcher = null)
+        IDispatcherService? dispatcher = null,
+        TimeProvider? clock = null)
     {
         WindowsAppsViewModel = windowsAppsViewModel;
         ExternalAppsViewModel = externalAppsViewModel;
@@ -49,6 +51,7 @@ public partial class SoftwareAppsViewModel : BaseViewModel
         _applicationModeService = applicationModeService;
         _uninstallResidueReview = uninstallResidueReview;
         _dispatcher = dispatcher;
+        _recentInstallationFilter = new(clock ?? TimeProvider.System);
 
         // Initialize partial property defaults (SearchText first since
         // tab-change handlers forward it to child ViewModels)
@@ -73,6 +76,18 @@ public partial class SoftwareAppsViewModel : BaseViewModel
 
     [ObservableProperty]
     public partial string SearchText { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowRecentInstallations { get; set; }
+
+    partial void OnShowRecentInstallationsChanged(bool value) => RefreshRecentInstallations();
+
+    internal void RefreshRecentInstallations()
+    {
+        var filter = ShowRecentInstallations ? _recentInstallationFilter : null;
+        WindowsAppsViewModel.SetRecentInstallationFilter(filter);
+        ExternalAppsViewModel.SetRecentInstallationFilter(filter);
+    }
 
     [ObservableProperty]
     public partial SoftwareAppsViewMode ViewMode { get; set; } = SoftwareAppsViewMode.Card;
@@ -181,6 +196,8 @@ public partial class SoftwareAppsViewModel : BaseViewModel
     public string SearchLabel => _localizationService.GetString("SoftwareApps_SearchLabel");
     public string SearchPlaceholder => _localizationService.GetString(
         IsLeftoverTabSelected ? "Common_Search_Placeholder" : "SoftwareApps_SearchPlaceholder");
+    public string RecentInstallationsLabel => _localizationService.GetString("SoftwareApps_Filter_Recent");
+    public string RecentInstallationsTooltip => _localizationService.GetString("SoftwareApps_Filter_Recent_Tooltip", RecentInstallationFilter.Days);
     public string WindowsAppsTabText => _localizationService.GetString("SoftwareApps_Tab_WindowsApps");
     public string ExternalAppsTabText => _localizationService.GetString("SoftwareApps_Tab_ExternalApps");
     public string LeftoverTabText => _localizationService.GetString("SoftwareApps_Tab_Leftover");
@@ -317,6 +334,8 @@ public partial class SoftwareAppsViewModel : BaseViewModel
         OnPropertyChanged(nameof(PageDescription));
         OnPropertyChanged(nameof(SearchLabel));
         OnPropertyChanged(nameof(SearchPlaceholder));
+        OnPropertyChanged(nameof(RecentInstallationsLabel));
+        OnPropertyChanged(nameof(RecentInstallationsTooltip));
         OnPropertyChanged(nameof(WindowsAppsTabText));
         OnPropertyChanged(nameof(ExternalAppsTabText));
         OnPropertyChanged(nameof(ExternalAppsTabLockedTooltip));

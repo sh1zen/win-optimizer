@@ -6,6 +6,36 @@
              xmlns:common="using:WinOptimizer.UI.Features.Common.Controls">
     <UserControl.Resources>
         <x:Int32 x:Key="ReadingColumns">2</x:Int32>
+        <DataTemplate x:Key="RingMetric" x:DataType="local:NotchMetricReading">
+            <StackPanel Spacing="6" HorizontalAlignment="Stretch">
+                <Grid Width="{x:Bind Diameter}" Height="{x:Bind Diameter}" HorizontalAlignment="Center">
+                    <Ellipse Stroke="#232326" StrokeThickness="{x:Bind StrokeWidth}" AutomationProperties.AccessibilityView="Raw"/>
+                    <Path Data="{x:Bind Arc, Mode=OneWay}" Stroke="{x:Bind RingBrush}" StrokeThickness="{x:Bind StrokeWidth}" Stretch="None"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" AutomationProperties.AccessibilityView="Raw"/>
+                    <TextBlock Text="{x:Bind Value, Mode=OneWay}" Foreground="#F6F6F7" FontSize="20"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Grid>
+                <TextBlock Text="{x:Bind Title, Mode=OneWay}" Foreground="#F6F6F7" FontSize="14" TextWrapping="Wrap" TextAlignment="Center"/>
+                <TextBlock Text="{x:Bind Detail, Mode=OneWay}" Foreground="#B6B7BC" FontSize="11" TextWrapping="Wrap" TextAlignment="Center"
+                           Visibility="{x:Bind DetailVisibility, Mode=OneWay}"/>
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="NetworkMetric" x:DataType="local:NotchMetricReading">
+            <StackPanel Spacing="5" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        ToolTipService.ToolTip="{x:Bind Detail, Mode=OneWay}">
+                <TextBlock Text="{x:Bind Title, Mode=OneWay}" Foreground="#B6B7BC" FontSize="13" TextWrapping="Wrap"/>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">
+                    <TextBlock Text="↓" Foreground="#35E3CA" AutomationProperties.AccessibilityView="Raw"/>
+                    <TextBlock Grid.Column="1" Text="{x:Bind Value, Mode=OneWay}" Foreground="#F6F6F7" FontSize="13"
+                               AutomationProperties.Name="{x:Bind DownloadLabel, Mode=OneWay}" TextWrapping="Wrap"/>
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">
+                    <TextBlock Text="↑" Foreground="#5EA4FE" AutomationProperties.AccessibilityView="Raw"/>
+                    <TextBlock Grid.Column="1" Text="{x:Bind Upload, Mode=OneWay}" Foreground="#F6F6F7" FontSize="13"
+                               AutomationProperties.Name="{x:Bind UploadLabel, Mode=OneWay}" TextWrapping="Wrap"/>
+                </Grid>
+            </StackPanel>
+        </DataTemplate>
         <Style x:Key="ReadingCard" TargetType="Border">
             <Setter Property="Background" Value="#1B1C20"/>
             <Setter Property="CornerRadius" Value="12"/>
@@ -17,8 +47,6 @@
                 <StackPanel Spacing="3">
                     <TextBlock Text="{x:Bind Title, Mode=OneWay}" Foreground="#B6B7BC" FontSize="11" TextWrapping="Wrap"/>
                     <TextBlock Text="{x:Bind Value, Mode=OneWay}" Foreground="#F6F6F7" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                    <TextBlock Text="{x:Bind Detail, Mode=OneWay}" Visibility="{x:Bind DetailVisibility}"
-                               Foreground="#B6B7BC" FontSize="11" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
         </DataTemplate>
@@ -36,16 +64,29 @@
         </DataTemplate>
     </UserControl.Resources>
     <ScrollViewer x:Name="ReadingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
-        <ItemsControl x:Name="Readings" VerticalAlignment="Top" SizeChanged="OnReadingsSizeChanged">
-            <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <common:UniformWrapPanel ItemWidth="168" MaxColumns="{StaticResource ReadingColumns}" StretchItems="True"
-                                             RowSpacing="7" ColumnSpacing="7"/>
-                </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplateSelector>
-                <local:NotchReadingTemplateSelector TextTemplate="{StaticResource TextReading}" GraphTemplate="{StaticResource GraphReading}"/>
-            </ItemsControl.ItemTemplateSelector>
-        </ItemsControl>
+        <StackPanel x:Name="ReadingLayout" VerticalAlignment="Top" Spacing="12" SizeChanged="OnReadingsSizeChanged">
+            <ItemsControl x:Name="PrimaryReadings" Visibility="Collapsed">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <common:UniformWrapPanel ItemWidth="92" MaxColumns="4" StretchItems="True" CenterRows="True"
+                                                 RowSpacing="10" ColumnSpacing="7"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplateSelector>
+                    <local:NotchMetricTemplateSelector RingTemplate="{StaticResource RingMetric}" NetworkTemplate="{StaticResource NetworkMetric}"/>
+                </ItemsControl.ItemTemplateSelector>
+            </ItemsControl>
+            <ItemsControl x:Name="Readings" Visibility="Collapsed">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <common:UniformWrapPanel ItemWidth="168" MaxColumns="{StaticResource ReadingColumns}" StretchItems="True"
+                                                 RowSpacing="7" ColumnSpacing="7"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplateSelector>
+                    <local:NotchReadingTemplateSelector TextTemplate="{StaticResource TextReading}" GraphTemplate="{StaticResource GraphReading}"/>
+                </ItemsControl.ItemTemplateSelector>
+            </ItemsControl>
+        </StackPanel>
     </ScrollViewer>
 </UserControl>

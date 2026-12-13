@@ -258,6 +258,8 @@
   "Notch_Traffic": "Traffico di rete",
   "Notch_TrafficDescription": "Mostra le velocità correnti di download e upload e il traffico totale di oggi.",
   "Notch_TrafficToday": "Oggi · {0}",
+  "Notch_Disk": "Disco",
+  "Notch_DiskFree": "{0} liberi",
   "Notch_Uptime": "Tempo di attività",
   "Notch_UptimeDescription": "Mostra da quanto tempo è in esecuzione Windows.",
   "Notch_UptimeDays": "{0} g {1} h {2} min",
@@ -3377,6 +3379,7 @@
   "Setting_start-power-sleep-option_Description": "Visualizza l'opzione Sospensione nel menu del pulsante di alimentazione del menu Start",
 
   "WindowsApps_ShowHiddenInstalled": "Mostra app nascoste o inattive",
+  "WindowsApps_ShowHiddenInstalled_Short": "Nascoste",
   "WindowsApps_ShowHiddenInstalled_Tooltip": "Include i pacchetti delle app Windows presenti nel dispositivo ma non registrati per l'account corrente. Richiede i privilegi di amministratore. Le app assenti dal dispositivo restano nascoste.",
   "WindowsApps_Status_Inactive": "Installata (inattiva)",
   "WindowsApps_Status_Inactive_Tooltip": "Il pacchetto dell'app è presente nel dispositivo ma non risulta installato per l'account corrente.",
@@ -3389,6 +3392,10 @@
   "SoftwareApps_Button_UninstallSelected": "Disinstalla selezione",
   "SoftwareApps_SearchLabel": "Cerca",
   "SoftwareApps_SearchPlaceholder": "Cerca app",
+
+  "SoftwareApps_Filter_Recent": "Recenti",
+
+  "SoftwareApps_Filter_Recent_Tooltip": "Mostra solo le app installate negli ultimi {0} giorni.",
 
   "SoftwareApps_Tab_WindowsApps": "App e funzionalità di Windows",
 
@@ -4822,6 +4829,8 @@
 
 
   "Cleaner_RegistryDefragScheduled": "In attesa del riavvio",
+  "Cleaner_RegistryDefragNoSavings": "Nessun risparmio di spazio significativo",
+  "Cleaner_RegistryDefragAnalysisOnly": "Solo analisi",
 
 
 
@@ -4912,9 +4921,6 @@
 
   "Drivers_CategoryEmptyDescription": "La scansione non ha trovato elementi corrispondenti. Scegli un'altra categoria per continuare.",
   "Drivers_NoDevicesMatch": "Nessun dispositivo corrisponde alla ricerca.",
-  "Drivers_LimitedCoverage": "Scansione completata con copertura limitata",
-  "Drivers_CoverageSummary": "Non è stato possibile verificare completamente alcune fonti dei driver o associazioni dei dispositivi.",
-  "Drivers_ViewScanDetails": "Mostra dettagli della scansione",
   "Drivers_WhqlOnly": "Solo WHQL",
   "Drivers_AllCertification": "Tutte le certificazioni",
   "Drivers_FilterSettings": "Impostazioni dei filtri",

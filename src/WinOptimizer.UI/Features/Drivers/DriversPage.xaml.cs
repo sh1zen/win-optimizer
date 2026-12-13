@@ -48,7 +48,6 @@ public sealed partial class DriversPage : Page
         var wide = e.NewSize.Width >= 860;
         WideLayoutTrigger.IsActive = wide;
         CompactLayoutTrigger.IsActive = !wide;
-        CoverageToggleLabel.Visibility = e.NewSize.Width >= 590 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e) { ViewModel.Dispose(); base.OnNavigatedFrom(e); }

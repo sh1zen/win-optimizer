@@ -13,6 +13,8 @@
             <SolidColorBrush x:Key="NotchTransparent" Color="Transparent"/>
             <SolidColorBrush x:Key="NotchShortcutSurface" Color="#27282B"/>
             <Thickness x:Key="NotchPanelMargin">23,8,23,17</Thickness>
+            <x:Double x:Key="NotchRailWidth">34</x:Double>
+            <x:Double x:Key="NotchMediaWidth">408</x:Double>
             <Thickness x:Key="FullShortcutsPadding">14,8,14,10</Thickness>
             <ItemsPanelTemplate x:Key="FullShortcutsLayout">
                 <common:UniformWrapPanel ItemWidth="120" ItemHeight="60" ColumnSpacing="7" RowSpacing="7" MaxColumns="3" StretchItems="True"/>
@@ -235,17 +237,19 @@
             </StackPanel>
         </Button>
         <Grid x:Name="Panel" Visibility="Collapsed" Background="Transparent" Margin="{StaticResource NotchPanelMargin}"
-              RowSpacing="8" ColumnSpacing="10">
+              RowSpacing="8">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="24"/>
+                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <Grid x:Name="NavigationHeader" Grid.ColumnSpan="2" Height="34">
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="3">
+            <Viewbox x:Name="NavigationHeader" Grid.ColumnSpan="3" Height="34" Stretch="Uniform" StretchDirection="DownOnly"
+                     HorizontalAlignment="Center">
+                <StackPanel x:Name="NavigationButtons" Orientation="Horizontal" Spacing="3">
                     <RadioButton x:Name="OverviewTab" GroupName="NotchViews" Style="{StaticResource NotchTab}" Checked="OnViewChecked">
                         <fluent:FluentIcon Icon="Grid" IconVariant="Regular" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
                     </RadioButton>
@@ -273,17 +277,20 @@
                     <RadioButton x:Name="QuickSettingsTab" GroupName="NotchViews" Style="{StaticResource NotchTab}" Checked="OnViewChecked">
                         <FontIcon Glyph="&#xE9E9;" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
                     </RadioButton>
+                    <StackPanel Orientation="Horizontal" Spacing="2" Margin="6,0,0,0" VerticalAlignment="Center">
+                        <Button x:Name="SettingsButton" Style="{StaticResource NotchIconButton}" Click="OnOpenOptimizer">
+                            <FontIcon Glyph="&#xE713;" FontSize="16"/>
+                        </Button>
+                        <Button x:Name="CollapseButton" Style="{StaticResource NotchIconButton}" Click="OnCollapse">
+                            <FontIcon Glyph="&#xE70E;" FontSize="12"/>
+                        </Button>
+                    </StackPanel>
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2">
-                    <Button x:Name="SettingsButton" Style="{StaticResource NotchIconButton}" Click="OnOpenOptimizer">
-                        <FontIcon Glyph="&#xE713;" FontSize="16"/>
-                    </Button>
-                    <Button x:Name="CollapseButton" Style="{StaticResource NotchIconButton}" Click="OnCollapse">
-                        <FontIcon Glyph="&#xE70E;" FontSize="12"/>
-                    </Button>
-                </StackPanel>
-            </Grid>
-            <StackPanel x:Name="PageRail" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+            </Viewbox>
+            <Border x:Name="CenteredPageRailBalance" Grid.Row="1" Width="{StaticResource NotchRailWidth}" Visibility="Collapsed"
+                    IsHitTestVisible="False"/>
+            <StackPanel x:Name="PageRail" Grid.Row="1" Grid.Column="2" VerticalAlignment="Center" Spacing="1"
+                        Width="{StaticResource NotchRailWidth}" Padding="10,0,0,0">
                 <RadioButton x:Name="OverviewDot" GroupName="NotchDots" Style="{StaticResource NotchDot}" Checked="OnViewChecked"/>
                 <RadioButton x:Name="MediaDot" GroupName="NotchDots" Style="{StaticResource NotchDot}" Checked="OnViewChecked"/>
                 <RadioButton x:Name="FocusDot" GroupName="NotchDots" Style="{StaticResource NotchDot}" Checked="OnViewChecked"/>
@@ -294,7 +301,7 @@
                 <RadioButton x:Name="BatteriesDot" GroupName="NotchDots" Style="{StaticResource NotchDot}" Checked="OnViewChecked"/>
                 <RadioButton x:Name="QuickSettingsDot" GroupName="NotchDots" Style="{StaticResource NotchDot}" Checked="OnViewChecked"/>
             </StackPanel>
-            <Grid x:Name="Viewport" Grid.Row="1" Background="Transparent" SizeChanged="OnViewportSizeChanged">
+            <Grid x:Name="Viewport" Grid.Row="1" Grid.Column="1" Background="Transparent" SizeChanged="OnViewportSizeChanged">
                 <Grid.Clip><RectangleGeometry x:Name="PageClip"/></Grid.Clip>
                 <Grid x:Name="PageContent">
                     <Grid.RenderTransform><TranslateTransform x:Name="PageMotion"/></Grid.RenderTransform>
@@ -307,7 +314,7 @@
                         <ColumnDefinition x:Name="DetailColumn" Width="0"/>
                     </Grid.ColumnDefinitions>
                     <Grid x:Name="MediaPanel" ColumnSpacing="17" RowSpacing="10" VerticalAlignment="Center"
-                          Margin="0,0,9,0" CornerRadius="14">
+                          MaxWidth="{StaticResource NotchMediaWidth}" CornerRadius="14">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
@@ -327,11 +334,12 @@
                                   </Border>
                             </Grid>
                         </Border>
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-                            <TextBlock x:Name="TrackTitle" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock x:Name="TrackArtist" Foreground="{StaticResource NotchMuted}" FontSize="13" TextTrimming="CharacterEllipsis"/>
-                            <StackPanel x:Name="MediaTransport" Orientation="Horizontal" Spacing="10" Margin="0,5,0,0">
-                                <Button x:Name="PreviousButton" Style="{StaticResource NotchIconButton}" Click="OnPrevious"><SymbolIcon Symbol="Previous"/></Button>
+                        <StackPanel x:Name="MediaDetails" Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                            <TextBlock x:Name="TrackTitle" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextAlignment="Center"/>
+                            <TextBlock x:Name="TrackArtist" Foreground="{StaticResource NotchMuted}" FontSize="13" TextTrimming="CharacterEllipsis"
+                                       TextAlignment="Center" Visibility="Collapsed"/>
+                            <StackPanel x:Name="MediaTransport" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10" Margin="0,5,0,0">
+                                <Button x:Name="PreviousButton" Style="{StaticResource NotchIconButton}" VerticalAlignment="Center" Click="OnPrevious"><SymbolIcon Symbol="Previous"/></Button>
                                 <Button x:Name="PlaybackButton" Style="{StaticResource NotchPrimaryButton}" Width="41" Height="32" Padding="0" Click="OnPlayback">
                                     <Button.Resources>
                                         <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="NotchSurface"/>
@@ -339,10 +347,10 @@
                                     </Button.Resources>
                                     <SymbolIcon x:Name="PlaybackIcon" Symbol="Play"/>
                                 </Button>
-                                <Button x:Name="NextButton" Style="{StaticResource NotchIconButton}" Click="OnNext"><SymbolIcon Symbol="Next"/></Button>
+                                <Button x:Name="NextButton" Style="{StaticResource NotchIconButton}" VerticalAlignment="Center" Click="OnNext"><SymbolIcon Symbol="Next"/></Button>
                             </StackPanel>
                         </StackPanel>
-                        <Grid Grid.Row="1" Grid.ColumnSpan="2" RowSpacing="4">
+                        <Grid x:Name="MediaTimeline" Grid.Row="1" Grid.ColumnSpan="2" RowSpacing="4" Visibility="Collapsed">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>

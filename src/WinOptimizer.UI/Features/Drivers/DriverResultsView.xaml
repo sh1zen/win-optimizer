@@ -105,6 +105,11 @@
                 </Button>
             </toolkit:WrapPanel>
         </DataTemplate>
+        <DataTemplate x:Key="VerificationPendingMarkerTemplate">
+            <fluent:FluentIcon Icon="Clock" IconVariant="Regular" FontSize="15" VerticalAlignment="Center"
+                               Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                               ToolTipService.ToolTip="{Binding VerificationPendingLabel}" AutomationProperties.AccessibilityView="Raw"/>
+        </DataTemplate>
         <DataTemplate x:Key="InventoryRowTemplate">
             <Border Padding="20,0,14,0" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                 <Grid ColumnSpacing="8">
@@ -114,7 +119,8 @@
                     <CheckBox Style="{StaticResource ResultCheck}" IsChecked="{Binding IsDownloadSelected, Mode=TwoWay}"
                               Visibility="{Binding CanDownload, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.Name="{Binding Name}"/>
                     <StackPanel Grid.Column="1">
-                        <Button Style="{StaticResource RowDetailsButton}" Command="{Binding ShowDetailsCommand}" AutomationProperties.Name="{Binding Name}">
+                        <Button Style="{StaticResource RowDetailsButton}" Command="{Binding ShowDetailsCommand}" AutomationProperties.Name="{Binding Name}"
+                                AutomationProperties.HelpText="{Binding VerificationPendingLabel}">
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="100"/><ColumnDefinition Width="96"/><ColumnDefinition Width="16"/></Grid.ColumnDefinitions>
                                 <Grid ColumnSpacing="10">
@@ -123,7 +129,13 @@
                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                        Visibility="{Binding HasDeviceIcon, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                                     <StackPanel Grid.Column="1" Spacing="3">
-                                        <TextBlock Text="{Binding Name}" Style="{StaticResource RowCellHeading}"/>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource VerificationPendingMarkerTemplate}" Margin="0,0,6,0"
+                                                              VerticalAlignment="Center"
+                                                              Visibility="{Binding IsVerificationPending, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Name}" Style="{StaticResource RowCellHeading}"/>
+                                        </Grid>
                                         <TextBlock Text="{Binding Subtitle}" FontSize="12" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="3"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                    Visibility="{Binding HasSubtitle, Converter={StaticResource BooleanToVisibilityConverter}}"/>
@@ -149,14 +161,21 @@
                     <CheckBox Style="{StaticResource ResultCheck}" IsChecked="{Binding IsDownloadSelected, Mode=TwoWay}"
                               Visibility="{Binding CanDownload, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.Name="{Binding DisplayName}"/>
                     <StackPanel Grid.Column="1">
-                        <Button Style="{StaticResource RowDetailsButton}" Command="{Binding ShowDetailsCommand}" AutomationProperties.Name="{Binding DisplayName}">
+                        <Button Style="{StaticResource RowDetailsButton}" Command="{Binding ShowDetailsCommand}" AutomationProperties.Name="{Binding DisplayName}"
+                                AutomationProperties.HelpText="{Binding VerificationPendingLabel}">
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/><ColumnDefinition Width="100"/><ColumnDefinition Width="100"/>
                                     <ColumnDefinition Width="146"/><ColumnDefinition Width="100"/><ColumnDefinition Width="96"/><ColumnDefinition Width="16"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Spacing="3">
-                                    <TextBlock Text="{Binding DisplayName}" Style="{StaticResource RowCellHeading}"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource VerificationPendingMarkerTemplate}" Margin="0,0,6,0"
+                                                          VerticalAlignment="Center"
+                                                          Visibility="{Binding IsVerificationPending, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding DisplayName}" Style="{StaticResource RowCellHeading}"/>
+                                    </Grid>
                                     <TextBlock Text="{Binding CandidateSubtitle}" Style="{StaticResource ResultCell}" FontSize="13"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                 </StackPanel>
@@ -229,14 +248,6 @@
                         </Grid>
                         <toolkit:WrapPanel Orientation="Horizontal" HorizontalSpacing="12" VerticalSpacing="6"
                                            Visibility="{x:Bind ViewModel.IsCandidateCategory, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
-                            <Border Padding="10,5" BorderThickness="1" BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}" CornerRadius="8"
-                                    VerticalAlignment="Center"
-                                    Visibility="{x:Bind ViewModel.IsVerifiedCandidateCategory, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                <StackPanel Orientation="Horizontal" Spacing="7">
-                                    <fluent:FluentIcon Icon="ShieldCheckmark" IconVariant="Regular" FontSize="17" VerticalAlignment="Center"/>
-                                    <TextBlock Text="{x:Bind ViewModel.ReportFilterLabel, Mode=OneWay}" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Border>
                             <Button x:Name="FilterSettingsButton" Style="{StaticResource SubtleButtonStyle}" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
                                     popups:PopupHandler.Placement="BottomEdgeAlignedRight"
                                     AutomationProperties.Name="{x:Bind ViewModel.FilterSettingsLabel, Mode=OneWay}">

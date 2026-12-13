@@ -40,10 +40,15 @@ cached NuGet restore and executable validation. Each runner owns its build locat
 and scenarios. `NUGET_PACKAGES` selects the cache; otherwise the user cache is used.
 Startup and Software & Apps share `NativeTestCases` for fact/inline-data execution
 and fixture disposal on the WinUI dispatcher.
+The Software & Apps host checks the Recent and Hidden toolbar buttons at four
+widths. Fake installation dates cover the 20-day boundary, unknown dates,
+and the combination with search and hidden apps in the inventory views.
 The application owns Windows App SDK runtime initialization for these hosts.
 The Startup host opens Optimize, Control, and Customize from title-bar search.
 It checks the heading-to-card spacing at desktop and compact widths.
 The Startup host checks Dashboard drive readings on navigation and Refresh.
+It also checks the temperature card at three widths and uses fake sensors to
+verify the highest reading, missing samples, and recovery.
 It checks navigation from Internet to Stats and Saved Wi-Fi, including shell
 Back from each page. The Network host checks that the two Internet header icons
 stay on one row at compact and desktop widths. It checks their tooltips and
@@ -63,8 +68,9 @@ The Startup, Security, and Windows servicing hosts exercise
 scan commands and full-width banners in Cleaner, Drivers, Security, Repair,
 and File Recovery. These hosts check the trailing artwork alignment. The
 Windows servicing host also checks live recoloring and preserved artwork alpha
-in light and dark themes. The Startup host checks drive capacity labels, scrolling
-results, and selection bar spacing at compact and desktop widths. The Security
+in light and dark themes. The Startup host checks full-card volume selection,
+drive capacity labels, scrolling results, and selection bar spacing at compact
+and desktop widths. The Security
 host checks the scan actions and category cards at compact and desktop widths.
 The Windows servicing host checks the order of
 options and statistics. It also scrolls through the affected component list at
@@ -75,7 +81,12 @@ The servicing tests cover DISM-only execution, progress per step, outcomes, and
 cancellation during both DISM and SFC repair with the verification marker retained.
 The Popup host checks the right edge of switches in regular, expandable, and
 child setting rows. It checks the Windows Settings prompt for a rejected Widgets
-change. The context-menu host uses an embedded executable icon to
+change. It checks that the expanded Notch toolbar and idle Media player are
+centered and that the timeline appears for a track with a duration. It also
+checks Notch module switch alignment with and without a navigation column. The
+Sys info scenario checks the ring row, Windows volume sampling, network rates,
+and retained GPU curves. The
+context-menu host uses an embedded executable icon to
 check local extraction and the fallback for an unavailable icon.
 
 ## Focused checks
@@ -165,9 +176,14 @@ simulate Windows Update, theme and Explorer failures at the OS boundaries.
 Update and WIM regressions use fake HTTP and ISO executors with disposable
 fixtures for installer staging, answer-file bytes and media validation.
 
-Registry defragmentation tests replace the registry export boundary and execute
-the WinPE worker's backup, file replacement and rollback against NTFS fixtures.
-They leave the host registry and boot configuration untouched.
+Registry defragmentation tests use fake exports and temporary hive files. They
+check the default scan scope, unavailable hives, and the scheduling allowlist.
+The Startup host checks the visibility and selection of hive results. The
+PowerShell fixture executes WinPE backup, replacement, and rollback against
+NTFS files. It injects export, comparison, and backup failures, interruption
+after a log move or hive replacement, and BCD errors. It checks that stale logs
+block recovery, recovery retries are bounded, and a completed job cannot replay.
+These checks use fake registry and BCD commands.
 
 Autounattend checks parse the assembled script with Windows PowerShell and verify
 package and registry output, including byte values and definition-based bit writes.
@@ -217,7 +233,7 @@ Quote combined filters containing `|` in PowerShell.
 | Desktop/AppX icons, caching and registration matching | `FullyQualifiedName~AppIconResolverTests\|FullyQualifiedName~DesktopAppIconSourceTests\|FullyQualifiedName~WindowsInstalledProgramSourceTests` |
 | Leftover discovery, MSI states, installation folders and recovery | `FullyQualifiedName~LeftoverServiceTests\|FullyQualifiedName~WindowsInstallerInventoryTests\|FullyQualifiedName~UninstallResidueServiceTests` |
 | Cleaner discovery, backup/recovery and path checks | `FullyQualifiedName~Cleaner` |
-| Offline registry hives, lifecycle and Windows errors | `FullyQualifiedName~WindowsCleanerRegistryHiveAccessTests\|FullyQualifiedName~CleanerRegistrySessionsTests` |
+| Registry hive analysis, account scope, lifecycle and Windows errors | `FullyQualifiedName~RegistryHiveCompactorTests\|FullyQualifiedName~CleanerAccountScopeTests\|FullyQualifiedName~WindowsCleanerRegistryHiveAccessTests\|FullyQualifiedName~CleanerRegistrySessionsTests` |
 | Battery firmware, telemetry, OEM support, and utility registrations | `FullyQualifiedName~Utilities.Battery\|FullyQualifiedName~BatteryFirmwareTests\|FullyQualifiedName~UtilityCompositionTests` |
 | Windows servicing and cancellation | `FullyQualifiedName~WindowsServicingTests\|FullyQualifiedName~ProcessExecutorTests\|FullyQualifiedName~DismProcessRunnerTests` |
 | Optimize orchestration, fake native scripts and speed measurement | `FullyQualifiedName~OptimizationToolsServiceTests\|FullyQualifiedName~NetworkTuningTests\|FullyQualifiedName~InternetSpeedTestTests` |
@@ -252,13 +268,22 @@ dotnet test ./tests/WinOptimizer.IntegrationTests/WinOptimizer.IntegrationTests.
 
 The startup host covers Drivers preferences, separate download and removal
 selection, the driver list in **View details**, task cancellation, and license
-review after selecting a package to download.
+review after selecting a package to download. It also checks the combined
+candidate list and the pending marker at desktop and compact widths.
+The host checks that source notices appear in the source row details and that
+inventory notices and removal errors remain visible on the page.
 Infrastructure tests run the driver script fixtures in Windows PowerShell with
 owned temporary directories and fake Windows boundaries. The Windows Update
-fixture checks metadata scans and exact-revision acquisition.
+fixture checks metadata scans and exact-revision acquisition. The inventory
+fixture checks batched PnP reads, incomplete binding evidence, and package
+sizing for result rows and selected removals. The Infrastructure Drivers filter
+also checks that Microsoft Catalog lookups overlap and results keep their order.
+The Core Drivers filter checks that equivalent pending Microsoft Catalog listings
+produce one row. It checks that different files and device matches stay separate,
+and that each row retains its source references.
 
 ```powershell
-dotnet test $infrastructureTests --filter 'FullyQualifiedName~UpdateScript_SearchesWithoutDownloads|FullyQualifiedName~InventoryScript_MeasuresOnlySelectedPackages'
+dotnet test $infrastructureTests --filter 'FullyQualifiedName~UpdateScript_SearchesWithoutDownloads|FullyQualifiedName~InventoryScript_MeasuresPackagesNeededForScanResultsOrRemoval'
 ```
 
 

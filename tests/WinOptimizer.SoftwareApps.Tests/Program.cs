@@ -47,11 +47,13 @@ internal static class Program
 
 public sealed partial class SortingTestApplication(string resultPath) : WinOptimizer.UI.App(CreateTestHost())
 {
+    private static readonly DateTimeOffset InventoryTime = DateTimeOffset.UnixEpoch.AddDays(40);
     private Window? _window;
 
     private static IHost CreateTestHost() => new HostBuilder().ConfigureServices(services =>
     {
-        services.AddTransient(_ => new AppSortingTests().Create(EnglishText(), InventoryApps()));
+        services.AddTransient(_ => new AppSortingTests().Create(EnglishText(), InventoryApps(),
+            Mock.Of<TimeProvider>(clock => clock.GetUtcNow() == InventoryTime)));
         services.AddSingleton(Mock.Of<IThemeService>());
     }).Build();
 
@@ -90,6 +92,7 @@ public sealed partial class SortingTestApplication(string resultPath) : WinOptim
             GroupName = $"{index:00}",
             AppxPackageName = [$"Test.App{index}"],
             CanBeReinstalled = app.Reinstallable,
+            Metadata = app.Name == "Camera" ? new AppMetadata(InventoryTime.AddDays(-1), null, null) : null,
             IsInstalled = true
         }).ToArray();
 
@@ -178,8 +181,11 @@ public sealed partial class SortingTestApplication(string resultPath) : WinOptim
             var searchGroup = Assert.IsType<Grid>(page.FindName("AppSearchGroup"));
             var search = Assert.IsType<TextBox>(page.FindName("AppSearchBox"));
             var filters = Assert.IsAssignableFrom<FrameworkElement>(page.FindName("InventoryFilters"));
+            var recent = Assert.IsType<ToggleButton>(page.FindName("RecentInstallationsToggle"));
+            var recentContent = Assert.IsType<StackPanel>(recent.Content);
             var hiddenApps = Assert.IsType<ToggleButton>(page.FindName("ShowHiddenInstalledAppsToggle"));
-            var hiddenAppsIcon = Assert.IsType<FluentIcons.WinUI.FluentIcon>(hiddenApps.Content);
+            var hiddenAppsContent = Assert.IsType<StackPanel>(hiddenApps.Content);
+            var hiddenAppsIcon = Assert.Single(hiddenAppsContent.Children.OfType<FluentIcons.WinUI.FluentIcon>());
             var sortLabel = Assert.IsType<TextBlock>(page.FindName("SortButtonLabel"));
             var heading = Assert.IsType<TextBlock>(page.FindName("InstalledAppsHeading"));
             var selectionActions = Assert.IsAssignableFrom<FrameworkElement>(page.FindName("InventorySelectionActions"));
@@ -209,27 +215,35 @@ public sealed partial class SortingTestApplication(string resultPath) : WinOptim
 
                 var searchPosition = search.TransformToVisual(page).TransformPoint(default);
                 var filterPosition = filters.TransformToVisual(page).TransformPoint(default);
+                var recentPosition = recent.TransformToVisual(page).TransformPoint(default);
+                var hiddenPosition = hiddenApps.TransformToVisual(page).TransformPoint(default);
                 var headingY = heading.TransformToVisual(page).TransformPoint(default).Y;
                 var selectionY = selectionActions.TransformToVisual(page).TransformPoint(default).Y;
                 Assert.InRange(search.TransformToVisual(searchGroup).TransformPoint(default).X, -1, 1);
-                Assert.Equal(width < 620 ? Visibility.Collapsed : Visibility.Visible, sortLabel.Visibility);
+                Assert.Equal(width < 680 ? Visibility.Collapsed : Visibility.Visible, sortLabel.Visibility);
+                Assert.True(hiddenPosition.X >= recentPosition.X + recent.ActualWidth);
                 Assert.True(headingY > filterPosition.Y);
-                if (width >= 460)
+                if (width >= 620)
                 {
                     Assert.InRange(filterPosition.Y - searchPosition.Y, -2, 2);
                     Assert.True(filterPosition.X >= searchPosition.X + search.ActualWidth);
                     Assert.True(search.ActualWidth >= 160);
-                    Assert.InRange(selectionY + selectionActions.ActualHeight / 2 - headingY - heading.ActualHeight / 2, -2, 2);
                 }
                 else
                 {
                     Assert.True(filterPosition.Y >= searchPosition.Y + search.ActualHeight);
-                    Assert.True(selectionY >= headingY + heading.ActualHeight);
                 }
+                if (width >= 460)
+                    Assert.InRange(selectionY + selectionActions.ActualHeight / 2 - headingY - heading.ActualHeight / 2, -2, 2);
+                else
+                    Assert.True(selectionY >= headingY + heading.ActualHeight);
             }
 
             Assert.Equal("Search apps", search.PlaceholderText);
             Assert.Equal("Search", AutomationProperties.GetName(search));
+            Assert.Equal("Recent", Assert.Single(recentContent.Children.OfType<TextBlock>()).Text);
+            Assert.Equal("Show only apps installed in the last 20 days.", ToolTipService.GetToolTip(recent));
+            Assert.Equal("Hidden", Assert.Single(hiddenAppsContent.Children.OfType<TextBlock>()).Text);
             Assert.Equal("Show hidden or inactive apps", AutomationProperties.GetName(hiddenApps));
             Assert.Equal(page.ViewModel.WindowsAppsViewModel.ShowHiddenInstalledAppsTooltip, ToolTipService.GetToolTip(hiddenApps));
             Assert.False(hiddenApps.IsChecked);
@@ -242,6 +256,15 @@ public sealed partial class SortingTestApplication(string resultPath) : WinOptim
             toggle.Toggle();
             Assert.False(page.ViewModel.WindowsAppsViewModel.ShowHiddenInstalledApps);
             Assert.Equal(FluentIcons.Common.Icon.EyeOff, hiddenAppsIcon.Icon);
+
+            var toggleRecent = Assert.IsAssignableFrom<IToggleProvider>(new ToggleButtonAutomationPeer(recent).GetPattern(PatternInterface.Toggle));
+            toggleRecent.Toggle();
+            Assert.True(page.ViewModel.ShowRecentInstallations);
+            Assert.Equal("Camera", Assert.Single(page.ViewModel.WindowsAppsViewModel.WindowsAppsFiltered).Name);
+            search.Text = "Paint";
+            Assert.Empty(page.ViewModel.WindowsAppsViewModel.WindowsAppsFiltered);
+            toggleRecent.Toggle();
+            Assert.Equal("Paint", Assert.Single(page.ViewModel.WindowsAppsViewModel.WindowsAppsFiltered).Name);
 
             search.Text = "Camera";
             Assert.Equal("Camera", page.ViewModel.SearchText);

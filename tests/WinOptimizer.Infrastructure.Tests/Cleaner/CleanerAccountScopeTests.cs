@@ -238,20 +238,27 @@ public sealed class CleanerAccountScopeTests : IDisposable
     public async Task HiveCompactionUsesSelectedAccounts_RevalidatesBackingFile_AndPreservesEmptySelection()
     {
         foreach (var sid in new[] { First, Second }) Write(Path.Combine(_accounts.Profiles[sid], "NTUSER.DAT"), 16384);
+        var systemDirectory = Path.Combine(_root, "system");
+        foreach (var file in new[] { "SOFTWARE", "SYSTEM", "SAM", "SECURITY", "DEFAULT" })
+            Write(Path.Combine(systemDirectory, "config", file), 16384);
         var boot = new Mock<IRegistryDefragBoot>();
         _native.Setup(native => native.Save(It.IsAny<string>(), It.IsAny<string>())).Callback<string, string>((_, path) => File.WriteAllBytes(path, new byte[4096]));
-        var compactor = new RegistryHiveCompactor(_accounts, new TestCleanerBackupVault(Path.Combine(_root, "vault")), _native.Object, boot.Object);
+        var compactor = new RegistryHiveCompactor(_accounts, new TestCleanerBackupVault(Path.Combine(_root, "vault")), _native.Object, boot.Object, systemDirectory);
         var report = compactor.Scan(new() { RegistryAccountSids = [First, Second, First] }, default);
-        report.Findings.Should().HaveCount(2);
-        report.CheckedItems.Should().Be(2);
-        report.Findings.Select(finding => ((CleanerHiveTarget)finding.Target).KeyPath).Should().BeEquivalentTo(@"HKEY_USERS\" + First, @"HKEY_USERS\" + Second);
-        var target = (CleanerHiveTarget)report.Findings[0].Target;
+        report.Findings.Should().HaveCount(7);
+        report.CheckedItems.Should().Be(7);
+        var userHives = report.Findings.Select(finding => (CleanerHiveTarget)finding.Target)
+            .Where(target => target.KeyPath != @"HKEY_USERS\.DEFAULT" && target.KeyPath.StartsWith(@"HKEY_USERS\", StringComparison.Ordinal))
+            .ToArray();
+        userHives.Select(target => target.KeyPath).Should().Equal(@"HKEY_USERS\" + First, @"HKEY_USERS\" + Second);
+        var target = userHives[0];
         await compactor.ScheduleAsync([target], default);
         boot.Verify(x => x.ScheduleAsync(It.Is<IReadOnlyList<string>>(paths => paths.SequenceEqual(new[] { target.SourcePath! })),
             It.IsAny<CancellationToken>()), Times.Once);
         _accounts.Profiles[First] = Path.Combine(_root, "changed-first");
         await Assert.ThrowsAsync<IOException>(async () => await compactor.ScheduleAsync([target], default));
-        compactor.Scan(new() { RegistryAccountSids = [] }, default).Findings.Should().BeEmpty();
+        var machineOnly = compactor.Scan(new() { RegistryAccountSids = [] }, default);
+        machineOnly.Findings.Select(finding => finding.Detail).Should().Equal(report.Findings.Take(5).Select(finding => finding.Detail));
         _accounts.Opened.Should().NotContainNulls();
         _accounts.Opened.Count.Should().Be(_accounts.Closed.Count);
     }

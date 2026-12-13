@@ -62,7 +62,10 @@ public sealed partial class DashboardViewModel : ObservableObject
     public string RefreshLabel => Text("Button_Refresh");
     public bool CanRefresh => !IsLoading;
     public bool HasInventoryWarning => InventoryWarning.Length != 0;
-    public IReadOnlyList<DashboardMetric> Metrics { get; } = [new(Icon.DeveloperBoard), new(Icon.Ram), new(Icon.HardDrive)];
+    public DashboardMetric Processor { get; } = new(Icon.DeveloperBoard);
+    public DashboardMetric Memory { get; } = new(Icon.Ram);
+    public DashboardMetric SystemDrive { get; } = new(Icon.HardDrive);
+    public DashboardTemperature Temperature { get; }
 
     public DashboardViewModel(ISystemInformationService systemInformation, ISystemMonitorService monitor,
         IInteractiveUserService user, ILocalizationService localization, ILogService log, IApplicationModeService mode, TimeProvider clock)
@@ -74,6 +77,7 @@ public sealed partial class DashboardViewModel : ObservableObject
         _log = log;
         _mode = mode;
         _clock = clock;
+        Temperature = new(localization);
         WindowsDescription = "";
         Facts = [];
         Actions = [];
@@ -86,10 +90,13 @@ public sealed partial class DashboardViewModel : ObservableObject
         OnPropertyChanged(nameof(QuickActionsTitle));
         OnPropertyChanged(nameof(CopyLabel));
         OnPropertyChanged(nameof(RefreshLabel));
-        Metrics[0].Title = Text("Dashboard_Processor");
-        Metrics[1].Title = Text("SysMonitor_Memory");
-        Metrics[2].Title = _localization.GetString("Dashboard_SystemDrive", _systemDrive);
-        foreach (var metric in Metrics) metric.RefreshReadout();
+        Processor.Title = Text("Dashboard_Processor");
+        Memory.Title = Text("SysMonitor_Memory");
+        SystemDrive.Title = _localization.GetString("Dashboard_SystemDrive", _systemDrive);
+        Processor.RefreshReadout();
+        Memory.RefreshReadout();
+        SystemDrive.RefreshReadout();
+        Temperature.RefreshText();
         RefreshActions();
         PresentInventory();
         PresentMemory();
@@ -151,7 +158,8 @@ public sealed partial class DashboardViewModel : ObservableObject
     /// <summary>Publishes the first reading promptly and releases the CPU baseline when the page closes.</summary>
     internal async Task WatchUsageAsync(CancellationToken token)
     {
-        PresentSample(null);
+        PresentUsage(null);
+        Temperature.Reset();
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2), _clock);
         var sampleFailed = false;
         try
@@ -163,14 +171,16 @@ public sealed partial class DashboardViewModel : ObservableObject
                 {
                     var sample = await _monitor.ReadAsync(token);
                     token.ThrowIfCancellationRequested();
-                    PresentSample(sample);
+                    PresentUsage(sample);
+                    Temperature.Publish(sample.Temperatures);
                     sampleFailed = false;
                 }
                 catch (Exception error) when (!token.IsCancellationRequested)
                 {
-                    if (!sampleFailed) _log.LogWarning($"Could not sample dashboard CPU and memory: {error.Message}");
+                    if (!sampleFailed) _log.LogWarning($"Could not sample dashboard telemetry: {error.Message}");
                     sampleFailed = true;
-                    PresentSample(null);
+                    PresentUsage(null);
+                    Temperature.Publish([]);
                 }
             } while (await timer.WaitForNextTickAsync(token));
         }
@@ -200,13 +210,13 @@ public sealed partial class DashboardViewModel : ObservableObject
         var batteries = Section(SystemInformationCategory.Battery);
         var drive = Section(SystemInformationCategory.Volumes)?.Items.FirstOrDefault(item =>
             string.Equals(item.Name, _systemDrive, StringComparison.OrdinalIgnoreCase));
-        Metrics[0].Detail = ProcessorDetail(processors, Number(machine, "LogicalProcessors"));
+        Processor.Detail = ProcessorDetail(processors, Number(machine, "LogicalProcessors"));
         var disk = UsedCapacity(Number(drive, "Capacity"), Number(drive, "FreeSpace"));
         var fileSystem = ReadText(drive, "FileSystem");
-        Metrics[2].Detail = WithDetail(disk is { } volume
+        SystemDrive.Detail = WithDetail(disk is { } volume
                 ? _localization.GetString("Dashboard_DriveDetail", Bytes(volume.Total - volume.Used), Bytes(volume.Total)) : Unknown,
             JoinParts(fileSystem is null ? null : DetailLine("FileSystem", fileSystem), ReadText(drive, "VolumeLabel")));
-        Metrics[2].UpdateUsage(disk?.Percent);
+        SystemDrive.UpdateUsage(disk?.Percent);
 
         var lastBoot = Property(windows, "LastBoot") as SystemInformationDate;
         var uptime = lastBoot?.Value is DateTime boot ? _clock.GetLocalNow() - new DateTimeOffset(boot) : (TimeSpan?)null;
@@ -265,11 +275,11 @@ public sealed partial class DashboardViewModel : ObservableObject
     }
 
     /// <summary>Refreshes the counter cards without reformatting unchanged memory readings.</summary>
-    private void PresentSample(SystemMonitorSnapshot? sample)
+    private void PresentUsage(SystemMonitorSnapshot? sample)
     {
         var previous = _sample;
         _sample = sample;
-        Metrics[0].UpdateUsage(sample?.CpuUsagePercent);
+        Processor.UpdateUsage(sample?.CpuUsagePercent);
         if (previous?.TotalMemoryBytes != sample?.TotalMemoryBytes || previous?.AvailableMemoryBytes != sample?.AvailableMemoryBytes)
             PresentMemory();
     }
@@ -277,10 +287,10 @@ public sealed partial class DashboardViewModel : ObservableObject
     private void PresentMemory()
     {
         var memory = UsedCapacity(_sample?.TotalMemoryBytes, _sample?.AvailableMemoryBytes);
-        Metrics[1].Detail = memory is { } ram
+        Memory.Detail = memory is { } ram
             ? WithDetail(_localization.GetString("Dashboard_MemoryDetail", Bytes(ram.Used), Bytes(ram.Total)),
                 DetailLine("AvailableMemory", Bytes(ram.Total - ram.Used))) : Unknown;
-        Metrics[1].UpdateUsage(memory?.Percent);
+        Memory.UpdateUsage(memory?.Percent);
     }
 
     private static (ulong Used, ulong Total, double Percent)? UsedCapacity(ulong? total, ulong? free) =>

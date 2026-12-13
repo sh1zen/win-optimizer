@@ -46,7 +46,8 @@ Notch uses the primary display if the selected display disconnects. It moves
 back when that display connects again. The app saves changes and applies them
 immediately. Media, Focus, Calendar, and Clock are on by default.
 
-Select the widget to expand it. Select an icon or a dot to open a view.
+Select the widget to expand it. Select an icon in the centered toolbar or a dot
+to open a view.
 Use the mouse wheel to move between views. Use the Calendar controls to
 move between months. Long system panels can scroll.
 
@@ -62,13 +63,16 @@ compact view. Turn off the Notch switch to hide it.
 
 ### Select Notch modules
 
+The module switches share a column. Use the arrow beside **Sys info** to open
+its individual readings.
+
 | Module | Function |
 | --- | --- |
 | **Overview** | Turn on Overview in Notch settings. It starts with Media, Quick access, Calendar, and Weather tiles. Drag an enabled view icon from the upper bar onto a tile. If both views already have a tile, they exchange positions. Notch saves the layout. |
-| **Media** | Shows playback and artwork from apps with a Windows media session. Use play, pause, or skip if the player supports the action. Drag the timeline or use its arrow keys if the player supports position changes. The visualizer uses the default audio output. |
+| **Media** | Shows artwork and playback controls in a centered player. Use play, pause, or skip if the player supports the action. The timeline appears when the player reports a duration. Drag it or use its arrow keys if the player supports position changes. The visualizer uses the default audio output. |
 | **Focus** | Use a 25-minute work timer, a 5- or 15-minute break, or a custom timer from 1 to 180 minutes. Pin the countdown to show it in the compact bar. When active, the countdown replaces the clock. |
 | **Calendar** | Highlights the current day and lets you view other months. |
-| **Sys info** | Shows CPU, memory, and supported GPU graphs. The traffic card shows current download and upload rates and the day's total Windows usage. Enabled readings continue in other views and in the compact bar. Open the settings arrow to select readings, including uptime. You can pin supported readings. |
+| **Sys info** | Shows circular meters for CPU load, RAM use, and space used on the Windows volume. Free disk space and total RAM appear below their meters. The network section shows download and upload on separate lines. Hover over it for the day's Windows network usage. GPU and uptime appear below when selected. Open the settings arrow to select readings. You can pin supported readings. |
 | **Device batteries** | Has its own switch in Notch settings. Shows the PC and each connected Bluetooth LE device that reports a battery level. A bolt identifies a battery that Windows reports as charging. Pin the module to show these values in the compact bar. |
 | **Audio visualizer** | Pin the visualizer to show microphone activity and recent levels from the default Windows playback device. |
 | **Game FPS** | Pin the reading to show the successful DirectX 9 and DXGI presentation rate for the active full-screen or borderless game on the primary display. The reading needs Windows graphics tracing access and a visible desktop overlay. |

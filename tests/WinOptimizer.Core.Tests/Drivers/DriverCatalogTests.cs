@@ -211,6 +211,59 @@ public sealed class DriverCatalogTests
     }
 
     [Fact]
+    public async Task ScanGroupsMicrosoftListingsForTheSameFilesAndMatchingDevices()
+    {
+        const string otherId = @"PCI\VEN_10DE&DEV_9999";
+        var otherDevice = Device with { InstanceId = "other", HardwareIds = [otherId] };
+        var snapshot = Inventory with { Devices = [Device, otherDevice] };
+        DriverPayload[] files =
+        [
+            new(new("https://catalog.s.download.windowsupdate.com/drivers/primary.cab"), [new("SHA256", new string('A', 64))]),
+            new(new("https://catalog.s.download.windowsupdate.com/drivers/companion.cab"), [new("SHA256", new string('B', 64))])
+        ];
+        var unavailable = Listing("later-windows", 26200, Subsystem, files);
+        var first = Listing("windows-22h2", 22621, Subsystem, files);
+        var alias = Listing("windows-24h2", 26100, Subsystem, [files[1], files[0]]);
+        var otherFiles = Listing("different-files", 26100, Subsystem,
+            [files[0] with { Hashes = [new("SHA256", new string('C', 64))] }, files[1]]);
+        var otherTarget = Listing("different-device", 26100, otherId, files);
+        var inventory = new Mock<IDriverInventorySource>();
+        inventory.Setup(item => item.ReadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(snapshot);
+        var source = new Mock<IDriverUpdateSource>();
+        source.SetupGet(item => item.Source).Returns(DriverSources.MicrosoftCatalog);
+        source.Setup(item => item.Supports(snapshot)).Returns(true);
+        source.Setup(item => item.SearchAsync(It.IsAny<DriverDiscoveryContext>(), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DriverUpdateSearchResult([unavailable, first, alias, otherFiles, otherTarget], []));
+
+        var report = await new DriverScanService(inventory.Object, [source.Object]).ScanAsync(new(), null, default);
+
+        Assert.Equal([first.Id, otherFiles.Id, otherTarget.Id], report.PendingUpdates.Select(match => match.Update.Id));
+        var pending = report.PendingUpdates[0];
+        var catalog = pending.Update.Catalog!;
+        Assert.Equal([first.Id, alias.Id], catalog.References.Select(reference => reference.Id));
+        Assert.Same(first.Catalog!.Target, catalog.Target);
+        Assert.Same(files, catalog.Payloads);
+        Assert.Same(Device, Assert.Single(pending.Devices));
+        Assert.Equal(DriverApplicability.Unknown, pending.Applicability);
+        Assert.Equal(DriverVerification.Metadata, catalog.Verification);
+        Assert.Empty(catalog.ContentSha256);
+        Assert.Empty(report.Updates);
+        Assert.Equal(1, report.ExcludedUpdates);
+        Assert.Equal(5, Assert.Single(report.Sources).Records);
+
+        static DriverUpdate Listing(string id, int minimumBuild, string hardwareId, DriverPayload[] payloads)
+        {
+            var update = Candidate(id, DriverSources.MicrosoftCatalog, branch: "");
+            var catalog = update.Catalog!;
+            return update with { HardwareId = hardwareId, Catalog = catalog with
+            {
+                Target = new("X64", MinBuild: minimumBuild), ListedHardwareIds = [hardwareId], Payloads = payloads,
+                References = [catalog.References[0] with { Payloads = payloads.Select(payload => payload.Url).ToArray() }]
+            } };
+        }
+    }
+
+    [Fact]
     public async Task SourcesShareSnapshotAndFailureDoesNotHideVerifiedUpgrades()
     {
         var inventory = new Mock<IDriverInventorySource>();

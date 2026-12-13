@@ -145,7 +145,7 @@ public static class UIServicesExtensions
         services.AddTransient<BenchmarkViewModel>();
         services.AddSingleton<WinOptimizer.UI.Features.Disks.DiskToolSessions>();
         services.AddTransient(provider => new DashboardViewModel(
-            provider.GetRequiredService<ISystemInformationService>(), WindowsSystemMonitorService.CreateUsageMonitor(),
+            provider.GetRequiredService<ISystemInformationService>(), WindowsSystemMonitorService.CreateDashboardMonitor(),
             provider.GetRequiredService<IInteractiveUserService>(), provider.GetRequiredService<ILocalizationService>(),
             provider.GetRequiredService<ILogService>(), provider.GetRequiredService<IApplicationModeService>(),
             provider.GetRequiredService<TimeProvider>()));

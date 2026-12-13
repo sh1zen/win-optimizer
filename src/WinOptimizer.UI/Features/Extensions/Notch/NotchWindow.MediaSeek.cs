@@ -1,4 +1,5 @@
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using WinOptimizer.Infrastructure.Features.Extensions;
@@ -27,11 +28,13 @@ public sealed partial class NotchWindow
             Progress.Visibility = VisibilityFor(!bounds.HasValue);
             if (state is not { Duration.TotalSeconds: > 0 })
             {
+                MediaTimeline.Visibility = Visibility.Collapsed;
                 PositionText.Text = DurationText.Text = "";
                 Progress.Value = 0;
                 return;
             }
 
+            MediaTimeline.Visibility = Visibility.Visible;
             DurationText.Text = FormatTime(state.Duration);
             if (bounds is { } range)
             {

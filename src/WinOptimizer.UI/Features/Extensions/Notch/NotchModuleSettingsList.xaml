@@ -1,4 +1,4 @@
-<UserControl x:Class="WinOptimizer.UI.Features.Extensions.Notch.NotchModuleSettingsList"
+<UserControl x:Class="WinOptimizer.UI.Features.Extensions.Notch.NotchModuleSettingsList" x:Name="ModuleSettings"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:WinOptimizer.UI.Features.Extensions.Notch"
@@ -15,18 +15,21 @@
                     <controls:SettingsCard.HeaderIcon>
                         <fluent:SymbolIcon Symbol="{x:Bind Icon}" IconVariant="Regular" FontSize="20"/>
                     </controls:SettingsCard.HeaderIcon>
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <ToggleButton x:Name="CompactPin" Tag="{x:Bind}" IsChecked="{x:Bind IsPinned, Mode=OneWay}"
-                                      IsEnabled="{x:Bind CanEditPin, Mode=OneWay}" Padding="8" VerticalAlignment="Center"
-                                      Visibility="{x:Bind IsPinnable, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                      ToolTipService.ToolTip="{x:Bind PinLabel, Mode=OneWay}"
-                                      AutomationProperties.Name="{x:Bind PinLabel, Mode=OneWay}"
-                                      Checked="OnCompactPinToggled" Unchecked="OnCompactPinToggled">
-                            <fluent:FluentIcon Icon="Pin" IconVariant="Regular" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
-                        </ToggleButton>
-                        <ToggleSwitch Tag="{x:Bind}" IsOn="{x:Bind IsEnabled, Mode=OneWay}" IsEnabled="{x:Bind CanEdit, Mode=OneWay}"
-                                      AutomationProperties.Name="{x:Bind Title, Mode=OneWay}" Toggled="OnModuleToggled"/>
-                    </StackPanel>
+                    <Grid ColumnDefinitions="Auto,Auto">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <ToggleButton x:Name="CompactPin" Tag="{x:Bind}" IsChecked="{x:Bind IsPinned, Mode=OneWay}"
+                                          IsEnabled="{x:Bind CanEditPin, Mode=OneWay}" Padding="8" VerticalAlignment="Center"
+                                          Visibility="{x:Bind IsPinnable, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                          ToolTipService.ToolTip="{x:Bind PinLabel, Mode=OneWay}"
+                                          AutomationProperties.Name="{x:Bind PinLabel, Mode=OneWay}"
+                                          Checked="OnCompactPinToggled" Unchecked="OnCompactPinToggled">
+                                <fluent:FluentIcon Icon="Pin" IconVariant="Regular" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                            </ToggleButton>
+                            <ToggleSwitch Tag="{x:Bind}" IsOn="{x:Bind IsEnabled, Mode=OneWay}" IsEnabled="{x:Bind CanEdit, Mode=OneWay}"
+                                          AutomationProperties.Name="{x:Bind Title, Mode=OneWay}" Toggled="OnModuleToggled"/>
+                        </StackPanel>
+                        <Border Grid.Column="1" Width="{Binding TrailingActionWidth, ElementName=ModuleSettings}" IsHitTestVisible="False"/>
+                    </Grid>
                 </controls:SettingsCard>
             </DataTemplate>
         </ItemsControl.ItemTemplate>

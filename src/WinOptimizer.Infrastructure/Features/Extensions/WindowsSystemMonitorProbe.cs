@@ -15,8 +15,13 @@ public sealed class WindowsSystemMonitorProbe(HardwareMonitorSensors? sensors, b
     private readonly SensorQueries _queries = new(provider => new WmiSensorQuery(provider));
     private readonly Func<bool>? _includeSensors;
     private readonly bool _includeNetwork = true;
+    private readonly bool _useFanFallback = true;
 
-    internal WindowsSystemMonitorProbe() : this(null, useExternalSensors: false) => _includeNetwork = false;
+    internal WindowsSystemMonitorProbe(HardwareMonitorSensors sensors) : this(sensors, useExternalSensors: true)
+    {
+        _includeNetwork = false;
+        _useFanFallback = false;
+    }
 
     internal WindowsSystemMonitorProbe(HardwareMonitorSensors sensors, Func<bool> includeSensors)
         : this(sensors, useExternalSensors: false) => _includeSensors = includeSensors;
@@ -43,16 +48,18 @@ public sealed class WindowsSystemMonitorProbe(HardwareMonitorSensors? sensors, b
         var includeSensors = _includeSensors?.Invoke() != false;
         if (!includeSensors) sensors?.Dispose();
         var (temperatures, fans, metrics) = (includeSensors ? sensors?.Read(cancellationToken, notices) : null) ?? ([], [], []);
-        if (useExternalSensors && (temperatures.Count == 0 || fans.Count == 0))
+        var needTemperatures = temperatures.Count == 0;
+        var needFans = _useFanFallback && fans.Count == 0;
+        if (useExternalSensors && (needTemperatures || needFans))
         {
             var (providerTemperatures, providerFans) = ReadSensors(
                 provider => _queries.Read(provider, cancellationToken, notices), cancellationToken, notices,
-                needTemperatures: temperatures.Count == 0, needFans: fans.Count == 0);
-            if (temperatures.Count == 0) temperatures = providerTemperatures;
-            if (fans.Count == 0) fans = providerFans;
+                needTemperatures, needFans);
+            if (needTemperatures) temperatures = providerTemperatures;
+            if (needFans) fans = providerFans;
         }
         if (useExternalSensors && temperatures.Count == 0) notices.Add("Temperatures: no supported sensor is reporting a value. Check hardware sensor setup in SysMonitor settings.");
-        if (useExternalSensors && fans.Count == 0) notices.Add("Fans: no supported RPM sensor is reporting a value. Firmware may not expose fan speeds; check hardware sensor setup in SysMonitor settings.");
+        if (useExternalSensors && needFans && fans.Count == 0) notices.Add("Fans: no supported RPM sensor is reporting a value. Firmware may not expose fan speeds; check hardware sensor setup in SysMonitor settings.");
         return new(timestamp, elapsed, idle, kernel, user, totalMemory, availableMemory,
             network, temperatures, fans, notices) { HardwareMetrics = metrics };
     }

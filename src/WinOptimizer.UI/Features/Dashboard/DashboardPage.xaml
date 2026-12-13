@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:common="using:WinOptimizer.UI.Features.Common.Controls"
     xmlns:dashboard="using:WinOptimizer.UI.Features.Dashboard"
+    xmlns:extensions="using:WinOptimizer.UI.Features.Extensions"
     xmlns:fluent="using:FluentIcons.WinUI">
     <Page.Resources>
         <DataTemplate x:Key="FactTemplate" x:DataType="dashboard:DashboardFact">
@@ -88,13 +89,45 @@
                         </ItemsControl>
                     </StackPanel>
                 </Border>
-                <ItemsControl x:Name="ResourceCards" ItemsSource="{x:Bind ViewModel.Metrics}" ItemTemplate="{StaticResource MetricTemplate}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <common:UniformWrapPanel ItemWidth="205" MaxColumns="3" StretchItems="True" RowSpacing="16" ColumnSpacing="16"/>
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                </ItemsControl>
+                <common:UniformWrapPanel x:Name="ResourceCards" ItemWidth="205" MaxColumns="4" StretchItems="True"
+                                         RowSpacing="16" ColumnSpacing="16">
+                    <ContentPresenter Content="{x:Bind ViewModel.Processor}" ContentTemplate="{StaticResource MetricTemplate}"
+                                      HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+                    <ContentPresenter Content="{x:Bind ViewModel.Memory}" ContentTemplate="{StaticResource MetricTemplate}"
+                                      HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+                    <ContentPresenter Content="{x:Bind ViewModel.SystemDrive}" ContentTemplate="{StaticResource MetricTemplate}"
+                                      HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+                    <Border Style="{StaticResource PageCardStyle}" Padding="18"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.Temperature.SensorLabel, Mode=OneWay}"
+                            AutomationProperties.HelpText="{x:Bind ViewModel.Temperature.SensorLabel, Mode=OneWay}">
+                        <StackPanel Spacing="5" VerticalAlignment="Center">
+                            <Grid ColumnSpacing="6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <fluent:FluentIcon Icon="Temperature" IconVariant="Regular" FontSize="16" VerticalAlignment="Center"
+                                                   AutomationProperties.AccessibilityView="Raw"/>
+                                <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.Temperature.Label, Mode=OneWay}"
+                                           Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap"/>
+                                <TextBlock Grid.Column="2" Text="{x:Bind ViewModel.Temperature.Readout, Mode=OneWay}"
+                                           Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center"/>
+                            </Grid>
+                            <Grid MinHeight="44">
+                                <Grid Visibility="{x:Bind ViewModel.Temperature.IsEmpty, Mode=OneWay, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                                    <extensions:SystemMonitorMetricChart x:Name="TemperatureChart" PlotOnly="True"
+                                        Section="{x:Bind ViewModel.Temperature}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                        AutomationProperties.AccessibilityView="Raw"/>
+                                </Grid>
+                                <TextBlock Text="{x:Bind ViewModel.Temperature.UnavailableLabel, Mode=OneWay}"
+                                           Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                           Visibility="{x:Bind ViewModel.Temperature.IsEmpty, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </common:UniformWrapPanel>
                 <Border Style="{StaticResource PageCardStyle}">
                     <StackPanel Spacing="14">
                         <TextBlock Text="{x:Bind ViewModel.QuickActionsTitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}"

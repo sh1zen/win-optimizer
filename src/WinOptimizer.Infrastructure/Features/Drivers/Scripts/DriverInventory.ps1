@@ -6,25 +6,55 @@ $present = @{}
 foreach ($device in $connected) { $present[$device.InstanceId] = $true }
 $notices = [Collections.Generic.List[string]]::new()
 $bindingsComplete = $true
-$inventory = [Collections.Generic.List[object]]::new()
-foreach ($device in $devices) {
-    $properties = @{}
+$propertiesByDevice = @{}
+$bindingKey = 'DEVPKEY_Device_DriverInfPath'
+if ($devices.Count -gt 0) {
+    $keys = @($bindingKey, 'DEVPKEY_Device_DriverVersion', 'DEVPKEY_Device_DriverDate', 'DEVPKEY_Device_HardwareIds',
+        'DEVPKEY_Device_CompatibleIds', 'DEVPKEY_Device_Manufacturer', 'DEVPKEY_Device_MatchingDeviceId', 'DEVPKEY_Device_DriverProvider')
+    $propertyErrors = @()
     try {
-        # Enumerate available properties so an optional missing property is not a binding failure.
-        foreach ($property in @(Get-PnpDeviceProperty -InputObject $device -ErrorAction Stop)) {
-            $properties[$property.KeyName] = $property.Data
-        }
+        # Concurrent CIM calls can repeat the properties of one device and omit another.
+        Get-PnpDeviceProperty -InputObject $devices -KeyName $keys -ThrottleLimit 1 -ErrorAction SilentlyContinue -ErrorVariable propertyErrors |
+            ForEach-Object {
+                if ($_.Type -eq 'Error') {
+                    $bindingsComplete = $false
+                    $notices.Add(('{0}: Windows could not read {1}.' -f $_.DeviceID, $_.KeyName))
+                }
+                else {
+                    $instanceId = $_.DeviceID
+                    if (-not $propertiesByDevice.ContainsKey($instanceId)) { $propertiesByDevice[$instanceId] = @{} }
+                    $propertiesByDevice[$instanceId][$_.KeyName] = $_.Data
+                }
+            }
     }
-    catch {
+    catch { $propertyErrors += $_ }
+    foreach ($propertyError in $propertyErrors) {
         $bindingsComplete = $false
-        $notices.Add(('{0}: {1}' -f $device.InstanceId, $_.Exception.Message))
+        $notices.Add(('Device properties: {0}' -f $propertyError.Exception.Message))
+    }
+}
+$inventory = [Collections.Generic.List[object]]::new()
+$connectedInfs = @{}
+$disconnectedInfs = @{}
+foreach ($device in $devices) {
+    $properties = $propertiesByDevice[$device.InstanceId]
+    if ($null -eq $properties) { $properties = @{} }
+    if (-not $properties.ContainsKey($bindingKey)) {
+        $bindingsComplete = $false
+        $notices.Add(('{0}: Windows did not return driver binding evidence.' -f $device.InstanceId))
+    }
+    $infName = [string]$properties[$bindingKey]
+    $isPresent = $present.ContainsKey($device.InstanceId)
+    if ($scanInventory -and $infName) {
+        if ($isPresent) { $connectedInfs[$infName] = $true }
+        else { $disconnectedInfs[$infName] = $true }
     }
     $inventory.Add(@{
         InstanceId = [string]$device.InstanceId
         Name = $(if ($device.FriendlyName) { [string]$device.FriendlyName } else { [string]$device.InstanceId })
         ClassName = [string]$device.Class
-        InfName = [string]$properties['DEVPKEY_Device_DriverInfPath']
-        Present = $present.ContainsKey($device.InstanceId)
+        InfName = $infName
+        Present = $isPresent
         Version = [string]$properties['DEVPKEY_Device_DriverVersion']
         Date = $(if ($properties['DEVPKEY_Device_DriverDate']) { ([DateTime]$properties['DEVPKEY_Device_DriverDate']).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) } else { '' })
         HardwareIds = [string[]]@($properties['DEVPKEY_Device_HardwareIds'] | Where-Object { $_ })
@@ -65,7 +95,9 @@ $packages = @(if (-not $sourceDetectionOnly) {
         $driver = $_
         $publishedName = [IO.Path]::GetFileName([string]$driver.Driver)
         $size = $null
-        if (-not $measureSelectedOnly -or $selectedNames.Contains($publishedName)) {
+        # A package bound only to connected devices has no size in the scan results.
+        $connectedOnly = $scanInventory -and $connectedInfs.ContainsKey($publishedName) -and -not $disconnectedInfs.ContainsKey($publishedName)
+        if (-not $connectedOnly -and (-not $measureSelectedOnly -or $selectedNames.Contains($publishedName))) {
             try { $size = Measure-DriverPackage ([string]$driver.OriginalFileName) }
             catch { $notices.Add(('{0}: Package size unavailable: {1}' -f $driver.Driver, $_.Exception.Message)) }
         }

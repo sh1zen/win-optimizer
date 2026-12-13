@@ -119,13 +119,13 @@ public sealed partial class SoftwareAppsPage : Page
     private void SoftwareAppsActionBar_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         var textScale = TextScaleHelper.Factor;
-        var compact = e.NewSize.Width < 620 * textScale;
+        var compact = e.NewSize.Width < 680 * textScale;
         SoftwareAppsActionBar.ColumnSpacing = compact ? 8 : 24;
         InventoryFilters.HorizontalSpacing = compact ? 8 : 20;
         SortButton.MinWidth = compact ? 60 : 120;
         SortButtonLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
 
-        var stacked = e.NewSize.Width < 416 * textScale;
+        var stacked = e.NewSize.Width < 560 * textScale;
         Grid.SetColumnSpan(AppSearchGroup, stacked ? 2 : 1);
         Grid.SetRow(InventoryFilters, stacked ? 1 : 0);
         Grid.SetColumn(InventoryFilters, stacked ? 0 : 1);
@@ -201,6 +201,7 @@ public sealed partial class SoftwareAppsPage : Page
     {
         base.OnNavigatedTo(e);
         ViewModel.InitializePresentation();
+        ViewModel.RefreshRecentInstallations();
         switch (e.Parameter)
         {
             case SoftwareAppsTab.Windows:

@@ -197,7 +197,8 @@ public sealed partial class StartupTestApplication(string resultPath) : WinOptim
         {
             var monitor = new Mock<ISystemMonitorService>(MockBehavior.Strict);
             monitor.Setup(service => service.ReadAsync(It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new SystemMonitorSnapshot(DateTimeOffset.UtcNow, 27, 100, 50, null, null, [], [], []));
+                .ReturnsAsync(new SystemMonitorSnapshot(DateTimeOffset.UtcNow, 27, 100, 50, null, null,
+                    [new("CPU Package", 54), new("GPU Core", 67)], [], []));
             monitor.Setup(service => service.StopAsync()).Returns(Task.CompletedTask);
             return new DashboardViewModel(inventory.Object, monitor.Object,
                 Mock.Of<IInteractiveUserService>(user => user.InteractiveUserName == "Example user"),

@@ -15,6 +15,21 @@ function Get-FileHashValue([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
 }
 
+function Write-DurableJson([string]$Path, $Value) {
+    $temporary = $Path + '-' + [guid]::NewGuid().ToString('N') + '.tmp'
+    try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes(($Value | ConvertTo-Json -Depth 6))
+        $stream = [IO.File]::Open($temporary, [IO.FileMode]::CreateNew)
+        try {
+            $stream.Write($bytes, 0, $bytes.Length)
+            $stream.Flush($true)
+        }
+        finally { $stream.Dispose() }
+        [WinOptimizerRegistryDefrag]::Move($temporary, $Path, $true)
+    }
+    finally { [IO.File]::Delete($temporary) }
+}
+
 # Flush the backup to disk and check it against the inactive source before any hive is changed.
 function Copy-Verified([string]$Source, [string]$Destination) {
     $hash = Get-FileHashValue $Source
@@ -65,15 +80,60 @@ function Invoke-RegistryTool([string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "reg.exe $($Arguments[0]) failed ($LASTEXITCODE). $($output -join ' ')" }
 }
 
-# Export only from a working copy. Mount and unload the export to verify that Windows can open it.
+# Verify the export's keys and values against the working copy before touching the original.
 function Export-CompactHive([string]$Working, [string]$Candidate) {
     $key = 'HKLM\WinOptimizer_Defrag_' + [guid]::NewGuid().ToString('N')
+    $exportKey = 'HKLM\WinOptimizer_Defrag_' + [guid]::NewGuid().ToString('N')
     Invoke-RegistryTool @('load', $key, $Working)
-    try { Invoke-RegistryTool @('save', $key, $Candidate) }
+    try {
+        Invoke-RegistryTool @('save', $key, $Candidate)
+        Invoke-RegistryTool @('load', $exportKey, $Candidate)
+        try { Invoke-RegistryTool @('compare', $key, $exportKey, '/s', '/on') }
+        finally { Invoke-RegistryTool @('unload', $exportKey) }
+    }
     finally { Invoke-RegistryTool @('unload', $key) }
-    Invoke-RegistryTool @('load', $key, $Candidate)
-    Invoke-RegistryTool @('unload', $key)
     Assert-CleanHive $Candidate
+}
+
+function Backup-File([string]$Path, [string]$Backup) {
+    [pscustomobject]@{
+        Name = [IO.Path]::GetFileName($Backup)
+        SHA256 = Copy-Verified $Path $Backup
+        Sddl = (Get-Acl -LiteralPath $Path).Sddl
+        Attributes = [int][IO.File]::GetAttributes($Path)
+    }
+}
+
+function Read-BackupEntry([string]$Path, [string]$Folder, $Entry) {
+    if ($Entry.SHA256 -cnotmatch '^[A-F0-9]{64}$') { throw 'Invalid registry backup checksum.' }
+    $security = [Security.AccessControl.FileSecurity]::new()
+    $security.SetSecurityDescriptorSddlForm($Entry.Sddl)
+    [pscustomobject]@{
+        Path = $Path; Backup = (Join-Path $Folder $Entry.Name); Hash = $Entry.SHA256
+        Security = $security; Attributes = [IO.FileAttributes]$Entry.Attributes
+    }
+}
+
+function Get-PreparedHive($Target, [string]$Folder, $Manifest) {
+    if ($Manifest.Original -cne $Target.RelativePath -or $Manifest.Hive.Name -cne 'original.hiv' -or
+        $Manifest.SHA256 -cne $Manifest.Hive.SHA256 -or $Manifest.CandidateHash -cnotmatch '^[A-F0-9]{64}$') {
+        throw 'Registry backup manifest does not match the reviewed hive.'
+    }
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $logs = @(foreach ($log in $Manifest.Logs) {
+        if ($log.Name -cnotmatch '^original\.hiv(\.LOG[12]?)$' -or -not $seen.Add($log.Name)) {
+            throw 'Invalid registry log in the backup manifest.'
+        }
+        $suffix = $Matches[1]
+        $entry = Read-BackupEntry ($Target.Path + $suffix) $Folder $log
+        $entry | Add-Member -NotePropertyName Parked -NotePropertyValue (Join-Path $Folder "parked$suffix")
+        $entry
+    })
+    [pscustomobject]@{
+        Original = (Read-BackupEntry $Target.Path $Folder $Manifest.Hive); Logs = $logs
+        Candidate = (Join-Path $Folder 'compacted.hiv'); CandidateHash = $Manifest.CandidateHash
+        Savings = $Manifest.Savings; Folder = $Folder
+    }
 }
 
 function New-PreparedHive($Target, [int]$Index) {
@@ -82,19 +142,14 @@ function New-PreparedHive($Target, [int]$Index) {
     $folder = Join-Path $Target.Job ('hive-{0:D3}' -f $Index)
     [void][IO.Directory]::CreateDirectory($folder)
     $backup = Join-Path $folder 'original.hiv'
-    $hash = Copy-Verified $Target.Path $backup
+    $original = Backup-File $Target.Path $backup
     $logs = @(foreach ($suffix in '.LOG', '.LOG1', '.LOG2') {
         $path = $Target.Path + $suffix
         if (Test-Path -LiteralPath $path) {
             Assert-RegularEntry $path
-            $logBackup = $backup + $suffix
-            $logHash = Copy-Verified $path $logBackup
-            [pscustomobject]@{ Path = $path; Backup = $logBackup; Hash = $logHash; Parked = (Join-Path $folder "parked$suffix") }
+            Backup-File $path ($backup + $suffix)
         }
     })
-    [pscustomobject]@{ Original = $Target.RelativePath; SHA256 = $hash; Logs = @($logs | ForEach-Object {
-        [pscustomobject]@{ Name = [IO.Path]::GetFileName($_.Backup); SHA256 = $_.Hash }
-    }) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $folder 'backup.json') -Encoding UTF8
     $working = Join-Path $folder 'working.hiv'
     $null = Copy-Verified $backup $working
     $export = Join-Path $folder 'export.hiv'
@@ -107,51 +162,91 @@ function New-PreparedHive($Target, [int]$Index) {
             [IO.File]::Delete((Join-Path $folder ($scratch + $suffix)))
         }
     }
-    [pscustomobject]@{
-        Path = $Target.Path; Backup = $backup; Hash = $hash; Logs = $logs
-        Candidate = $candidate; CandidateHash = $candidateHash; Savings = $savings
-        Folder = $folder; Security = (Get-Acl -LiteralPath $Target.Path); Attributes = [IO.File]::GetAttributes($Target.Path)
+    $manifest = [pscustomobject]@{
+        Original = $Target.RelativePath; SHA256 = $original.SHA256; Hive = $original; Logs = $logs
+        CandidateHash = $candidateHash; Savings = $savings
     }
+    Write-DurableJson (Join-Path $folder 'backup.json') $manifest
+    Get-PreparedHive $Target $folder $manifest
 }
 
-function Move-HiveFile([string]$Source, $Hive) {
+function Move-HiveFile([string]$Source, $Entry) {
     $stagedAcl = [Security.AccessControl.FileSecurity]::new()
-    $stagedAcl.SetSecurityDescriptorBinaryForm($Hive.Security.GetSecurityDescriptorBinaryForm())
+    $stagedAcl.SetSecurityDescriptorBinaryForm($Entry.Security.GetSecurityDescriptorBinaryForm())
     $stagedAcl.SetAccessRuleProtection($true, $true)
     Set-Acl -LiteralPath $Source -AclObject $stagedAcl
     # These attributes describe the file entry. NTFS manages allocation attributes such as SparseFile.
     $preserved = [IO.FileAttributes]'ReadOnly, Hidden, System, Archive, NotContentIndexed'
-    $attributes = $Hive.Attributes -band $preserved
+    $attributes = $Entry.Attributes -band $preserved
     if ($attributes -eq 0) { $attributes = [IO.FileAttributes]::Normal }
     [IO.File]::SetAttributes($Source, $attributes)
-    [WinOptimizerRegistryDefrag]::Replace($Source, $Hive.Path)
-    Set-Acl -LiteralPath $Hive.Path -AclObject $Hive.Security
+    [WinOptimizerRegistryDefrag]::Move($Source, $Entry.Path, $true)
+    Set-Acl -LiteralPath $Entry.Path -AclObject $Entry.Security
 }
 
 function Install-PreparedHive($Hive) {
-    # Both hives have clean headers. Once old logs are parked, either main file is bootable on its own.
-    foreach ($log in $Hive.Logs) { [IO.File]::Move($log.Path, $log.Parked) }
-    Move-HiveFile $Hive.Candidate $Hive
-    if ((Get-FileHashValue $Hive.Path) -ne $Hive.CandidateHash) {
-        throw "Installed hive verification failed: $($Hive.Path)"
+    Write-DurableJson (Join-Path $Hive.Folder 'attempted') $true
+    # Persist log moves before publishing the clean replacement. Each main file has a clean header.
+    foreach ($log in $Hive.Logs) { [WinOptimizerRegistryDefrag]::Move($log.Path, $log.Parked, $false) }
+    Move-HiveFile $Hive.Candidate $Hive.Original
+    if ((Get-FileHashValue $Hive.Original.Path) -ne $Hive.CandidateHash) {
+        throw "Installed hive verification failed: $($Hive.Original.Path)"
     }
 }
 
+function Assert-VerifiedBackup($Entry) {
+    Assert-RegularEntry $Entry.Backup
+    if ((Get-FileHashValue $Entry.Backup) -ne $Entry.Hash) {
+        throw "The original registry backup could not be verified: $($Entry.Backup)"
+    }
+}
+
+function Restore-BackupEntry($Entry, [string]$Folder, [string]$Parked = '') {
+    Assert-VerifiedBackup $Entry
+    if (Test-Path -LiteralPath $Entry.Path) {
+        Assert-RegularEntry $Entry.Path
+        if ((Get-FileHashValue $Entry.Path) -eq $Entry.Hash) {
+            Set-Acl -LiteralPath $Entry.Path -AclObject $Entry.Security
+            return
+        }
+    }
+    if ($Parked -and (Test-Path -LiteralPath $Parked)) {
+        Assert-RegularEntry $Parked
+        if ((Get-FileHashValue $Parked) -eq $Entry.Hash) {
+            [WinOptimizerRegistryDefrag]::Move($Parked, $Entry.Path, $true)
+        }
+        else { $Parked = '' }
+    }
+    else { $Parked = '' }
+    if (-not $Parked) {
+        $restore = Join-Path $Folder ('restore-' + [guid]::NewGuid().ToString('N') + '.tmp')
+        try {
+            $null = Copy-Verified $Entry.Backup $restore
+            Move-HiveFile $restore $Entry
+        }
+        finally { [IO.File]::Delete($restore) }
+    }
+    if ((Get-FileHashValue $Entry.Path) -ne $Entry.Hash) { throw "Restored registry file verification failed: $($Entry.Path)" }
+}
+
 function Restore-PreparedHive($Hive) {
-    if ((Get-FileHashValue $Hive.Backup) -ne $Hive.Hash) {
-        throw "The original hive backup could not be verified: $($Hive.Backup)"
-    }
-    $exists = [IO.File]::Exists($Hive.Path)
-    if (-not $exists -or (Get-FileHashValue $Hive.Path) -ne $Hive.Hash) {
-        $restore = Join-Path $Hive.Folder 'restore.hiv'
-        $null = Copy-Verified $Hive.Backup $restore
-        Move-HiveFile $restore $Hive
-    }
-    if ((Get-FileHashValue $Hive.Path) -ne $Hive.Hash) { throw "Restored hive verification failed: $($Hive.Path)" }
+    Restore-BackupEntry $Hive.Original $Hive.Folder
     foreach ($log in $Hive.Logs) {
-        if ([IO.File]::Exists($log.Parked)) { [IO.File]::Move($log.Parked, $log.Path) }
-        if ((Get-FileHashValue $log.Path) -ne $log.Hash) { throw "Restored hive log verification failed: $($log.Path)" }
+        Restore-BackupEntry $log $Hive.Folder $log.Parked
     }
+}
+
+function Restore-AttemptedHives([object[]]$Hives, [string]$Reason) {
+    $errors = [Collections.Generic.List[string]]::new()
+    $errors.Add($Reason)
+    for ($i = $Hives.Count - 1; $i -ge 0; $i--) {
+        for ($attempt = 0; $attempt -lt 2; $attempt++) {
+            try { Restore-PreparedHive $Hives[$i]; break }
+            catch { if ($attempt -eq 1) { $errors.Add($_.Exception.Message) } }
+        }
+    }
+    $state = if ($errors.Count -gt 1) { 'RestoreFailed' } elseif ($Hives.Count -gt 0) { 'Restored' } else { 'Failed' }
+    [pscustomobject]@{ State = $state; Compacted = 0; Errors = $errors.ToArray() }
 }
 
 # Prepare every hive first. Reverse every attempted replacement if any target fails.
@@ -171,18 +266,40 @@ function Invoke-HiveTransaction([object[]]$Targets, [scriptblock]$RecordSuccess)
         return $result
     }
     catch {
-        $errors = [Collections.Generic.List[string]]::new()
-        $errors.Add($_.Exception.Message)
-        $state = if ($attempted.Count -eq 0) { 'Failed' } else { 'Restored' }
-        for ($i = $attempted.Count - 1; $i -ge 0; $i--) {
-            try { Restore-PreparedHive $attempted[$i] }
-            catch {
-                $state = 'RestoreFailed'
-                $errors.Add($_.Exception.Message)
+        Restore-AttemptedHives $attempted.ToArray() $_.Exception.Message
+    }
+}
+
+function Restore-InterruptedMaintenance([object[]]$Targets) {
+    # Check every attempted hive before restoring any of them. A later Windows boot may have written new data.
+    $hives = @(for ($index = 0; $index -lt $Targets.Count; $index++) {
+        $target = $Targets[$index]
+        $folder = Join-Path $target.Job ('hive-{0:D3}' -f $index)
+        $attempted = Join-Path $folder 'attempted'
+        if (-not (Test-Path -LiteralPath $attempted)) { continue }
+        Assert-RegularEntry $attempted
+        $manifest = Join-Path $folder 'backup.json'
+        Assert-RegularEntry $manifest
+        $hive = Get-PreparedHive $target $folder (ConvertFrom-Json ([IO.File]::ReadAllText($manifest)))
+        Assert-VerifiedBackup $hive.Original
+        Assert-RegularEntry $target.Path
+        $currentHash = Get-FileHashValue $target.Path
+        if ($currentHash -ne $hive.Original.Hash -and $currentHash -ne $hive.CandidateHash) {
+            throw "The registry hive changed after maintenance started: $($target.Path)"
+        }
+        foreach ($log in $hive.Logs) { Assert-VerifiedBackup $log }
+        foreach ($suffix in '.LOG', '.LOG1', '.LOG2') {
+            $path = $target.Path + $suffix
+            if (-not (Test-Path -LiteralPath $path)) { continue }
+            Assert-RegularEntry $path
+            $log = $hive.Logs | Where-Object Path -EQ $path
+            if ($null -eq $log -or (Get-FileHashValue $path) -ne $log.Hash) {
+                throw "A registry log changed after maintenance started: $path"
             }
         }
-        return [pscustomobject]@{ State = $state; Compacted = 0; Errors = $errors.ToArray() }
-    }
+        $hive
+    })
+    Restore-AttemptedHives $hives 'Registry maintenance was interrupted.'
 }
 
 function Resolve-JobVolumes($Plan) {
@@ -209,60 +326,158 @@ function Resolve-JobVolumes($Plan) {
 }
 
 function Write-Receipt([string]$Job, $Result, [bool]$CleanupPending = $false, [string[]]$CleanupErrors = @()) {
-    $temporary = Join-Path $Job ('result-' + [guid]::NewGuid().ToString('N') + '.tmp')
-    try {
-        $receipt = [pscustomobject]@{
-            State = $Result.State; Compacted = $Result.Compacted; Errors = $Result.Errors
-            CleanupPending = $CleanupPending; CleanupErrors = $CleanupErrors
-        }
-        $bytes = [Text.Encoding]::UTF8.GetBytes(($receipt | ConvertTo-Json -Depth 4))
-        $stream = [IO.File]::Open($temporary, [IO.FileMode]::CreateNew)
-        try {
-            $stream.Write($bytes, 0, $bytes.Length)
-            $stream.Flush($true)
-        }
-        finally { $stream.Dispose() }
-        $path = Join-Path $Job 'result.json'
-        if ([IO.File]::Exists($path)) { [IO.File]::Replace($temporary, $path, [NullString]::Value) }
-        else { [IO.File]::Move($temporary, $path) }
+    $receipt = [pscustomobject]@{
+        State = $Result.State; Compacted = $Result.Compacted; Errors = $Result.Errors
+        CleanupPending = $CleanupPending; CleanupErrors = $CleanupErrors
     }
-    finally { [IO.File]::Delete($temporary) }
+    Write-DurableJson (Join-Path $Job 'result.json') $receipt
+}
+
+function Invoke-BcdCommand([string]$System, [string[]]$Arguments) {
+    $ErrorActionPreference = 'Continue'
+    $lines = & (Join-Path $System 'bcdedit.exe') @Arguments 2>&1
+    [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($lines -join [Environment]::NewLine) }
+}
+
+function Disable-MaintenanceBoot([string]$System, [string]$Loader) {
+    # Verify the generated loader has no remaining boot-manager references, including the one-time sequence.
+    $bootManager = '{9dea862c-5cdd-4e70-acc1-f32b344d4795}'
+    for ($attempt = 0; $attempt -lt 2; $attempt++) {
+        $remove = Invoke-BcdCommand $System @('/bootsequence', $Loader, '/remove')
+        $status = Invoke-BcdCommand $System @('/enum', '{bootmgr}', '/v')
+        if ($status.ExitCode -eq 0 -and $status.Text -match [regex]::Escape($bootManager) -and
+            $status.Text -notmatch [regex]::Escape($Loader)) {
+            return
+        }
+    }
+    throw "Cannot disarm the one-time registry maintenance boot. $($remove.Text) $($status.Text)"
+}
+
+function Assert-DefaultWindowsBoot([string]$System, [string]$WindowsLoader) {
+    $default = Invoke-BcdCommand $System @('/enum', '{default}', '/v')
+    $id = [regex]::Match($default.Text, '\{[a-fA-F0-9-]{36}\}').Value
+    if ($default.ExitCode -ne 0 -or $id -ne $WindowsLoader) { throw 'Cannot confirm the original Windows boot entry.' }
 }
 
 function Invoke-BootEntryRemoval([string]$System, [string]$Entry) {
-    $null = & (Join-Path $System 'bcdedit.exe') /delete $Entry /cleanup 2>$null
-    if ($LASTEXITCODE -ne 0) { throw "BCDEdit could not remove boot entry $Entry (exit $LASTEXITCODE)." }
+    for ($attempt = 0; $attempt -lt 2; $attempt++) {
+        $remove = Invoke-BcdCommand $System @('/delete', $Entry, '/cleanup')
+        if ($remove.ExitCode -eq 0) { return }
+        # A previous cleanup may already have removed this entry.
+        $status = Invoke-BcdCommand $System @('/enum', 'all', '/v')
+        if ($status.ExitCode -eq 0 -and $status.Text -match '\{9dea862c-5cdd-4e70-acc1-f32b344d4795\}' -and
+            $status.Text -notmatch [regex]::Escape($Entry)) { return }
+    }
+    throw "BCDEdit could not remove boot entry $Entry (exit $($remove.ExitCode)). $($remove.Text)"
 }
 
-function Complete-MaintenanceBoot([string]$System, $Plan, [string]$Job, [bool]$Claimed, $Result) {
+function Complete-MaintenanceBoot([string]$System, $Plan, [string]$Job, $Result) {
     $errors = [Collections.Generic.List[string]]::new()
     try {
         Invoke-BootEntryRemoval $System $Plan.Loader
         Invoke-BootEntryRemoval $System $Plan.Device
         # The boot images are safe to discard once both generated BCD objects are gone.
-        if ($Job) {
-            foreach ($name in 'boot.sdi', 'boot.wim') {
-                try { [IO.File]::Delete((Join-Path $Job $name)) }
-                catch { $errors.Add("Could not remove ${name}: $($_.Exception.Message)") }
-            }
+        foreach ($name in 'boot.sdi', 'boot.wim') {
+            try { [IO.File]::Delete((Join-Path $Job $name)) }
+            catch { $errors.Add("Could not remove ${name}: $($_.Exception.Message)") }
         }
     }
     catch { $errors.Add($_.Exception.Message) }
 
-    if (!$Claimed -and $errors.Count -gt 0) {
-        throw "Cannot confirm maintenance boot cleanup. $($errors -join ' ') Restart from Windows Boot Manager."
-    }
-    if ($Claimed) {
-        try { Write-Receipt $Job $Result -CleanupErrors $errors.ToArray() }
-        catch { Write-Warning "Could not publish the boot cleanup result: $($_.Exception.Message)" }
-    }
+    try { Write-Receipt $Job $Result -CleanupErrors $errors.ToArray() }
+    catch { Write-Warning "Could not publish the boot cleanup result: $($_.Exception.Message)" }
     foreach ($issue in $errors) { Write-Warning $issue }
 }
 
-function Claim-MaintenanceJob([string]$Job) {
-    $claim = [IO.File]::Open((Join-Path $Job 'started'), [IO.FileMode]::CreateNew)
+function Claim-MaintenanceJob([string]$Job, [string]$Marker = 'started') {
+    $claim = [IO.File]::Open((Join-Path $Job $Marker), [IO.FileMode]::CreateNew)
     try { $claim.Flush($true) }
     finally { $claim.Dispose() }
+}
+
+function Get-MaintenanceTargets($Plan) {
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($volume in (Resolve-JobVolumes $Plan)) {
+        foreach ($relative in $volume.Plan.Hives) {
+            $path = [IO.Path]::GetFullPath((Join-Path $volume.Root $relative))
+            if ($relative -cne $path.Substring(3) -or -not $path.StartsWith($volume.Root, [StringComparison]::OrdinalIgnoreCase) -or
+                -not $seen.Add($path)) {
+                throw 'Invalid or duplicate offline hive path.'
+            }
+            [pscustomobject]@{ Path = $path; Job = $volume.Job; RelativePath = $relative }
+        }
+    }
+}
+
+function Invoke-MaintenanceJob([string]$System, $Plan) {
+    $identifier = '^\{[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}\}$'
+    if ($plan.Job -cnotmatch '^WinOptimizer\.RegistryDefrag-[a-f0-9]{32}$' -or
+        $plan.Loader -cnotmatch $identifier -or $plan.Device -cnotmatch $identifier -or
+        $plan.WindowsLoader -cnotmatch $identifier -or $plan.Loader -in $plan.Device, $plan.WindowsLoader -or
+        $plan.Device -eq $plan.WindowsLoader) {
+        throw 'Invalid maintenance job.'
+    }
+    $systemVolume = @($plan.Volumes | Where-Object System)
+    if ($systemVolume.Count -ne 1) { throw 'Invalid maintenance system volume.' }
+
+    Disable-MaintenanceBoot $system $plan.Loader
+    Assert-DefaultWindowsBoot $system $plan.WindowsLoader
+    $offlineWindows = Resolve-JobVolumes ([pscustomobject]@{ Job = $plan.Job; Volumes = $systemVolume })
+    $job = $offlineWindows.Job
+    $started = Join-Path $job 'started'
+    $interrupted = Test-Path -LiteralPath $started
+    if ($interrupted) { Assert-RegularEntry $started }
+    else { Claim-MaintenanceJob $job }
+    $prior = $null
+    $receipt = Join-Path $job 'result.json'
+    try {
+        $result = $null
+        if ($interrupted -and (Test-Path -LiteralPath $receipt)) {
+            Assert-RegularEntry $receipt
+            $prior = ConvertFrom-Json ([IO.File]::ReadAllText($receipt))
+            if ($prior.State -in 'Completed', 'Restored', 'Failed') {
+                if (-not $prior.CleanupPending -and @($prior.CleanupErrors).Count -eq 0) { return }
+                $result = $prior
+            }
+        }
+        if ($null -eq $result) {
+            Assert-ColdShutdown $offlineWindows.Root
+            $targets = @(Get-MaintenanceTargets $plan)
+            if ($targets.Count -eq 0) { throw 'The maintenance plan contains no hives.' }
+            if ($interrupted) {
+                Claim-MaintenanceJob $job 'recovery-started'
+                $result = Restore-InterruptedMaintenance $targets
+            }
+            else {
+                $result = Invoke-HiveTransaction $targets {
+                    param($success)
+                    Write-Receipt $job $success -CleanupPending $true
+                }
+            }
+        }
+    }
+    catch {
+        # Keep the original error if a previous recovery already failed.
+        if ($null -ne $prior -and $prior.PSObject.Properties['State'] -and $prior.State -eq 'RestoreFailed' -and
+            (Test-Path -LiteralPath (Join-Path $job 'recovery-started'))) {
+            $result = $prior
+        }
+        else {
+            $state = if ($interrupted) { 'RestoreFailed' } else { 'Failed' }
+            $result = [pscustomobject]@{ State = $state; Compacted = 0; Errors = @($_.Exception.Message) }
+        }
+    }
+    if ($result.State -ne 'Completed') {
+        foreach ($issue in $result.Errors) { Write-Warning $issue }
+        try { Write-Receipt $job $result -CleanupPending $true }
+        catch { Write-Warning $_.Exception.Message }
+    }
+    if ($result.State -eq 'RestoreFailed') {
+        throw "Registry recovery needs attention. Review the protected job directory $job before restarting."
+    }
+
+    Complete-MaintenanceBoot $system $plan $job $result
+    Assert-DefaultWindowsBoot $system $plan.WindowsLoader
 }
 
 function Start-RegistryMaintenance {
@@ -271,52 +486,22 @@ function Start-RegistryMaintenance {
     }
     $system = [Environment]::SystemDirectory
     $plan = ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $system 'RegistryDefrag.json')))
-    if ($plan.Job -cnotmatch '^WinOptimizer\.RegistryDefrag-[a-f0-9]{32}$') { throw 'Invalid maintenance job.' }
-    $systemVolume = @($plan.Volumes | Where-Object System)
-    if ($systemVolume.Count -ne 1) { throw 'Invalid maintenance system volume.' }
-
-    $job = $null
-    $claimed = $false
+    $mutex = [Threading.Mutex]::new($false, 'Global\WinOptimizer.RegistryDefrag')
+    $ownsMutex = $false
     try {
-        $offlineWindows = Resolve-JobVolumes ([pscustomobject]@{ Job = $plan.Job; Volumes = $systemVolume })
-        $job = $offlineWindows.Job
-        # The boot manager consumes the one-time sequence. A durable claim also prevents re-entry into this job.
-        Claim-MaintenanceJob $job
-        $claimed = $true
-        Assert-ColdShutdown $offlineWindows.Root
+        try { $ownsMutex = $mutex.WaitOne(0) }
+        catch [Threading.AbandonedMutexException] { $ownsMutex = $true }
+        if (-not $ownsMutex) { throw 'Registry maintenance is already running.' }
         Add-Type -Path (Join-Path $system 'WinOptimizer.RegistryDefrag.dll')
         [WinOptimizerRegistryDefrag]::EnableRestorePrivilege()
-        $targets = foreach ($volume in (Resolve-JobVolumes $plan)) {
-            foreach ($relative in $volume.Plan.Hives) {
-                $path = [IO.Path]::GetFullPath((Join-Path $volume.Root $relative))
-                if ($relative -ne $path.Substring(3) -or -not $path.StartsWith($volume.Root, [StringComparison]::OrdinalIgnoreCase)) {
-                    throw 'Invalid offline hive path.'
-                }
-                [pscustomobject]@{ Path = $path; Job = $volume.Job; RelativePath = $relative }
-            }
-        }
-        $result = Invoke-HiveTransaction @($targets) { param($success) Write-Receipt $job $success -CleanupPending $true }
+        Invoke-MaintenanceJob $system $plan
+        & (Join-Path $system 'wpeutil.exe') reboot
+        if ($LASTEXITCODE -ne 0) { throw 'Windows PE could not restart the computer.' }
     }
-    catch {
-        if ($job -and -not $claimed -and [IO.File]::Exists((Join-Path $job 'started'))) {
-            throw "Registry maintenance already started. Review the protected job directory $job before restarting."
-        }
-        $result = [pscustomobject]@{ State = 'Failed'; Compacted = 0; Errors = @($_.Exception.Message) }
+    finally {
+        if ($ownsMutex) { $mutex.ReleaseMutex() }
+        $mutex.Dispose()
     }
-    if ($result.State -ne 'Completed') {
-        foreach ($issue in $result.Errors) { Write-Warning $issue }
-        if ($claimed) {
-            try { Write-Receipt $job $result -CleanupPending ($result.State -ne 'RestoreFailed') }
-            catch { Write-Warning $_.Exception.Message }
-        }
-    }
-    if ($result.State -eq 'RestoreFailed') {
-        throw "Registry recovery needs attention. Review the protected job directory $job before restarting."
-    }
-
-    Complete-MaintenanceBoot $system $plan $job $claimed $result
-    & (Join-Path $system 'wpeutil.exe') reboot
-    if ($LASTEXITCODE -ne 0) { throw 'Windows PE could not restart the computer.' }
 }
 
 if ($MyInvocation.InvocationName -ne '.') { Start-RegistryMaintenance }

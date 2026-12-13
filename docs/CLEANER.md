@@ -36,7 +36,7 @@ common locations. Cleaner reports unavailable profiles.
 | Privacy traces | Cleaner checks known browser cache and history locations and Windows and app traces. You can add Office and WinRAR history, jump lists, offline browser caches, and Defender support logs. Removal of jump lists also removes pinned items. The scan can miss portable apps and custom paths. |
 | Broken shortcuts | Cleaner checks selected desktop, Start menu, and recent-document locations for confirmed missing local targets. It keeps shortcuts with unresolved or unavailable network targets. The recent-document scan is on by default and has a separate switch from the privacy-history scan. Cleaner reports a result only once if two scans find it. |
 | Registry cleanup | Cleaner checks typed references in the applicable registry views. Select each registry value that you want to remove. Service, virtual-device, and firewall findings are diagnostic. Cleaner checks references and file evidence again before cleanup. |
-| Registry defragmentation | Cleaner uses the selected registry accounts. A deep scan also checks device-wide hives. See the [maintenance boot procedure](#defragment-the-registry). |
+| Registry defragmentation | Cleaner checks the standard Windows system hives and the hives of the selected registry accounts. See the [maintenance boot procedure](#defragment-the-registry). |
 | Disk optimization | Disk analysis shows the target drive and the full Windows report. You can select the report text. |
 
 Cleaner lists recent junk files and protects them by default if their
@@ -70,7 +70,13 @@ See also [TimeMachine recovery](CONFIGURATION-RECOVERY.md#driver-package-and-cle
 
 ## Defragment the registry
 
-Install the [Windows ADK Deployment Tools and matching Windows PE add-on](https://learn.microsoft.com/windows-hardware/get-started/adk-install)
+The standard scan checks `SOFTWARE`, `SYSTEM`, `SAM`, `SECURITY`, and `.DEFAULT`.
+It also checks each selected account's `NTUSER.DAT` and `UsrClass.dat` when present.
+The results show the space estimate or the reason a hive could not be checked.
+Only `SOFTWARE`, `SYSTEM`, and `NTUSER.DAT` with significant savings can be
+selected for the maintenance boot.
+
+To schedule compaction, install the [Windows ADK Deployment Tools and matching Windows PE add-on](https://learn.microsoft.com/windows-hardware/get-started/adk-install)
 in their default locations. Use x64 Windows and local, fully decrypted NTFS
 volumes. Set the running Windows installation as the default boot entry.
 
@@ -79,9 +85,19 @@ volumes. Set the running Windows installation as the default boot entry.
 3. Apply the selection to schedule one maintenance boot.
 4. When Cleaner shows **Awaiting restart**, restart Windows.
 
-Windows PE verifies the backups before it compacts the offline hives.
-Then it restarts Windows. If replacement or verification fails during the
-maintenance session, Windows PE restores the original hives and logs.
+Windows PE clears the temporary one-time boot and verifies the original default
+Windows entry. It checks the backups and compares the keys and values in each
+compacted hive before it replaces any files.
+
+If replacement or verification fails, Windows PE restores the original files
+and logs from verified backups. It retries a failed file recovery once. Before
+it requests a normal restart, it checks that the original Windows boot entry is
+still the default. If it cannot verify recovery or the boot entry, it keeps the
+backups available in Windows PE and stops.
+
+If the same Windows PE job runs again after an interruption, it can attempt
+recovery once. It checks the affected files and logs for changes before it
+restores any backup. A completed job never runs compaction again.
 
 Scan **Defragment registry** again. Open **View details** in the scan review for the
 outcome. Cleaner reports if Windows PE has not yet reported a start or
@@ -89,7 +105,8 @@ if temporary boot entries remain.
 
 ### Recover hives offline
 
-Use this procedure after a power loss or Windows boot failure. The protected
+Use this procedure when Windows PE cannot finish automatic recovery or when a
+power loss leaves Windows unable to start. The protected
 `WinOptimizer.RegistryDefrag-<job>` folders at the root of the affected volumes
 contain the backups and SHA-256 manifests.
 
@@ -98,7 +115,8 @@ contain the backups and SHA-256 manifests.
 3. Use the relative path in `backup.json` to identify the saved files.
 4. Verify the saved files against the hashes in `backup.json`.
 5. Save a separate copy of the current hive and logs.
-6. Restore `original.hiv` and its saved logs to their original filenames.
+6. Restore `original.hiv` to the path in `Original`. Restore each saved log to
+   the same path with its original `.LOG`, `.LOG1`, or `.LOG2` extension.
 
 ## Clear Windows event channels
 

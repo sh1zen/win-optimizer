@@ -70,6 +70,20 @@ internal abstract class OfficialDriverSource(OfficialDriverHttp http, DriverSour
         public void Partial(string reason) { _partial = true; Notices.Add(reason); }
         public void Failure(string reason) { _failed = true; Notices.Add(reason); }
 
+        public Query Fork() => new(transport, source, Manual, temporaryDirectory);
+
+        /// <summary>Merges an independent query after its requests have completed.</summary>
+        public void Merge(Query result)
+        {
+            Updates.AddRange(result.Updates);
+            Notices.AddRange(result.Notices);
+            _stale |= result._stale;
+            _failed |= result._failed;
+            _partial |= result._partial;
+            _unsupported |= result._unsupported;
+            if (result.Retrieved != default) Retrieved = result.Retrieved;
+        }
+
         public async Task<OfficialDriverHttp.Metadata> GetAsync(Uri url, CancellationToken ct, string? form = null)
         {
             var result = await FetchAsync(url, ct, form).ConfigureAwait(false);

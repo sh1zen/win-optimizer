@@ -32,8 +32,9 @@ Compare it with a folder digest from this tool.
 
 ## Recover deleted files
 
-1. Select the local NTFS, FAT or exFAT volume that contained the files. Each card
-   shows the file system, used space, and total capacity. Select
+1. Select the local NTFS, FAT or exFAT volume that contained the files. The
+   selected card is highlighted to its rounded edges. Each card shows the file
+   system, used space, and total capacity. Select
    **Scan for files** to read surviving filesystem records and your Recycle Bin.
    Select **Deep scan** to include a search for file signatures in the
    volume's free clusters. Check the source volume and progress in the banner.

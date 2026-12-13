@@ -33,6 +33,7 @@ using WinOptimizer.UI.Features.Common.Models;
 using WinOptimizer.UI.Features.Customize;
 using WinOptimizer.UI.Features.Dashboard;
 using WinOptimizer.UI.Features.Disks;
+using WinOptimizer.UI.Features.Extensions;
 using WinOptimizer.UI.Features.Management;
 using WinOptimizer.UI.Features.Optimize;
 using WinOptimizer.UI.Features.Optimize.Pages;
@@ -800,40 +801,58 @@ public sealed class StartupPresentationTests
             Assert.False(frame.CanGoBack);
             Assert.Equal(Visibility.Collapsed, overlay.Visibility);
 
-            var cards = Assert.IsType<ItemsControl>(page.FindName("ResourceCards"));
+            var cards = Assert.IsType<UniformWrapPanel>(page.FindName("ResourceCards"));
+            var temperatureChart = Assert.IsType<SystemMonitorMetricChart>(page.FindName("TemperatureChart"));
             var actions = Assert.IsType<ItemsControl>(page.FindName("QuickActions"));
             for (var attempt = 0; attempt < 3; attempt++)
                 await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(5));
 
             orchestrator.Verify(service => service.RunDeferredInitializationAsync(), Times.Once);
-            Assert.Equal([27d, 50d, 75d], page.ViewModel.Metrics.Select(metric => metric.Percent));
+            Assert.Equal(27d, page.ViewModel.Processor.Percent);
+            Assert.Equal(50d, page.ViewModel.Memory.Percent);
+            Assert.Equal(75d, page.ViewModel.SystemDrive.Percent);
+            Assert.Same(page.ViewModel.Temperature, temperatureChart.Section);
+            Assert.Equal("67 °C", page.ViewModel.Temperature.Readout);
             Assert.Contains("Example processor", page.ViewModel.GetCopyText());
             Assert.Contains("Example graphics adapter", page.ViewModel.GetCopyText());
             Assert.Contains("31.0.1", page.ViewModel.GetCopyText());
             Assert.Contains("Example manufacturer · Model One", page.ViewModel.GetCopyText());
-            Assert.Contains("SystemInfo_Field_Cores · 8", page.ViewModel.Metrics[0].Detail);
-            Assert.Contains("MHz", page.ViewModel.Metrics[0].Detail);
-            Assert.Contains("SystemInfo_Field_AvailableMemory · 50 B", page.ViewModel.Metrics[1].Detail);
-            Assert.Contains("NTFS · Example volume", page.ViewModel.Metrics[2].Detail);
+            Assert.Contains("SystemInfo_Field_Cores · 8", page.ViewModel.Processor.Detail);
+            Assert.Contains("MHz", page.ViewModel.Processor.Detail);
+            Assert.Contains("SystemInfo_Field_AvailableMemory · 50 B", page.ViewModel.Memory.Detail);
+            Assert.Contains("NTFS · Example volume", page.ViewModel.SystemDrive.Detail);
             Assert.True(page.ViewModel.CanCopy);
 
-            foreach (var width in new[] { 850d, 390d })
+            foreach (var width in new[] { 1050d, 620d, 390d })
             {
                 page.Width = width;
                 await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(5));
                 page.UpdateLayout();
-                var first = Assert.IsAssignableFrom<FrameworkElement>(cards.ContainerFromIndex(0));
-                var second = Assert.IsAssignableFrom<FrameworkElement>(cards.ContainerFromIndex(1));
+                Assert.Equal(4, cards.Children.Count);
+                Assert.True(temperatureChart.ActualWidth > 0);
+                var first = Assert.IsAssignableFrom<FrameworkElement>(cards.Children[0]);
+                var second = Assert.IsAssignableFrom<FrameworkElement>(cards.Children[1]);
                 var top = second.TransformToVisual(first).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
-                if (width == 850)
+                var temperatureTop = cards.Children[3].TransformToVisual(first).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+                if (width == 1050)
                 {
                     Assert.InRange(Math.Abs(top), 0, 1);
+                    Assert.InRange(Math.Abs(temperatureTop), 0, 1);
                     var firstAction = Assert.IsAssignableFrom<FrameworkElement>(actions.ContainerFromIndex(0));
                     var fifthAction = Assert.IsAssignableFrom<FrameworkElement>(actions.ContainerFromIndex(4));
                     var fifthActionTop = fifthAction.TransformToVisual(firstAction).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
                     Assert.InRange(Math.Abs(fifthActionTop), 0, 1);
                 }
-                else Assert.InRange(top - first.ActualHeight, 15, 17);
+                else if (width == 620)
+                {
+                    Assert.InRange(Math.Abs(top), 0, 1);
+                    Assert.InRange(temperatureTop - first.ActualHeight, 15, 17);
+                }
+                else
+                {
+                    Assert.InRange(top - first.ActualHeight, 15, 17);
+                    Assert.InRange(temperatureTop / 3 - first.ActualHeight, 15, 17);
+                }
             }
 
             var repair = page.ViewModel.Actions.Single(action => action.Destination == typeof(WindowsStatusPage));
@@ -849,8 +868,8 @@ public sealed class StartupPresentationTests
             Assert.Same(page, frame.Content);
             for (var attempt = 0; attempt < 3; attempt++)
                 await StartupUiCoordinator.RunAfterFirstRenderAsync(frame, () => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(5));
-            Assert.Equal(40d, page.ViewModel.Metrics[2].Percent);
-            Assert.Contains("60 B", page.ViewModel.Metrics[2].Detail);
+            Assert.Equal(40d, page.ViewModel.SystemDrive.Percent);
+            Assert.Contains("60 B", page.ViewModel.SystemDrive.Detail);
             Assert.Contains("Example processor", page.ViewModel.GetCopyText());
             inventory.Verify(service => service.ReadSectionsAsync(It.Is<IReadOnlyCollection<SystemInformationCategory>>(
                 categories => categories.Count == 1 && categories.Contains(SystemInformationCategory.Volumes)), It.IsAny<CancellationToken>()), Times.Once);
@@ -859,7 +878,7 @@ public sealed class StartupPresentationTests
             Assert.True(refresh.IsEnabled);
             var invokeRefresh = Assert.IsAssignableFrom<IInvokeProvider>(new ButtonAutomationPeer(refresh).GetPattern(PatternInterface.Invoke));
             invokeRefresh.Invoke();
-            await WaitUntilAsync(() => page.ViewModel.Metrics[2].Percent == 75);
+            await WaitUntilAsync(() => page.ViewModel.SystemDrive.Percent == 75);
             inventory.Verify(service => service.ReadSectionsAsync(It.Is<IReadOnlyCollection<SystemInformationCategory>>(
                 categories => categories.Count == 6), It.IsAny<CancellationToken>()), Times.Exactly(2));
 
@@ -922,7 +941,7 @@ public sealed class StartupPresentationTests
         Assert.Equal("Dashboard_InventoryUnavailable", dashboard.InventoryWarning);
         Assert.False(dashboard.CanCopy);
         Assert.True(dashboard.CanRefresh);
-        Assert.False(dashboard.Metrics[2].HasReading);
+        Assert.False(dashboard.SystemDrive.HasReading);
 
         await dashboard.LoadInventoryAsync(default, forceRefresh: true);
 
@@ -936,9 +955,12 @@ public sealed class StartupPresentationTests
     {
         var monitor = new Mock<ISystemMonitorService>();
         monitor.SetupSequence(service => service.ReadAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new SystemMonitorSnapshot(DateTimeOffset.UnixEpoch, 25, 100, 25, null, null, [], [], []))
+            .ReturnsAsync(new SystemMonitorSnapshot(DateTimeOffset.UnixEpoch, 25, 100, 25, null, null,
+                [new("CPU Package", 58), new("GPU Core", 75), new("Invalid", double.PositiveInfinity)], [], []))
             .ThrowsAsync(new IOException("Counter unavailable"))
-            .ReturnsAsync(new SystemMonitorSnapshot(DateTimeOffset.UnixEpoch, 0, 100, 60, null, null, [], [], []));
+            .ReturnsAsync(new SystemMonitorSnapshot(DateTimeOffset.UnixEpoch, 10, 100, 50, null, null, [], [], []))
+            .ReturnsAsync(new SystemMonitorSnapshot(DateTimeOffset.UnixEpoch, 0, 100, 60, null, null,
+                [new("CPU Package", 0)], [], []));
         monitor.Setup(service => service.StopAsync()).Returns(Task.CompletedTask);
         var clock = new Mock<TimeProvider>();
         TimerCallback? tick = null;
@@ -958,16 +980,28 @@ public sealed class StartupPresentationTests
         var sampling = dashboard.WatchUsageAsync(cancellation.Token);
         try
         {
-            Assert.Equal(25, dashboard.Metrics[0].Percent);
-            Assert.Equal(75, dashboard.Metrics[1].Percent);
+            Assert.Equal(25, dashboard.Processor.Percent);
+            Assert.Equal(75, dashboard.Memory.Percent);
+            Assert.Equal("75 °C", dashboard.Temperature.Readout);
+            Assert.Equal("GPU Core", dashboard.Temperature.SensorLabel);
             var trigger = Assert.IsType<TimerCallback>(tick);
 
             trigger(tickState);
-            await WaitUntilAsync(() => !dashboard.Metrics[0].HasReading && !dashboard.Metrics[1].HasReading);
+            await WaitUntilAsync(() => !dashboard.Processor.HasReading && !dashboard.Memory.HasReading);
+            Assert.Equal("—", dashboard.Temperature.Readout);
+            Assert.False(dashboard.Temperature.IsEmpty);
 
             trigger(tickState);
-            await WaitUntilAsync(() => dashboard.Metrics[0].HasReading && dashboard.Metrics[1].Percent == 40);
-            Assert.Equal(0, dashboard.Metrics[0].Percent);
+            await WaitUntilAsync(() => dashboard.Processor.HasReading && dashboard.Memory.Percent == 50);
+            Assert.Equal("—", dashboard.Temperature.Readout);
+            Assert.Equal(dashboard.Temperature.UnavailableLabel, dashboard.Temperature.SensorLabel);
+
+            trigger(tickState);
+            await WaitUntilAsync(() => dashboard.Temperature.Readout == "0 °C");
+            Assert.Equal(0, dashboard.Processor.Percent);
+            Assert.Equal(40, dashboard.Memory.Percent);
+            Assert.Equal("CPU Package", dashboard.Temperature.SensorLabel);
+            Assert.Equal(new double?[] { 75, null, null, 0 }, Assert.Single(dashboard.Temperature.Readings).History);
         }
         finally
         {
@@ -1829,23 +1863,20 @@ public sealed class StartupPresentationTests
             Assert.True(volumeChooser.TransformToVisual(hero).TransformPoint(default).Y >= hero.ActualHeight);
             await UntilAsync(() => sourceList.ContainerFromIndex(1) is ListViewItem
             {
-                ContentTemplateRoot: Border { ActualHeight: > 0, ActualWidth: > 0, IsLoaded: true }
+                ContentTemplateRoot: Grid { ActualHeight: > 0, ActualWidth: > 0, IsLoaded: true }
             });
             var otherVolume = Assert.IsType<ListViewItem>(sourceList.ContainerFromIndex(0));
             var targetVolume = Assert.IsType<ListViewItem>(sourceList.ContainerFromIndex(1));
             Assert.True(otherVolume.IsSelected);
             Assert.False(targetVolume.IsSelected);
+            var selectedColor = CardColor(otherVolume);
+            var normalColor = CardColor(targetVolume);
+            Assert.NotEqual(normalColor, selectedColor);
             sourceList.SelectedIndex = 1;
             Assert.False(otherVolume.IsSelected);
             Assert.True(targetVolume.IsSelected);
-
-            var selectedBrush = Assert.IsType<SolidColorBrush>(sourceList.Resources["ListViewItemBackgroundSelected"]);
-            Assert.NotEqual(Assert.IsType<SolidColorBrush>(targetVolume.Background).Color, selectedBrush.Color);
-            var presenter = Assert.IsType<ListViewItemPresenter>(VisualTreeHelper.GetChild(targetVolume, 0));
-            Assert.True(presenter.SelectionIndicatorVisualEnabled);
-            Assert.All(new[] { presenter.SelectedBackground, presenter.SelectedPointerOverBackground, presenter.SelectedPressedBackground },
-                brush => Assert.Equal(selectedBrush.Color, Assert.IsType<SolidColorBrush>(brush).Color));
-            Assert.Equal(0, Assert.IsType<SolidColorBrush>(Assert.IsType<Border>(targetVolume.ContentTemplateRoot).Background).Color.A);
+            Assert.Equal(normalColor, CardColor(otherVolume));
+            Assert.Equal(selectedColor, CardColor(targetVolume));
 
             foreach (var width in new[] { 850d, 390d })
             {
@@ -1861,7 +1892,15 @@ public sealed class StartupPresentationTests
                 }
                 else Assert.Equal(Visibility.Collapsed, artwork.Visibility);
                 var container = Assert.IsType<ListViewItem>(sourceList.ContainerFromIndex(1));
-                var card = Assert.IsType<Border>(container.ContentTemplateRoot);
+                var card = CardSurface(container);
+                Assert.Equal(selectedColor, CardColor(container));
+                Assert.Equal(BackgroundSizing.OuterBorderEdge, card.BackgroundSizing);
+                Assert.Equal(new CornerRadius(12), card.CornerRadius);
+                var cardOffset = card.TransformToVisual(container).TransformPoint(default);
+                Assert.InRange(Math.Abs(cardOffset.X), 0, 1);
+                Assert.InRange(Math.Abs(cardOffset.Y), 0, 1);
+                Assert.InRange(Math.Abs(cardOffset.X + card.ActualWidth - container.ActualWidth), 0, 1);
+                Assert.InRange(Math.Abs(cardOffset.Y + card.ActualHeight - container.ActualHeight), 0, 1);
                 var row = Assert.IsType<RecoveryVolumeRow>(sourceList.Items[1]);
                 var capacity = Assert.IsType<TextBlock>(FindCapacity(card, row.Space));
                 var offset = capacity.TransformToVisual(card).TransformPoint(default);
@@ -2007,6 +2046,9 @@ public sealed class StartupPresentationTests
                 destination, It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()), Times.Once);
 
             IEnumerable<string?> CrumbPaths() => ((IEnumerable<RecoveryFolderChoice>)breadcrumb.ItemsSource).Select(choice => choice.Path);
+
+            static ContentPresenter CardSurface(ListViewItem item) => Assert.IsType<ContentPresenter>(VisualTreeHelper.GetChild(item, 0));
+            static Windows.UI.Color CardColor(ListViewItem item) => Assert.IsType<SolidColorBrush>(CardSurface(item).Background).Color;
 
             static TextBlock? FindCapacity(DependencyObject root, string text)
             {

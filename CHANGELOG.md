@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+### Added
+
+- Show live device temperature and a history chart on the Dashboard when a hardware sensor reports a reading.
+- Filter Windows Apps and External Software to the last 20 days of installs. Label the hidden apps control.
+
+### Changed
+
+- Show all driver candidates in one list and mark offers that still need package verification.
+- Show driver source notices in **Sources** and remove the scan coverage banner.
+- Center the expanded Notch toolbar and Media player. Show the timeline when playback reports a duration.
+- Align the Notch module switches by reserving space for the Sys info arrow.
+- Show CPU, RAM, and Windows drive capacity as rings in Notch, with download and upload alongside them.
+
+### Fixed
+
+- Speed up driver scans by batching PnP property reads, skipping unnecessary package-size reads, and resolving independent Microsoft Update Catalog listings concurrently.
+- Show one pending row for equivalent Microsoft Update Catalog listings of the same download.
+- Check the standard system and selected user registry hives during Defragment registry. Show hives with no savings and hives that could not be analyzed.
+- Verify registry contents and the normal Windows boot entry before offline compaction. Preserve recovery records, resume interrupted recovery once, and prevent compaction from repeating.
+- Extend the selected volume highlight to the card edges in File Recovery.
+
 ## [v26.12.09] - 2026-12-09
 
 ### Added

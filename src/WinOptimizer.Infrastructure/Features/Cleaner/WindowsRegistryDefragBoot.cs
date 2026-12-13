@@ -50,7 +50,14 @@ public sealed class WindowsRegistryDefragBoot(ICleanerBackupVault vault, IProces
             CleanerPaths.ValidateDescendant(job.FullName, started);
             var receipt = Path.Combine(job.FullName, "result.json");
             if (!File.Exists(receipt))
-                return $"Registry maintenance ended without a result. Review the backups in {job.FullName}.";
+            {
+                var recoveryStarted = Path.Combine(job.FullName, "recovery-started");
+                CleanerPaths.ValidateDescendant(job.FullName, recoveryStarted);
+                var nextStep = File.Exists(recoveryStarted)
+                    ? "The offline recovery attempt was interrupted. Review the verified backups in the job directory."
+                    : "Keep the backups for offline recovery.";
+                return $"Registry maintenance ended without a result. {nextStep} Job: {job.FullName}.";
+            }
             CleanerPaths.ValidateDescendant(job.FullName, receipt);
             var result = JsonSerializer.Deserialize<OfflineResult>(File.ReadAllText(receipt), ReceiptJson)
                 ?? throw new IOException("The maintenance result is empty.");

@@ -41,7 +41,7 @@ public partial class DriversViewModel : ObservableObject, IDisposable
     public partial bool IsBusy { get; private set; }
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasStatus))] public partial string Status { get; private set; } = "";
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasNotices), nameof(ShowStandaloneNotices), nameof(CoverageDetails))]
+    [NotifyPropertyChangedFor(nameof(HasNotices))]
     public partial string Notices { get; private set; } = "";
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsScanning), nameof(CanCancelScan), nameof(ScanTitle), nameof(HasScanDescription),
@@ -60,7 +60,7 @@ public partial class DriversViewModel : ObservableObject, IDisposable
     [NotifyCanExecuteChangedFor(nameof(CancelScanCommand))]
     public partial bool IsScanCancelling { get; private set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasDeviceSearch), nameof(IsCandidateCategory), nameof(IsVerifiedCandidateCategory), nameof(CategorySummary), nameof(SelectAllLabel))]
+    [NotifyPropertyChangedFor(nameof(HasDeviceSearch), nameof(IsCandidateCategory), nameof(CategorySummary), nameof(SelectAllLabel))]
     public partial SelectableResultGroup? SelectedGroup { get; set; }
     [ObservableProperty] public partial string DeviceQuery { get; set; } = "";
     [ObservableProperty]
@@ -71,15 +71,14 @@ public partial class DriversViewModel : ObservableObject, IDisposable
     public bool ShowEmptyState => !HasReport && !IsScanning;
     public bool HasStatus => IsIdle && !string.IsNullOrWhiteSpace(Status);
     public bool HasNotices => !string.IsNullOrWhiteSpace(Notices);
-    public bool ShowStandaloneNotices => HasNotices && !HasLimitedCoverage;
     /// <summary>Shows scan guidance only while waiting to start a scan without results.</summary>
     public bool ShowScanInformation => ShowEmptyState;
     public bool HasEmptyCategory => HasReport && SelectedGroup is not null && VisibleRows.Count == 0;
-    private bool UpdatesUnavailable => _report is { UpdatesChecked: false } && SelectedGroup?.LabelKey == "Drivers_Updates";
+    private bool UpdatesUnavailable => _report is { UpdatesChecked: false } && IsCandidateCategory;
     public string CategoryEmptyTitle => Text(UpdatesUnavailable ? "Drivers_UpdatesUnavailableTitle" : "Drivers_CategoryEmpty");
     public string CategoryEmptyDescription => UpdatesUnavailable ? Text("Drivers_UpdatesUnavailable") :
         HasDeviceSearch && !string.IsNullOrWhiteSpace(DeviceQuery) ? Text("Drivers_NoDevicesMatch") :
-        _report is { ExcludedUpdates: > 0, Options.OnlyWhqlUpdates: true } && IsVerifiedCandidateCategory
+        _report is { ExcludedUpdates: > 0, Options.OnlyWhqlUpdates: true } && IsCandidateCategory
             ? Text("Drivers_FilterWhql") : Text("Drivers_CategoryEmptyDescription");
     public bool HasRescanHint => _report is not null && _report.Options != Settings.Options;
     public string Heading => Text("Nav_Drivers");
@@ -127,33 +126,15 @@ public partial class DriversViewModel : ObservableObject, IDisposable
             new(Text("Drivers_PreparingResults"), Icon.Document, true)]
     };
     public string InformationLabel => Text("Dialog_Information");
-    public bool HasLimitedCoverage => _report is { } report && (!report.UpdatesChecked || !report.Inventory.BindingsComplete ||
-        report.Notices.Count > 0 || report.Sources.Any(source => source.State is DriverSourceState.Partial or DriverSourceState.Unavailable
-            or DriverSourceState.Stale or DriverSourceState.VerificationFailed));
-    public string CoverageTitle => Text("Drivers_LimitedCoverage");
-    public string CoverageSummary => _report?.Notices.Where(notice => !string.IsNullOrWhiteSpace(notice)).Distinct().Take(2).ToArray() is { Length: > 0 } notices
-        ? string.Join(" · ", notices) : Text(_report is { UpdatesChecked: false } ? "Drivers_UpdatesUnavailable" : "Drivers_CoverageSummary");
-    public string CoverageDetails
-    {
-        get
-        {
-            if (_report is not { } report) return Notices;
-            var details = string.Join(Environment.NewLine,
-                report.Sources.Select(source => $"{DriverSourceCatalog.GetName(source.Source)} · {Text("Drivers_Source_" + source.State)}")
-                    .Concat(HasNotices ? [Notices] : []));
-            return details.Length > 0 ? details : CoverageSummary;
-        }
-    }
-    public string CoverageDetailsLabel => Text("Drivers_ViewScanDetails");
     public string FilterSummary => Text(Settings.Options.OnlyWhqlUpdates ? "Drivers_FilterWhql" : "Drivers_FilterAll");
     public string ReportFilterLabel => Text(_report is { Options.OnlyWhqlUpdates: true } ? "Drivers_WhqlOnly" : "Drivers_AllCertification");
     public string FilterSettingsLabel => Text("Drivers_FilterSettings");
     public string Summary => _report is null ? "" : string.Format(Text("Drivers_Summary"),
-        UnusedPackageCount, DisconnectedDeviceCount, _report.Updates.Count);
+        UnusedPackageCount, DisconnectedDeviceCount, CandidateCount);
     public int UnusedPackageCount => _report?.UnreferencedPackages.Count ?? 0;
     public int DisconnectedDeviceCount => _report?.DisconnectedDevices.Count ?? 0;
-    public string OfficialUpdatesMetric => _report is { UpdatesChecked: true } report
-        ? (report.Updates.Count + report.PendingUpdates.Count).ToString("N0") : "—";
+    private int CandidateCount => _report is { } report ? report.Updates.Count + report.PendingUpdates.Count : 0;
+    public string OfficialUpdatesMetric => _report is { UpdatesChecked: true } ? CandidateCount.ToString("N0") : "—";
     public string RescanHint => HasRescanHint ? Text("Drivers_Rescan") : "";
     public string NameLabel => Text("Drivers_Name");
     public string DriverLabel => Text("Drivers_ColumnDriver");
@@ -166,8 +147,7 @@ public partial class DriversViewModel : ObservableObject, IDisposable
     public string DeviceSearchLabel => Text("Drivers_SearchDevices");
     public string DeviceResultCount => string.Format(Text("Drivers_DeviceResults"), VisibleRows.Count, SelectedGroup?.Items.Count ?? 0);
     public bool HasDeviceSearch => SelectedGroup?.LabelKey == "Drivers_Disconnected";
-    public bool IsCandidateCategory => SelectedGroup?.LabelKey is "Drivers_Updates" or "Drivers_VerificationPending";
-    public bool IsVerifiedCandidateCategory => SelectedGroup?.LabelKey == "Drivers_Updates";
+    public bool IsCandidateCategory => SelectedGroup?.LabelKey == "Drivers_Updates";
     public string CategorySummary
     {
         get
@@ -265,7 +245,7 @@ public partial class DriversViewModel : ObservableObject, IDisposable
             if (_disposed) return;
             _report = report;
             PublishRows(report);
-            Notices = string.Join(Environment.NewLine, report.Notices);
+            Notices = string.Join(Environment.NewLine, StandaloneScanNotices(report));
             Status = "";
             NotifyReport();
         }
@@ -337,6 +317,7 @@ public partial class DriversViewModel : ObservableObject, IDisposable
             string.Join(" · ", constraints.Where(value => value.Length > 0)),
             string.Join(", ", match.Devices.Select(device => device.Name)),
             string.Join("\n", comparisons), string.Join("\n", sourceLines), string.Join("\n", catalog.ListedHardwareIds),
+            catalog.Verification == DriverVerification.Metadata ? Text("Drivers_VerificationPending") : "",
             catalog.VerificationDetail, catalog.ClaimsWhql ? Text("Drivers_WhqlClaim") : "",
             catalog.PayloadSignatureValid ? Text("Drivers_ValidSignature") : "",
             string.Join("\n", catalog.Payloads.SelectMany(payload => payload.Hashes).Select(hash => $"{hash.Algorithm} {hash.Value}")),
@@ -369,7 +350,6 @@ public partial class DriversViewModel : ObservableObject, IDisposable
             versions,
             Text("Drivers_Applicability_" + match.Applicability), string.Join(", ", relations), Certification(update.Certification),
             match.Comparisons.Any(item => item.NewestFound) ? Text("Drivers_NewestFound") : "",
-            catalog.Verification == DriverVerification.Metadata ? Text("Drivers_VerificationPending") : "",
             catalog.Verification == DriverVerification.LicenseRequired ? Text("Drivers_LicenseRequired") : ""
         }.Where(value => value.Length > 0));
     }
@@ -392,10 +372,9 @@ public partial class DriversViewModel : ObservableObject, IDisposable
                 _pendingRemovals.Contains(new(DriverRemovalKind.Device, device.InstanceId)), device: device);
         }));
         AddGroup("Drivers_Updates", report.Updates
-            .OrderByDescending(match => match.Applicability).Select(CandidateRow));
-        if (report.PendingUpdates.Count > 0)
-            AddGroup("Drivers_VerificationPending", report.PendingUpdates
-                .OrderByDescending(match => match.Applicability).Select(CandidateRow));
+            .OrderByDescending(match => match.Applicability)
+            .Concat(report.PendingUpdates.OrderByDescending(match => match.Applicability))
+            .Select(CandidateRow));
         if (report.Sources.Count > 0) AddGroup("Drivers_Sources", report.Sources.Select(outcome =>
         {
             var name = DriverSourceCatalog.GetName(outcome.Source);
@@ -412,6 +391,14 @@ public partial class DriversViewModel : ObservableObject, IDisposable
         match.Update.Date, match.Update.SizeBytes, () => UpdateDetail(match), null, _localization, _dialogs,
         candidate: match, subtitle: () => CatalogSummary(match), supportPage: match.Update.Catalog?.References.FirstOrDefault()?.LandingPage,
         openSupport: OpenSupportAsync);
+
+    /// <summary>Keeps inventory notices on the page and source-specific notices in source details.</summary>
+    private static IEnumerable<string> StandaloneScanNotices(DriverScanReport report)
+    {
+        var sourceNotices = report.Sources.SelectMany(source => source.Notices).ToHashSet(StringComparer.Ordinal);
+        sourceNotices.ExceptWith(report.Inventory.Notices);
+        return report.Notices.Where(notice => !sourceNotices.Contains(notice));
+    }
 
     private async Task OpenSupportAsync(Uri page)
     {
@@ -431,7 +418,7 @@ public partial class DriversViewModel : ObservableObject, IDisposable
         var icon = key switch
         {
             "Drivers_Disconnected" => FluentIcons.Common.Icon.PlugConnected,
-            "Drivers_Updates" or "Drivers_VerificationPending" => Icon.ArrowSync,
+            "Drivers_Updates" => Icon.ArrowSync,
             "Drivers_Sources" => Icon.Database,
             _ => FluentIcons.Common.Icon.HardDrive
         };
@@ -528,15 +515,13 @@ public partial class DriversViewModel : ObservableObject, IDisposable
             PublishRows(_report);
             if (ResultGroups.FirstOrDefault(group => group.LabelKey == category) is { } selectedGroup)
                 SelectedGroup = selectedGroup;
-            else if (category == "Drivers_VerificationPending")
-                SelectedGroup = ResultGroups.First(group => group.LabelKey == "Drivers_Updates");
             foreach (var row in ResultGroups.SelectMany(result => result.Items).OfType<DriverResultItem>())
             {
                 row.IsSelected = row.Target is not null && removalSelection.Contains(row.Target);
                 row.IsDownloadSelected = row.Candidate is { } candidate && selectedDownloads.Any(update =>
                     update.Id == candidate.Update.Id && update.Catalog?.References[0].Revision == candidate.Update.Catalog?.References[0].Revision);
             }
-            Notices = string.Join(Environment.NewLine, report.Notices.Concat(failures));
+            Notices = string.Join(Environment.NewLine, StandaloneScanNotices(report).Concat(failures));
             Status = string.Join(Environment.NewLine, failures.Concat(paths));
             NotifyReport();
         }
@@ -606,7 +591,7 @@ public partial class DriversViewModel : ObservableObject, IDisposable
                 }
             }
             var failures = result.Outcomes.Where(outcome => !outcome.Success).ToArray();
-            Notices = string.Join(Environment.NewLine, report.Notices.Concat(failures.Select(outcome => $"{outcome.Target.Id}: {outcome.Error}")));
+            Notices = string.Join(Environment.NewLine, StandaloneScanNotices(report).Concat(failures.Select(outcome => $"{outcome.Target.Id}: {outcome.Error}")));
             Status = string.Format(Text("Drivers_RemovalComplete"), removed.Count, failures.Length);
             if (result.Cancelled) Status += " " + Text("Drivers_RemovalCancelled");
             if (pending.Length != 0) Status += " " + Text("Drivers_RestartRequired");
@@ -742,10 +727,6 @@ public partial class DriversViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(RescanHint));
         OnPropertyChanged(nameof(HasReport));
         OnPropertyChanged(nameof(IntroDescription));
-        OnPropertyChanged(nameof(HasLimitedCoverage));
-        OnPropertyChanged(nameof(CoverageSummary));
-        OnPropertyChanged(nameof(CoverageDetails));
-        OnPropertyChanged(nameof(ShowStandaloneNotices));
         OnPropertyChanged(nameof(ReportFilterLabel));
         OnPropertyChanged(nameof(ShowEmptyState));
         OnPropertyChanged(nameof(HasRescanHint));

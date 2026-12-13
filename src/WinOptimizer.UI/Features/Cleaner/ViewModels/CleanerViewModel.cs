@@ -39,11 +39,12 @@ internal static class CleanerVisuals
 public sealed class CleanerResultItem(CleanerFinding finding, ILocalizationService localization) : ObservableObject, ISelectableResultItem
 {
     public bool ShowSelection => true;
-    public int DetailMaxLines => Finding.Area == CleanerArea.Disk ? 0 : Finding.UnavailableReason is null ? 1 : 2;
+    public int DetailMaxLines => Finding.Area == CleanerArea.Disk ? 0 : HasDiagnostic ? 2 : 1;
     public CleanerFinding Finding { get; } = finding;
     public ResultReport? Report { get; } = finding is { Area: CleanerArea.Disk, Target: CleanerDiskTarget disk }
         ? CleanerDiskReport.Parse(disk.Root, finding.Detail, finding.UnavailableReason) : null;
     public bool CanClean => Finding.CanClean;
+    private bool HasDiagnostic => Finding.UnavailableReason is not null || !CanClean && Finding.Area == CleanerArea.RegistryDefrag;
     public string Title => localization.GetString(Finding.LabelKey);
     /// <summary>Shows the disk identity and full native analysis without leading blank report lines.</summary>
     public string Detail
@@ -53,14 +54,21 @@ public sealed class CleanerResultItem(CleanerFinding finding, ILocalizationServi
             var detail = Finding.Area == CleanerArea.Disk && Finding.Target is CleanerDiskTarget disk
                 ? $"{disk.Root}{Environment.NewLine}{Finding.Detail.Trim()}".TrimEnd()
                 : Finding.Detail;
-            return Finding.UnavailableReason is { } reason ? $"{detail}{Environment.NewLine}{reason}" : detail;
+            if (!HasDiagnostic) return detail;
+            var reason = Finding.UnavailableReason ?? localization.GetString(Finding.Bytes > 0
+                ? "Cleaner_RegistryDefragAnalysisOnly" : "Cleaner_RegistryDefragNoSavings");
+            return $"{detail}{Environment.NewLine}{reason}";
         }
     }
     public string Size => Finding.Bytes > 0 ? CleanerVisuals.FormatSize(Finding.Bytes) : "";
     public FluentIcons.Common.Icon Icon => CleanerVisuals.IconFor(Finding.Area);
     private bool _isSelected = finding.CanClean && finding.Area != CleanerArea.Registry;
     public bool IsSelected { get => _isSelected; set => SetProperty(ref _isSelected, CanClean && value); }
-    public void RefreshText() => OnPropertyChanged(nameof(Title));
+    public void RefreshText()
+    {
+        OnPropertyChanged(nameof(Title));
+        if (HasDiagnostic) OnPropertyChanged(nameof(Detail));
+    }
 }
 
 /// <summary>Coordinates explicit scanning, review and confirmed cleanup with global task cancellation.</summary>
@@ -97,8 +105,8 @@ public partial class CleanerViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(SelectedCategoryGroups), nameof(HasCategoryItems), nameof(HasEmptyCategory))]
     public partial CleanerCategoryReport? SelectedCategory { get; set; }
     public IReadOnlyList<SelectableResultGroup> SelectedCategoryGroups => SelectedCategory?.ReviewGroups ?? [];
-    public bool HasCategoryItems => SelectedCategory?.HasSelectableItems == true;
-    public bool HasEmptyCategory => SelectedCategory is { HasSelectableItems: false };
+    public bool HasCategoryItems => SelectedCategory is { ReviewGroups.Count: > 0 };
+    public bool HasEmptyCategory => SelectedCategory is { ReviewGroups.Count: 0 };
     public bool ShowCategoryReview => HasScanned && !HasCleanupReport;
     public string CategoriesLabel => Text("SystemInfo_Categories");
     public string NoSelectableItemsLabel => Text("Cleaner_NoSelectableResults");
@@ -338,11 +346,12 @@ public partial class CleanerViewModel : ObservableObject, IDisposable
                 if (Results.Count % 128 == 0) await Task.Yield();
             }
             ct.ThrowIfCancellationRequested();
-            // Groups reference the same selectable items used by cleanup, preserving scan order.
+            // Registry defragmentation includes diagnostics in scan order alongside selectable hives.
             var groupsByArea = new Dictionary<CleanerArea, List<SelectableResultGroup>>();
-            foreach (var group in Results.Where(item => item.CanClean).GroupBy(item => (item.Finding.Area, item.Finding.LabelKey)))
+            foreach (var group in Results.Where(item => item.CanClean || item.Finding.Area == CleanerArea.RegistryDefrag)
+                         .GroupBy(item => (item.Finding.Area, item.Finding.LabelKey)))
             {
-                var bytes = group.Sum(item => item.Finding.Bytes);
+                var bytes = group.Where(item => item.CanClean).Sum(item => item.Finding.Bytes);
                 var resultGroup = new SelectableResultGroup(group.Key.LabelKey, group.ToArray(),
                     bytes > 0 ? CleanerVisuals.FormatSize(bytes) : "", CleanerVisuals.IconFor(group.Key.Area), _localization);
                 ResultGroups.Add(resultGroup);
@@ -361,7 +370,9 @@ public partial class CleanerViewModel : ObservableObject, IDisposable
             SelectedCategory = CategoryReports.FirstOrDefault(category => category.HasSelectableItems) ?? CategoryReports.FirstOrDefault();
             RefreshResultSummary();
             Notices = string.Join(Environment.NewLine, report.Notices);
-            Status = string.Format(Text("Cleaner_ScanComplete"), Results.Count, CleanerVisuals.FormatSize(Results.Sum(x => x.Finding.Bytes)), report.CheckedItems);
+            var bytesFound = Results.Where(item => item.CanClean || item.Finding.Area != CleanerArea.RegistryDefrag)
+                .Sum(item => item.Finding.Bytes);
+            Status = string.Format(Text("Cleaner_ScanComplete"), Results.Count, CleanerVisuals.FormatSize(bytesFound), report.CheckedItems);
         });
         // Publish review availability only after the entire operation has stopped successfully.
         if (completed == RunResult.Completed)

@@ -8,7 +8,7 @@ namespace WinOptimizer.Infrastructure.Features.Drivers;
 /// <summary>Reads device presence, INF bindings and driver-store metadata without changing devices.</summary>
 public sealed class WindowsDriverInventorySource(DriverPowerShell shell) : IDriverInventorySource
 {
-    public Task<DriverInventory> ReadAsync(CancellationToken ct) => ReadInventoryAsync("", ct);
+    public Task<DriverInventory> ReadAsync(CancellationToken ct) => ReadInventoryAsync("$scanInventory=$true;", ct);
 
     public Task<DriverInventory> ReadForSourceDetectionAsync(CancellationToken ct) =>
         ReadInventoryAsync("$sourceDetectionOnly=$true;", ct);

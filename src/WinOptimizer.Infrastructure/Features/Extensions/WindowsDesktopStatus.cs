@@ -8,10 +8,11 @@ using Windows.Media.Devices;
 namespace WinOptimizer.Infrastructure.Features.Extensions;
 
 public readonly record struct DesktopPower(bool OnAc, int Percent, bool IsCharging);
+public readonly record struct DesktopDiskCapacity(long TotalBytes, long FreeBytes);
 public sealed record DesktopBluetoothDevice(string Id, string Name, int? Percent = null, string? BatteryEndpointId = null);
 public sealed record DesktopLocalDevice(string Id, string Name);
 
-/// <summary>Reads Windows power, brightness and connected-device state for the desktop Notch.</summary>
+/// <summary>Reads Windows drive capacity, power, brightness and connected-device state for the desktop Notch.</summary>
 public static class WindowsDesktopStatus
 {
     private const string ContainerId = "System.Devices.ContainerId";
@@ -19,6 +20,14 @@ public static class WindowsDesktopStatus
     private const string InterfaceClass = "System.Devices.InterfaceClassGuid";
     private static readonly Guid UsbDeviceInterface = new("A5DCBF10-6530-11D2-901F-00C04FB951ED");
     private static readonly Guid SystemContainer = new("00000000-0000-0000-FFFF-FFFFFFFFFFFF");
+
+    public static DesktopDiskCapacity ReadSystemDisk()
+    {
+        var root = Path.GetPathRoot(Environment.SystemDirectory)
+            ?? throw new IOException("The Windows volume is unavailable.");
+        var drive = new DriveInfo(root);
+        return new(drive.TotalSize, drive.TotalFreeSpace);
+    }
 
     public static DesktopPower? ReadPower()
     {

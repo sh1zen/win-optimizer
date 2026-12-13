@@ -11,10 +11,19 @@ public sealed partial class NotchModuleSettingsList : UserControl
         typeof(IReadOnlyList<NotchModuleOption>), typeof(NotchModuleSettingsList),
         new PropertyMetadata(null, (sender, args) => ((NotchModuleSettingsList)sender).ModuleList.ItemsSource = args.NewValue));
 
+    public static readonly DependencyProperty TrailingActionWidthProperty = DependencyProperty.Register(nameof(TrailingActionWidth),
+        typeof(double), typeof(NotchModuleSettingsList), new PropertyMetadata(0d));
+
     public IReadOnlyList<NotchModuleOption>? Options
     {
         get => (IReadOnlyList<NotchModuleOption>?)GetValue(OptionsProperty);
         set => SetValue(OptionsProperty, value);
+    }
+
+    public double TrailingActionWidth
+    {
+        get => (double)GetValue(TrailingActionWidthProperty);
+        set => SetValue(TrailingActionWidthProperty, value);
     }
 
     public NotchModuleSettingsList() => InitializeComponent();

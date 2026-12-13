@@ -122,6 +122,7 @@ public partial class ExternalAppsViewModel : BaseViewModel, IExternalAppsItemsPr
     [ObservableProperty]
     public partial string SearchText { get; set; }
     private SearchHelper.PreparedSearch _search;
+    private RecentInstallationFilter? _recentInstallationFilter;
 
     [ObservableProperty]
     public partial AppSortMode SortMode { get; set; } = AppSortMode.GroupAsc;
@@ -163,6 +164,18 @@ public partial class ExternalAppsViewModel : BaseViewModel, IExternalAppsItemsPr
     partial void OnSearchTextChanged(string value)
     {
         _search = SearchHelper.Prepare(value);
+        RefreshInventoryFilter();
+    }
+
+    internal void SetRecentInstallationFilter(RecentInstallationFilter? filter)
+    {
+        if (_recentInstallationFilter is null && filter is null) return;
+        _recentInstallationFilter = filter;
+        RefreshInventoryFilter();
+    }
+
+    private void RefreshInventoryFilter()
+    {
         using (ItemsView.DeferRefresh())
         {
             ItemsView.RefreshFilter();
@@ -176,6 +189,7 @@ public partial class ExternalAppsViewModel : BaseViewModel, IExternalAppsItemsPr
         if (obj is AppItemViewModel app)
         {
             return app.IsInstalled &&
+                (_recentInstallationFilter?.Includes(app.InstallationDate) ?? true) &&
                 _search.Matches([app.Name, app.Description, app.Id]);
         }
         return false;

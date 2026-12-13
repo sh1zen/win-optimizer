@@ -103,20 +103,52 @@ public static class DriverCatalogMatching
     private static Version Normalize(Version version) =>
         new(version.Major, version.Minor, Math.Max(0, version.Build), Math.Max(0, version.Revision));
 
-    /// <summary>Keeps scoped catalog offers visible while package verification is pending.</summary>
-    internal static DriverUpdateMatch[] PendingCandidates(IEnumerable<DriverUpdate> candidates, DriverInventory inventory, CancellationToken ct)
+    /// <summary>Keeps scoped offers visible and groups Microsoft listings that lead to the same download.</summary>
+    internal static (DriverUpdateMatch[] Updates, int EligibleOffers) PendingCandidates(
+        IEnumerable<DriverUpdate> candidates, DriverInventory inventory, CancellationToken ct)
     {
-        return candidates.Where(update => update.Catalog?.Verification is DriverVerification.Metadata or DriverVerification.LicenseRequired)
-            .Select(update =>
+        var updates = new List<DriverUpdateMatch>();
+        var listings = new Dictionary<(string Title, string Provider, string Branch, string Version, string Date, string Devices, string Files), int>();
+        var eligibleOffers = 0;
+        foreach (var update in candidates)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (update.Catalog is not { Verification: DriverVerification.Metadata or DriverVerification.LicenseRequired } catalog)
+                continue;
+
+            var match = Evaluate(update, inventory);
+            if (match.Applicability == DriverApplicability.Incompatible ||
+                match.Applicability != DriverApplicability.WindowsUpdate && match.Devices.Count == 0 &&
+                (update.HardwareId.Length > 0 || catalog.ListedHardwareIds.Length > 0))
+                continue;
+
+            eligibleOffers++;
+            // Catalog listings for different Windows audiences can point to the same file set.
+            // Check eligibility before grouping and keep the first applicable listing as the download source.
+            if (catalog is { Verification: DriverVerification.Metadata, LicenseRequired: false, References.Length: > 0, Payloads.Length: > 0 } &&
+                catalog.References.All(reference => reference.Source == DriverSources.MicrosoftCatalog))
             {
-                ct.ThrowIfCancellationRequested();
-                return Evaluate(update, inventory);
-            })
-            .Where(match => match.Applicability != DriverApplicability.Incompatible &&
-                (match.Applicability == DriverApplicability.WindowsUpdate || match.Devices.Count > 0 ||
-                 match.Update.HardwareId.Length == 0 && match.Update.Catalog!.ListedHardwareIds.Length == 0))
-            .ToArray();
+                var devices = string.Join('\n', match.Devices.Select(device => device.InstanceId));
+                var files = string.Join('\n', catalog.Payloads.Select(PublishedFileKey).Order(StringComparer.Ordinal));
+                var key = (update.Title, update.Provider, catalog.Branch, catalog.PackageVersion, update.Date, devices, files);
+                if (listings.TryGetValue(key, out var index))
+                {
+                    var existing = updates[index];
+                    var original = existing.Update.Catalog!;
+                    var merged = original with { References = [.. original.References, .. catalog.References] };
+                    updates[index] = existing with { Update = existing.Update with { Catalog = merged } };
+                    continue;
+                }
+                listings.Add(key, updates.Count);
+            }
+            updates.Add(match);
+        }
+        return (updates.ToArray(), eligibleOffers);
     }
+
+    private static string PublishedFileKey(DriverPayload payload) =>
+        payload.Url.AbsoluteUri + " " + string.Join(' ', payload.Hashes.Select(hash => $"{hash.Algorithm}:{hash.Value}")
+            .Order(StringComparer.Ordinal));
 
     /// <summary>Recommends the best proven upgrade per device and distribution under the selected certification policy.</summary>
     public static (DriverUpdateMatch[] Updates, int Excluded) ClassifyCandidates(

@@ -64,10 +64,10 @@ public sealed class DriverScanService(IDriverInventorySource inventorySource, IE
         }).ToArray();
         notices.AddRange(outcomes.SelectMany(outcome => outcome.Notices));
         var (updates, excluded) = DriverCatalogMatching.ClassifyCandidates(candidates, inventory, options, ct);
-        var pending = DriverCatalogMatching.PendingCandidates(candidates, inventory, ct);
+        var (pending, eligibleOffers) = DriverCatalogMatching.PendingCandidates(candidates, inventory, ct);
         return new(inventory, unreferenced, disconnected, updates,
             outcomes.Any(outcome => outcome.State is DriverSourceState.Success or DriverSourceState.Partial or DriverSourceState.VerificationFailed),
-            excluded - pending.Length, notices, options)
+            excluded - eligibleOffers, notices, options)
         {
             Sources = outcomes,
             PendingUpdates = pending

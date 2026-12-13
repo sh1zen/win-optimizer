@@ -74,8 +74,9 @@ configuration backup; `StartupUiCoordinator` owns first-frame navigation/readine
 It opens `DashboardPage` before starting deferred Windows Apps inventory and backup.
 The Dashboard reads Windows drive capacity on each visit and reuses a complete
 device summary for up to 30 seconds. Refresh explicitly requests all summary
-categories. A failed read clears the affected values and shows a warning. CPU
-and memory sampling runs while the page is visible and resumes after a failed sample.
+categories. A failed read clears the affected values and shows a warning. CPU,
+memory, and temperature sampling runs while the page is visible and resumes
+after a failed sample.
 The Bench quick action opens `BenchmarkPage` in the shell journal under Dashboard.
 `BenchmarkViewModel` owns the displayed results, test sequence, and cancellation from the page.
 Infrastructure's `WindowsBenchmarkService` reuses the system inventory, reads CPU and
@@ -315,6 +316,10 @@ owns package-size caches. Page view models reconcile inventory and batch present
 updates. Shared WinGet/AppX reads survive until invalidation; old reads cannot
 repopulate a new generation. UI's `AppSortHelper` supplies the comparison shared by
 table, card and compact views, with localized groups and name/ID ties.
+`SoftwareAppsViewModel` applies the Recent filter to both inventory tabs.
+`RecentInstallationFilter` matches reported installation dates within the last
+20 days. Each tab combines this filter with its existing search and visibility
+rules. The Leftovers tab uses its own search.
 
 ## Application removal
 
@@ -433,7 +438,7 @@ targets. `ICleanerBackend` separates domain ordering from Windows work:
 | `CleanerFileScanner` / `CleanerAccounts` | Profile-scoped file/privacy/shortcut discovery, source labels and account/root evidence |
 | `CleanerFileDeletion` | Exclusive-handle path/metadata validation and deletion |
 | `CleanerRegistryScanner` / `WindowsCleanerRegistryEditor` | Typed reference discovery, registry views, per-account probe caches and revalidation before deletion |
-| `RegistryHiveCompactor` | Hive size estimates and revalidation of reviewed Windows/profile files |
+| `RegistryHiveCompactor` | System and selected account hive analysis, diagnostic findings, and revalidation of reviewed files for compaction |
 | `WindowsRegistryDefragBoot` | One batch per reviewed selection, Windows PE image and boot scheduling, offline receipts |
 | `CleanerBackupService` | File/value payload verification, manifests and conflict-preserving recovery |
 | `WindowsCleanerBackupVault` | Protected directories, ownership/reparse checks and account-bound DPAPI metadata |
@@ -463,16 +468,29 @@ partial outcomes when cancelled during execution. File-length estimates from suc
 deletions, removed registry payloads, completed maintenance operations and scheduled
 registry work remain distinct.
 
+Registry defragmentation analyzes the standard system hive files and the selected
+accounts' primary and classes hives. It deletes each temporary export from the
+restricted backup vault after analysis. Cleaner displays diagnostics alongside
+the reviewed hives. Only eligible `SOFTWARE`, `SYSTEM`, and `NTUSER.DAT` files
+can enter the maintenance job.
+
 Registry defragmentation uses a Windows ADK WinPE RAM disk staged under an
 administrator-owned job directory. The scheduler adds a temporary BCD loader and
-records the attempt when arming the one-time boot sequence. WinPE resolves
-volumes by per-job markers and claims each job once. It verifies the backup and
-compact copy for every hive before replacement. Old transaction logs are parked
-and same-volume atomic moves publish clean hive files. Detected failures restore
-every attempted hive in reverse order. WinPE saves a receipt, records the outcome
-of removing temporary BCD objects and boot images, and restarts after a
-successful run or verified rollback. A failed rollback retains the job and leaves
-the recovery console available. The receipt and backups survive the return to Windows.
+records the original default Windows loader in the WinPE plan. The worker
+clears and checks its one-time BCD entry before it touches hives. It matches
+volumes by per-job markers and checks the original default loader before
+processing and before returning to Windows.
+
+WinPE compares the keys and values before replacement. It commits the backup
+manifest and a per-hive attempt marker before parking the transaction logs and
+installing the compacted hive. These moves occur on the same volume. A failure
+restores attempted hives in reverse order, with at most two attempts per hive.
+On re-entry, the same maintenance job can make one recovery pass. The worker
+checks the hashes of the backups and current files for the whole batch before
+restoring anything. It retains the job and stops if it cannot verify recovery.
+Terminal receipts prevent another compaction and record the outcome of removing
+the temporary BCD objects and boot images. Backups and receipts remain available
+when Windows starts again.
 
 Cleaner's Events cleanup card opens `EventsCleanupPage` with Cleaner as its sidebar
 owner. `EventLogCleanupService` owns serialization, selection authorization and mode
@@ -507,7 +525,8 @@ WinUI content coordinates and accepts paths within the drop area.
 The page sends each selected item to the disk hash operation. The batch
 reports results by path and retains a readable error for each item that fails.
 
-The deleted-file recovery page scans mounted NTFS, FAT and exFAT volumes
+The deleted-file recovery page shows the selected volume on a single rounded card
+surface. The page scans mounted NTFS, FAT and exFAT volumes
 through a read-only Windows handle. Infrastructure keeps surviving file
 records and directory entries, including records with partial or unavailable
 data. It uses allocation maps to estimate how many logical bytes are available.
@@ -592,20 +611,28 @@ The title-bar task popup receives live output and shares cancellation with the p
 `DriverCatalogMatching` owns candidate applicability, INF-level comparisons,
 selection of verified upgrades per device and release channel, and the identity
 rules for source revisions and verified payloads. `DriverScanService` returns
-metadata offers pending package verification. `DriversViewModel` requests
-publisher consent when the user selects a licensed package for download.
+metadata offers pending package verification. After target and device checks,
+matching groups Microsoft Catalog listings for the same release, declared files,
+and connected devices. The first applicable listing supplies the download and
+the row retains the other source references. `DriversViewModel` presents verified
+and pending candidates in one list. `DriverResultsView` marks pending rows with
+a clock in both layouts. The view model requests publisher consent when the user
+selects a licensed package for download.
 WUA applicability and INF match evidence
 have separate states. Source metadata, package digests and contained INF/catalog
 evidence retain their provenance.
 `DriverRemovalService` owns selection revalidation and per-item results.
 
 Infrastructure supplies PnP, DISM and SMBIOS inventory and uses native WUA for offers
-and exact-revision exports on request. Microsoft Update Catalog fetches up to three hardware-ID search
-pages at a time and resolves listings in hardware order. The driver inventory
-contract requires separate reads
-for source detection and removal revalidation. Source detection reads present PnP
-devices and SMBIOS without enumerating the driver store. Removal revalidation
-reads package bindings and measures the selected packages. Other adapters collect metadata through `OfficialDriverHttp`.
+and exact-revision exports on request. Microsoft Update Catalog fetches up to
+three hardware-ID search pages at a time. It resolves independent listings
+concurrently and records results in hardware and listing order. The driver
+inventory reads the required PnP properties in one batch and joins them by
+device instance ID. It uses separate reads for source detection and removal
+revalidation. Source detection reads present PnP devices and SMBIOS without
+enumerating the driver store. The scan skips size reads for packages bound
+only to connected devices. Removal revalidation reads package bindings and
+measures the selected packages. Other adapters collect metadata through `OfficialDriverHttp`.
 It uses the hardware layer's `DriverDistributionPolicy` to select the publisher's
 hosts, headers, and cache identity. It checks each request and redirect and caches
 usable raw responses and scoped catalogs. Publisher parsers and descriptor resolution
@@ -621,6 +648,8 @@ selection. `DriverSettingsViewModel` loads saved policy for the Drivers page
 separately from hardware detection for the settings editor. The Drivers page reads
 the policy after its first frame and creates `DriverResultsView` when a report is
 available. `DriverResultItem` projects the evidence into display rows.
+Source-specific notices appear in the **Sources** row details. The page shows
+local inventory notices and operation failures above the results.
 Removal rechecks exact package/device
 identities; bound, inbox and boot-critical packages remain protected. Cancellation
 stops between native removals and preserves completed results.
@@ -815,6 +844,8 @@ position for the clock and focus timer. Audio visualizer combines microphone
 activity and playback peaks in one compact slot. The compact window uses the
 intersection of enabled and pinned modules and previews a drag before saving the drop.
 `Extensions.Notch.SysInfo.Enabled` controls the dashboard readings as a group.
+The main module list reserves space beside each switch for the Sys info
+navigation action.
 The Sys info settings page edits individual reading selections and pins, which
 stay saved when the group is off. Device batteries takes its enabled state and
 compact pin directly from the module and pin preferences.
@@ -823,8 +854,10 @@ card and `NotchSettingsPage` share its confirmed selection. The companion restor
 opted-in widgets during sign-in and keeps running while a widget is active.
 
 `NotchWindow` routes icons, navigation dots, and wheel input to the same
-enabled view selection. It renders the compact clock, `FocusTimer`, and system
-meters. `Extensions.Notch.Placement` stores the outline and Windows display
+enabled view selection. The expanded header centers view icons and window
+actions as one row. The dedicated Media view balances the navigation rail to
+center its artwork and controls. `NotchWindow` renders the compact clock,
+`FocusTimer`, and system meters. `Extensions.Notch.Placement` stores the outline and Windows display
 device. `NotchFrame` shapes and positions the native window within the active
 display's work area, with the primary display as the fallback.
 `DesktopMediaSession` reads and controls the current Windows media session
@@ -838,11 +871,14 @@ stores the independent Overview switch and slot order. Dragging a view tab onto
 a slot replaces its tile or swaps it with that view's existing tile.
 
 `NotchReadings` keeps separate sampling sessions for enabled system counters,
-batteries and retained daily traffic while the widget is active. The compact
+batteries and retained daily traffic while the widget is active. It reads
+Windows volume capacity separately while the primary metrics are visible. The compact
 `WindowsSystemMonitorService` keeps one counter baseline and enables GPU hardware
 reads independently. View-specific work can change without resetting those sessions.
-`NotchDashboard` retains bounded CPU, RAM and per-sensor GPU histories while hidden
-and refreshes the curves when visible. The Notch window fits Sys info to the
+`NotchDashboard` displays the live CPU and RAM readings alongside the Windows
+volume capacity. It draws percentage rings on a single row with the network
+rates when the available width permits. It retains bounded GPU sensor histories
+while hidden and refreshes their curves when visible. The Notch window fits Sys info to the
 measured reading cards and leaves the view scrollable on shorter displays. The
 shared chart draws Notch samples at fixed spacing with smooth curves through
 measured points and gaps for missing data.
@@ -935,8 +971,12 @@ separate diagnostic-log summary.
 `DashboardViewModel` requests the inventory categories it displays and reuses
 its completed summary for 30 seconds across cached page visits. The full inventory
 keeps its own snapshot. `DashboardPage` owns the visible sampling session. Its
-reader collects CPU and memory counters, and metric gauges publish changes at
-their displayed precision. Quick actions use the shell journal.
+dedicated reader collects CPU and memory counters and reuses the SysMonitor
+hardware sensors and local WMI fallback for temperature. Every two seconds,
+`DashboardTemperature` charts the highest reported sensor value in degrees
+Celsius and identifies the sensor in the card tooltip. The chart keeps up to 60
+samples per visit and leaves gaps for missing readings. Metric gauges publish
+changes at their displayed precision. Quick actions use the shell journal.
 The shell title bar hosts `ProgramSearch` across pages. It provides search from
 the Optimize, Control, and Customize overviews. It presents results over
 the shell content with an in-app acrylic backdrop. `ProgramSearchService` builds

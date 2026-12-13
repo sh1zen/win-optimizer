@@ -15,7 +15,7 @@ driver settings to return to automatic selection. See the
 | Source | Coverage |
 | --- | --- |
 | Windows Update | Native public WUA metadata search with optional offers. Explicit acquisition requests the exact offer revision and exports bundled payloads. |
-| Microsoft Update Catalog | Searches up to 12 detected IDs, up to three at a time. Examines up to six first-page listings per ID to retain up to two resolved offers in hardware order. Uses the build requirements for the running Windows generation, reads the declared architecture and hardware IDs, and resolves files and digests through the official download dialog. |
+| Microsoft Update Catalog | Searches up to 12 detected IDs, up to three at a time. Examines up to six first-page listings per ID to retain up to two resolved offers in hardware order. Resolves independent listings concurrently and records offers in listing order. Uses the build requirements for the running Windows generation, reads the declared architecture and hardware IDs, and resolves files and digests through the official download dialog. |
 | NVIDIA | Resolves the detected GPU through NVIDIA’s product matrix. Queries Windows and architecture-specific Game Ready and Studio releases, plus professional and legacy branches where the product can be identified. Explicit downloads request license acceptance. |
 | AMD | Resolves the detected GPU or APU and identified board chipset through AMD’s product directory. Reads matching Windows release cards and chipset component versions from release notes. Keeps Adrenalin branches and optional releases separate. |
 | Intel | Scoped download pages for Arc and Core Ultra graphics, Intel 7th–14th generation graphics families, Wi-Fi, Bluetooth, AX200 legacy releases, Ethernet and chipset INF packages. |
@@ -27,9 +27,13 @@ driver settings to return to automatic selection. See the
 | Lenovo | Lenovo machine-type and OS System Update manifests. Package descriptors supply the original installer names and digests. |
 | Acer | The official product driver table for the detected x64 Windows PC. Records must match the model and Windows version named in Acer's package links. Use the official support page for ZIP downloads without a published digest. |
 
-Use **Sources** to review coverage for this scan. Providers can return partial
-results, report an unsupported model, hit a publisher challenge or work from cached
-metadata. The catalog describes releases found in the sources and products checked.
+Use **Sources** to review coverage for this scan. Open a source row to read its
+notices. Providers can return partial results, report an unsupported model, hit
+a publisher challenge or work from cached metadata. The catalog describes
+releases found in the sources and products checked.
+The inventory requests the required PnP properties in one batch and associates
+them with devices by instance ID. It skips calculating sizes for packages bound
+only to connected devices.
 
 ## Adapter ownership
 
@@ -45,8 +49,13 @@ Drivers Settings reads names and channel options from the
 ## Matching and verification
 
 Discovery collects source metadata, package descriptors, and declared device IDs.
-Windows Update offers also carry native applicability. The pending list shows
-offers that pass the source's target and identifier checks.
+Windows Update offers also carry native applicability. **Driver candidates**
+shows offers that pass the source's target and identifier checks. A clock marks
+offers that still need package verification.
+For matching Microsoft Catalog listings of the same release, Core compares all
+download URLs and published digests. It keeps one row when they match and the
+listings target the same connected devices. The row retains the source references
+and uses the first applicable listing for download.
 
 After the user selects a download, verification uses exact PnP identifiers in
 signed INF Models sections applicable to the running Windows version.

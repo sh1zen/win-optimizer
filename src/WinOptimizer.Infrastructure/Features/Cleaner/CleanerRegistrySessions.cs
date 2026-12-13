@@ -11,9 +11,11 @@ namespace WinOptimizer.Infrastructure.Features.Cleaner;
 public interface ICleanerRegistrySession : IDisposable
 {
     string UserPrefix { get; }
+    string UserClassesPath { get; }
     bool IsInteractive { get; }
     string GetFolderPath(Environment.SpecialFolder folder);
     CleanerRegistryHive GetUserHive();
+    CleanerRegistryHive? GetUserClassesHive();
     ICleanerRegistryReader Reader { get; }
     ICleanerRegistryEditor Editor { get; }
 }
@@ -212,6 +214,7 @@ public sealed class WindowsCleanerRegistrySessions(IInteractiveUserService user,
         private readonly List<string> _ownedMounts = [];
         private readonly Dictionary<Environment.SpecialFolder, string> _folders = [];
         public string UserPrefix { get; }
+        public string UserClassesPath => IsInteractive ? @"HKEY_CURRENT_USER\Software\Classes" : UserPrefix + "_Classes";
         public bool IsInteractive => _profile is null && !_user.IsOtsElevation;
         public ICleanerRegistryReader Reader { get; }
         public ICleanerRegistryEditor Editor { get; }
@@ -275,6 +278,26 @@ public sealed class WindowsCleanerRegistrySessions(IInteractiveUserService user,
         public CleanerRegistryHive GetUserHive() => new(_profile is null ? UserPrefix : @"HKEY_USERS\" + GetRoot(false),
             Path.Combine(GetFolderPath(Environment.SpecialFolder.UserProfile), "NTUSER.DAT"));
 
+        /// <summary>Resolves the separate per-user classes hive when the profile has one.</summary>
+        public CleanerRegistryHive? GetUserClassesHive()
+        {
+            var file = GetClassesHiveFile();
+            if (_profile is not null)
+                return GetRoot(true) is { } root ? new(@"HKEY_USERS\" + root, file) : null;
+            return ClassesHiveExists(file) ? new(UserClassesPath, file) : null;
+        }
+
+        private string GetClassesHiveFile() => Path.Combine(_profile is null
+            ? GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+            : Path.Combine(_profile.Directory, @"AppData\Local"), @"Microsoft\Windows\UsrClass.dat");
+
+        private static bool ClassesHiveExists(string file)
+        {
+            try { _ = File.GetAttributes(file); return true; }
+            catch (FileNotFoundException) { return false; }
+            catch (DirectoryNotFoundException) { return false; }
+        }
+
         private RegistryKey? OpenKey(string path, bool view32, bool writable)
         {
             if (path.StartsWith(@"HKEY_LOCAL_MACHINE\", StringComparison.Ordinal) ||
@@ -306,9 +329,9 @@ public sealed class WindowsCleanerRegistrySessions(IInteractiveUserService user,
             if (_mounts.IsLoaded(liveName)) root = liveName;
             else
             {
-                var file = Path.Combine(_profile.Directory, classes ? @"AppData\Local\Microsoft\Windows\UsrClass.dat" : "NTUSER.DAT");
+                var file = classes ? GetClassesHiveFile() : Path.Combine(_profile.Directory, "NTUSER.DAT");
                 CleanerPaths.ValidateDescendant(_profile.Directory, file);
-                if (classes && !File.Exists(file)) root = null;
+                if (classes && !ClassesHiveExists(file)) root = null;
                 else { root = _mounts.Mount(file); _ownedMounts.Add(root); }
             }
             _roots.Add(classes, root);

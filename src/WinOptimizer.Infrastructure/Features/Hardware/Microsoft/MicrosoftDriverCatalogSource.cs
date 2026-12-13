@@ -81,41 +81,56 @@ internal sealed class MicrosoftDriverCatalogSource(OfficialDriverHttp http)
                 if (Contains(html, "data-commandName=\"next\"") || candidates.Length > 2)
                     query.Partial($"{id}: examined at most six listings on the first page and retained up to two candidates.");
                 var found = 0;
-                foreach (var (row, windowsTarget) in candidates.Take(6))
+                var inspectedCount = Math.Min(6, candidates.Length);
+                for (var index = 0; index < inspectedCount && found < 2;)
                 {
-                    if (found == 2) break;
-                    if (!checkedRecords.Add(row.Id)) continue;
-                    var landing = new Uri(SupportPage, "ScopedViewInline.aspx?updateid=" + row.Id);
-                    var descriptor = new Uri(SupportPage, "DownloadDialog.aspx");
-                    try
+                    // Start only as many lookups as there are open result slots. Commit in listing order.
+                    List<Task<Query>> lookups = [];
+                    while (index < inspectedCount && lookups.Count < 2 - found)
                     {
-                        var details = await query.HtmlAsync(landing, ct).ConfigureAwait(false);
-                        var manufacturer = Plain(Group(details, """id="ScopedViewHandler_manufacturer"[^>]*>(.*?)</span>"""));
-                        var architecture = Plain(Group(details, """id="archDiv"[^>]*>.*?</span>(.*?)</div>"""));
-                        var declaredIds = Group(details, """id="driverhwIDs"[^>]*>(.*?)</div>\s*</div>""");
-                        if (architecture.Length == 0 || declaredIds.Length == 0)
-                            throw new DriverScanException("Microsoft Catalog driver details layout was not recognized.");
-                        var ids = Rx(@"<div[^>]*>([^<]+)").Matches(declaredIds).Select(match => Plain(match.Groups[1].Value))
-                            .Where(value => value.Contains('\\')).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-                        if (ids.Length == 0) throw new DriverScanException("Microsoft Catalog did not report driver hardware IDs.");
-                        var arch = architecture.ToUpperInvariant() switch
-                        { "AMD64" or "X64" => "X64", "ARM64" => "Arm64", "X86" => "X86", _ => "" };
-                        if (arch.Length == 0) throw new DriverScanException($"Microsoft Catalog reported an unknown architecture: {architecture}.");
-                        var target = windowsTarget with { Architecture = arch };
-                        if (!DriverCatalogMatching.Targets(target, system) || !ids.Any(presentIds.Contains))
-                            continue;
-                        var form = "updateIDs=" + Arg(JsonSerializer.Serialize(new[] { new { size = 0, updateID = row.Id, uidInfo = row.Id } }));
-                        var payloads = ParsePayloads(await query.HtmlAsync(descriptor, ct, form).ConfigureAwait(false), row.Id);
-                        if (payloads.Any(payload => !DriverDistributionPolicy.Approved(Source, payload.Url)))
-                            throw new DriverScanException("Microsoft Catalog returned an unapproved distribution URL.");
-                        query.Add(row.Id, row.Title, manufacturer, row.Version, row.Date, id, target, landing, payloads,
-                            row.Size, descriptor: descriptor, ids: ids, revision: row.Version + "|" + row.Date);
-                        found++;
+                        var (row, target) = candidates[index++];
+                        if (checkedRecords.Add(row.Id)) lookups.Add(ResolveListingAsync(id, row, target));
                     }
-                    catch (Exception ex) when (IsSourceError(ex)) { query.Failure($"{row.Title}: {ex.Message}"); }
+                    foreach (var result in await Task.WhenAll(lookups).ConfigureAwait(false))
+                    {
+                        query.Merge(result);
+                        found += result.Updates.Count;
+                    }
                 }
             }
             catch (Exception ex) when (IsSourceError(ex)) { query.Failure($"{id}: {ex.Message}"); }
+        }
+
+        async Task<Query> ResolveListingAsync(string hardwareId, Listing row, DriverTarget windowsTarget)
+        {
+            var result = query.Fork();
+            var landing = new Uri(SupportPage, "ScopedViewInline.aspx?updateid=" + row.Id);
+            var descriptor = new Uri(SupportPage, "DownloadDialog.aspx");
+            try
+            {
+                var details = await result.HtmlAsync(landing, ct).ConfigureAwait(false);
+                var manufacturer = Plain(Group(details, """id="ScopedViewHandler_manufacturer"[^>]*>(.*?)</span>"""));
+                var architecture = Plain(Group(details, """id="archDiv"[^>]*>.*?</span>(.*?)</div>"""));
+                var declaredIds = Group(details, """id="driverhwIDs"[^>]*>(.*?)</div>\s*</div>""");
+                if (architecture.Length == 0 || declaredIds.Length == 0)
+                    throw new DriverScanException("Microsoft Catalog driver details layout was not recognized.");
+                var ids = Rx(@"<div[^>]*>([^<]+)").Matches(declaredIds).Select(match => Plain(match.Groups[1].Value))
+                    .Where(value => value.Contains('\\')).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                if (ids.Length == 0) throw new DriverScanException("Microsoft Catalog did not report driver hardware IDs.");
+                var arch = architecture.ToUpperInvariant() switch
+                { "AMD64" or "X64" => "X64", "ARM64" => "Arm64", "X86" => "X86", _ => "" };
+                if (arch.Length == 0) throw new DriverScanException($"Microsoft Catalog reported an unknown architecture: {architecture}.");
+                var target = windowsTarget with { Architecture = arch };
+                if (!DriverCatalogMatching.Targets(target, system) || !ids.Any(presentIds.Contains)) return result;
+                var form = "updateIDs=" + Arg(JsonSerializer.Serialize(new[] { new { size = 0, updateID = row.Id, uidInfo = row.Id } }));
+                var payloads = ParsePayloads(await result.HtmlAsync(descriptor, ct, form).ConfigureAwait(false), row.Id);
+                if (payloads.Any(payload => !DriverDistributionPolicy.Approved(Source, payload.Url)))
+                    throw new DriverScanException("Microsoft Catalog returned an unapproved distribution URL.");
+                result.Add(row.Id, row.Title, manufacturer, row.Version, row.Date, hardwareId, target, landing, payloads,
+                    row.Size, descriptor: descriptor, ids: ids, revision: row.Version + "|" + row.Date);
+            }
+            catch (Exception ex) when (IsSourceError(ex)) { result.Failure($"{row.Title}: {ex.Message}"); }
+            return result;
         }
     }
 

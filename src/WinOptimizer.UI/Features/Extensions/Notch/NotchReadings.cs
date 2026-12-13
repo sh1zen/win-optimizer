@@ -34,7 +34,8 @@ internal sealed class NotchReadings(ILogService log, Func<Func<bool>, ISystemMon
     Func<CancellationToken, Task<IReadOnlyList<DesktopBattery>>> readBatteries,
     Func<DesktopWeatherLocation, CancellationToken, Task<DesktopWeatherReading>>? readWeather = null,
     Func<DesktopMicrophoneReading>? readMicrophone = null, Func<double?>? readOutput = null, NotchStatusSources? statusSources = null,
-    Func<CancellationToken, Task<ConnectionDailyUsage>>? readToday = null)
+    Func<CancellationToken, Task<ConnectionDailyUsage>>? readToday = null,
+    Func<DesktopDiskCapacity>? readDisk = null)
 {
     internal const NotchModule SystemModules = NotchModule.Cpu | NotchModule.Memory | NotchModule.Gpu | NotchModule.Traffic;
     internal const NotchModule BackgroundModules = SystemModules | NotchModule.Batteries | NotchModule.StatusAlerts;
@@ -43,19 +44,21 @@ internal sealed class NotchReadings(ILogService log, Func<Func<bool>, ISystemMon
     private readonly SamplingSession _readings = new(log);
     private readonly SamplingSession _output = new(log);
     private readonly SamplingSession _dailyTraffic = new(log);
+    private readonly SamplingSession _disk = new(log);
     private NotchModule _active;
     private bool _systemActive;
     private bool _batteriesActive;
     private bool _includeGraphics;
     private bool _outputActive;
     private bool _dailyTrafficActive;
+    private bool _diskActive;
     private DesktopWeatherLocation? _weatherLocation;
     private IReadOnlyList<DesktopBluetoothDevice>? _connectedBluetoothDevices;
 
-    internal void Apply(NotchModule modules, bool showMediaAudio, DesktopWeatherLocation? location,
+    internal void Apply(NotchModule modules, bool showMediaAudio, bool showDisk, DesktopWeatherLocation? location,
         Action<NotchReadingSnapshot> publish, Action<SystemMonitorSnapshot?> publishSystem,
         Action<IReadOnlyList<DesktopBattery>?> publishBatteries, Action<double?> publishPeak,
-        Action<ConnectionDailyUsage?> publishToday)
+        Action<ConnectionDailyUsage?> publishToday, Action<DesktopDiskCapacity?> publishDisk)
     {
         Volatile.Write(ref _includeGraphics, modules.HasFlag(NotchModule.Gpu));
         bool systemActive = (modules & SystemModules) != 0;
@@ -108,6 +111,19 @@ internal sealed class NotchReadings(ILogService log, Func<Func<bool>, ISystemMon
             }
         }
 
+        if (_diskActive != showDisk)
+        {
+            _diskActive = showDisk;
+            if (showDisk && readDisk is { } read)
+                _disk.Start(token => PollAsync<DesktopDiskCapacity?>("system drive capacity", TimeSpan.FromSeconds(30),
+                    async ct => await Task.Run(read, ct), publishDisk, token));
+            else
+            {
+                _ = _disk.StopAsync();
+                publishDisk(null);
+            }
+        }
+
         var supported = NotchModule.Weather | NotchModule.AudioVisualizer;
         if (statusSources is not null) supported |= NotchModule.StatusAlerts | NotchModule.FrameRate;
         var active = modules & supported;
@@ -130,8 +146,10 @@ internal sealed class NotchReadings(ILogService log, Func<Func<bool>, ISystemMon
         _batteriesActive = false;
         _outputActive = false;
         _dailyTrafficActive = false;
+        _diskActive = false;
         _weatherLocation = null;
-        return Task.WhenAll(_system.StopAsync(), _batteries.StopAsync(), _readings.StopAsync(), _output.StopAsync(), _dailyTraffic.StopAsync());
+        return Task.WhenAll(_system.StopAsync(), _batteries.StopAsync(), _readings.StopAsync(), _output.StopAsync(),
+            _dailyTraffic.StopAsync(), _disk.StopAsync());
     }
 
     /// <summary>Owns one counter baseline until the last system module is disabled.</summary>

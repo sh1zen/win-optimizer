@@ -5,6 +5,9 @@
       xmlns:fluent="using:FluentIcons.WinUI"
       xmlns:common="using:WinOptimizer.UI.Features.Common.Controls"
       xmlns:controls="using:CommunityToolkit.WinUI.Controls">
+    <Page.Resources>
+        <x:Double x:Key="NotchModuleDetailsWidth">44</x:Double>
+    </Page.Resources>
     <ScrollViewer Style="{StaticResource PageScrollViewerStyle}">
         <StackPanel Style="{StaticResource PageStackStyle}">
             <common:PageHeader Title="Notch" Description="{x:Bind ViewModel.Description, Mode=OneWay}" Icon="Window"/>
@@ -60,25 +63,32 @@
                                        Description="{x:Bind ViewModel.OverviewDescription, Mode=OneWay}"
                                        Style="{StaticResource PageSettingsCardStyle}">
                     <controls:SettingsCard.HeaderIcon><fluent:FluentIcon Icon="Grid" IconVariant="Regular" FontSize="20"/></controls:SettingsCard.HeaderIcon>
-                    <ToggleSwitch x:Name="OverviewToggle" IsOn="{x:Bind ViewModel.IsOverviewEnabled, Mode=OneWay}"
-                                  IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"
-                                  AutomationProperties.Name="{x:Bind ViewModel.OverviewLabel, Mode=OneWay}" Toggled="OnOverviewToggled"/>
+                    <Grid ColumnDefinitions="Auto,Auto">
+                        <ToggleSwitch x:Name="OverviewToggle" IsOn="{x:Bind ViewModel.IsOverviewEnabled, Mode=OneWay}"
+                                      IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"
+                                      AutomationProperties.Name="{x:Bind ViewModel.OverviewLabel, Mode=OneWay}" Toggled="OnOverviewToggled"/>
+                        <Border Grid.Column="1" Width="{StaticResource NotchModuleDetailsWidth}" IsHitTestVisible="False"/>
+                    </Grid>
                 </controls:SettingsCard>
                 <controls:SettingsCard Header="{x:Bind ViewModel.SysInfoLabel, Mode=OneWay}"
                                        Description="{x:Bind ViewModel.SysInfoDescription, Mode=OneWay}"
                                        Style="{StaticResource PageSettingsCardStyle}">
                     <controls:SettingsCard.HeaderIcon><fluent:FluentIcon Icon="DesktopPulse" IconVariant="Regular" FontSize="20"/></controls:SettingsCard.HeaderIcon>
-                    <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Grid ColumnDefinitions="Auto,Auto">
                         <ToggleSwitch x:Name="SysInfoToggle" IsOn="{x:Bind ViewModel.IsSysInfoEnabled, Mode=OneWay}"
                                       IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"
                                       AutomationProperties.Name="{x:Bind ViewModel.SysInfoLabel, Mode=OneWay}" Toggled="OnSysInfoToggled"/>
-                        <Button x:Name="OpenSysInfo" Click="OnOpenSysInfo" Padding="8" VerticalAlignment="Center"
-                                AutomationProperties.Name="{x:Bind ViewModel.SysInfoLabel, Mode=OneWay}">
-                            <fluent:FluentIcon Icon="ChevronRight" IconVariant="Regular" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
-                        </Button>
-                    </StackPanel>
+                        <Grid Grid.Column="1" Width="{StaticResource NotchModuleDetailsWidth}">
+                            <Button x:Name="OpenSysInfo" Click="OnOpenSysInfo" Width="34" Padding="8"
+                                    HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    AutomationProperties.Name="{x:Bind ViewModel.SysInfoLabel, Mode=OneWay}">
+                                <fluent:FluentIcon Icon="ChevronRight" IconVariant="Regular" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                            </Button>
+                        </Grid>
+                    </Grid>
                 </controls:SettingsCard>
-                <local:NotchModuleSettingsList Options="{x:Bind ViewModel.GeneralModuleOptions}"/>
+                <local:NotchModuleSettingsList Options="{x:Bind ViewModel.GeneralModuleOptions}"
+                                               TrailingActionWidth="{StaticResource NotchModuleDetailsWidth}"/>
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

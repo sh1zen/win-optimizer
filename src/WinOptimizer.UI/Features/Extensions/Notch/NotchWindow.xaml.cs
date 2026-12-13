@@ -109,7 +109,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
             new(WindowsDesktopStatus.ReadPower, WindowsDesktopAudio.ReadOutputVolume, WindowsDesktopStatus.ReadBrightness,
                 WindowsDesktopStatus.ReadConnectedDevicesAsync, WindowsDesktopStatus.ReadConnectedLocalDevicesAsync,
                 WindowsDesktopFrameRate.WatchAsync, WindowsDesktopStatus.ReadConnectedBatteryAsync),
-            traffic is null ? null : traffic.ReadTodayAsync);
+            traffic is null ? null : traffic.ReadTodayAsync, WindowsDesktopStatus.ReadSystemDisk);
         InitializeComponent();
         DashboardPanel.ReadingHeightChanged += (_, _) =>
         {
@@ -582,6 +582,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
                 if (visible) count++;
             }
             PageRail.Visibility = VisibilityFor(count > 1);
+            CenteredPageRailBalance.Visibility = VisibilityFor(count > 1 && _view is NotchView.Media or NotchView.Dashboard);
             EmptyPanel.Visibility = VisibilityFor(_view == NotchView.None);
             ArrangeOverview();
             UpdatePanelMargin();
@@ -643,7 +644,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
         QuickSettingsPanel.SetOverviewLayout(overview);
         WeatherPage.Background = CalendarPanel.Background = ArtworkFrame.Background = ShortcutsCard.Background = tileBrush ?? normalBrush;
         MediaPanel.VerticalAlignment = overview ? VerticalAlignment.Stretch : VerticalAlignment.Center;
-        MediaPanel.Margin = overview ? new Thickness(0) : new Thickness(0, 0, 9, 0);
+        MediaPanel.MaxWidth = overview ? double.PositiveInfinity : (double)Root.Resources["NotchMediaWidth"];
         MediaPanel.Padding = overview ? new Thickness(14, 10, 14, 12) : new Thickness(0);
         MediaPanel.RowDefinitions[0].Height = overview ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
         MediaPanel.ColumnSpacing = overview ? 10 : 17;
@@ -651,6 +652,8 @@ public sealed partial class NotchWindow : Window, INotchWindow
         ArtworkFrame.Width = ArtworkFrame.Height = overview ? 58 : 91;
         TrackTitle.FontSize = overview ? 15 : 21;
         TrackArtist.FontSize = overview ? 11 : 13;
+        TrackTitle.TextAlignment = TrackArtist.TextAlignment = overview ? TextAlignment.Left : TextAlignment.Center;
+        MediaTransport.HorizontalAlignment = overview ? HorizontalAlignment.Left : HorizontalAlignment.Center;
         MediaTransport.Spacing = overview ? 5 : 10;
         PreviousButton.Width = NextButton.Width = overview ? 27 : 32;
         PlaybackButton.Width = overview ? 34 : 41;
@@ -768,9 +771,11 @@ public sealed partial class NotchWindow : Window, INotchWindow
         bool showMediaAudio = ShowsMedia && _mediaSnapshot?.IsPlaying == true;
         if (!showMediaAudio) ResetAudioWave(MediaWave);
         if (_expanded) ResetAudioWave(AudioWave);
-        _readings.Apply(active, showMediaAudio, _content.WeatherLocation, PublishViewReadings, PublishSystemReadings,
+        _readings.Apply(active, showMediaAudio, ShowsDashboard && DashboardPanel.HasPrimaryMetrics,
+            _content.WeatherLocation, PublishViewReadings, PublishSystemReadings,
             PublishBatteryReadings, PublishAudioPeak,
-            usage => DashboardPanel.PublishToday(usage, _localization));
+            usage => DashboardPanel.PublishToday(usage, _localization),
+            capacity => DashboardPanel.PublishDisk(capacity, _localization));
     }
 
     /// <summary>Merges the current view readings into the separately sampled background telemetry.</summary>
@@ -787,7 +792,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
         RenderCompactStatus(updateBatteries: false);
     }
 
-    /// <summary>Records every system sample, including genuine gaps, even when the graphs are hidden.</summary>
+    /// <summary>Updates the dashboard and compact metrics from the same background sample.</summary>
     private void PublishSystemReadings(SystemMonitorSnapshot? system)
     {
         var snapshot = _lastReadings = _lastReadings with { System = system };
@@ -1044,6 +1049,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
             Text(state is null ? (_mediaUnavailable ? "Notch_MediaUnavailable" : "Notch_NoMedia") : "Notch_MediaTab");
         bool rejectionVisible = _commandRejected is long rejected && TimeProvider.System.GetElapsedTime(rejected).TotalSeconds < 3;
         TrackArtist.Text = rejectionVisible ? Text("Notch_MediaCommandFailed") : state?.Artist ?? "";
+        TrackArtist.Visibility = VisibilityFor(TrackArtist.Text.Length > 0);
         RenderMediaTimeline(state);
         PreviousButton.IsEnabled = state?.CanGoPrevious == true;
         PlaybackButton.IsEnabled = state?.CanPlayPause == true;

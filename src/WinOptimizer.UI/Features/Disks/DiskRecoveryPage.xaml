@@ -16,6 +16,72 @@
                 <Setter Property="Padding" Value="10,0"/>
                 <Setter Property="MinHeight" Value="44"/>
             </Style>
+            <Style x:Key="RecoveryVolumeCard" TargetType="ListViewItem" BasedOn="{StaticResource RecoveryListItem}">
+                <Setter Property="Background" Value="{ThemeResource AppSurfaceBrush}"/>
+                <Setter Property="BorderBrush" Value="{ThemeResource AppSurfaceStrokeBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="CornerRadius" Value="12"/>
+                <Setter Property="Padding" Value="12,9"/>
+                <Setter Property="Margin" Value="4"/>
+                <Setter Property="VerticalAlignment" Value="Stretch"/>
+                <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListViewItem">
+                            <ContentPresenter x:Name="Card" Control.IsTemplateFocusTarget="True"
+                                              Background="{TemplateBinding Background}" BackgroundSizing="OuterBorderEdge"
+                                              BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                              CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}"
+                                              Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              ContentTransitions="{TemplateBinding ContentTransitions}"
+                                              Foreground="{TemplateBinding Foreground}"
+                                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal"/>
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="Card.BorderBrush" Value="{ThemeResource ControlStrongStrokeColorDefaultBrush}"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Card.BorderBrush" Value="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Selected">
+                                            <VisualState.Setters>
+                                                <Setter Target="Card.Background" Value="{ThemeResource AccentSelectionBackgroundBrush}"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="PointerOverSelected">
+                                            <VisualState.Setters>
+                                                <Setter Target="Card.Background" Value="{ThemeResource AccentSelectionBackgroundBrush}"/>
+                                                <Setter Target="Card.BorderBrush" Value="{ThemeResource ControlStrongStrokeColorDefaultBrush}"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="PressedSelected">
+                                            <VisualState.Setters>
+                                                <Setter Target="Card.Background" Value="{ThemeResource AccentSelectionBackgroundBrush}"/>
+                                                <Setter Target="Card.BorderBrush" Value="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                    <VisualStateGroup x:Name="DisabledStates">
+                                        <VisualState x:Name="Enabled"/>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="Card.Opacity" Value="{ThemeResource ListViewItemDisabledThemeOpacity}"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </ContentPresenter>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
             <Style x:Key="RecoverySubtleText" TargetType="TextBlock">
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
                 <Setter Property="FontSize" Value="12"/>
@@ -66,48 +132,31 @@
         <Grid x:Name="VolumeChooser" Grid.Row="2">
             <ListView x:Name="Volumes" SelectionMode="Single" SelectionChanged="Volumes_SelectionChanged" Padding="{StaticResource ScrollContentPadding}"
                       AutomationProperties.Name="{x:Bind T('Disks_Source')}"
+                      ItemContainerStyle="{StaticResource RecoveryVolumeCard}"
                       ScrollViewer.HorizontalScrollMode="Disabled">
-                <ListView.Resources>
-                    <CornerRadius x:Key="ListViewItemCornerRadius">12</CornerRadius>
-                    <StaticResource x:Key="ListViewItemBackgroundSelected" ResourceKey="AccentSelectionBackgroundBrush"/>
-                    <StaticResource x:Key="ListViewItemBackgroundSelectedPointerOver" ResourceKey="AccentSelectionBackgroundBrush"/>
-                    <StaticResource x:Key="ListViewItemBackgroundSelectedPressed" ResourceKey="AccentSelectionBackgroundBrush"/>
-                    <StaticResource x:Key="ListViewItemBackgroundSelectedDisabled" ResourceKey="AccentSelectionBackgroundBrush"/>
-                </ListView.Resources>
                 <ListView.ItemsPanel>
                     <ItemsPanelTemplate><ItemsWrapGrid ItemWidth="225" ItemHeight="116" Orientation="Horizontal"/></ItemsPanelTemplate>
                 </ListView.ItemsPanel>
-                <ListView.ItemContainerStyle>
-                    <Style TargetType="ListViewItem" BasedOn="{StaticResource RecoveryListItem}">
-                        <Setter Property="Background" Value="{ThemeResource AppSurfaceBrush}"/>
-                        <Setter Property="Padding" Value="0"/>
-                        <Setter Property="Margin" Value="4"/>
-                        <Setter Property="VerticalAlignment" Value="Stretch"/>
-                        <Setter Property="VerticalContentAlignment" Value="Stretch"/>
-                    </Style>
-                </ListView.ItemContainerStyle>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="local:RecoveryVolumeRow">
-                        <Border Style="{StaticResource DiskCardStyle}" Background="Transparent" CornerRadius="12" Padding="12,9">
-                            <Grid ColumnSpacing="10" RowSpacing="8">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                                <Border Style="{StaticResource DiskIconTileStyle}" Width="34" Height="34" CornerRadius="10">
-                                    <fluent:FluentIcon Icon="HardDrive" FontSize="19" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-                                </Border>
-                                <StackPanel Grid.Column="1" Spacing="2">
-                                    <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}"/>
-                                    <TextBlock Text="{x:Bind Format}" Style="{StaticResource RecoverySubtleText}"/>
-                                </StackPanel>
-                                <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Spacing="4">
-                                    <ProgressBar Maximum="100" Value="{x:Bind UsedPercent}" IsHitTestVisible="False"
-                                                 AutomationProperties.Name="{x:Bind Space}"/>
-                                    <TextBlock Text="{x:Bind Space}" Style="{StaticResource RecoverySubtleText}"
-                                               TextWrapping="Wrap" TextTrimming="None"/>
-                                </StackPanel>
-                            </Grid>
-                        </Border>
+                        <Grid ColumnSpacing="10" RowSpacing="8">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                            <Border Style="{StaticResource DiskIconTileStyle}" Width="34" Height="34" CornerRadius="10">
+                                <fluent:FluentIcon Icon="HardDrive" FontSize="19" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                            </Border>
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}"/>
+                                <TextBlock Text="{x:Bind Format}" Style="{StaticResource RecoverySubtleText}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Spacing="4">
+                                <ProgressBar Maximum="100" Value="{x:Bind UsedPercent}" IsHitTestVisible="False"
+                                             AutomationProperties.Name="{x:Bind Space}"/>
+                                <TextBlock Text="{x:Bind Space}" Style="{StaticResource RecoverySubtleText}"
+                                           TextWrapping="Wrap" TextTrimming="None"/>
+                            </StackPanel>
+                        </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>

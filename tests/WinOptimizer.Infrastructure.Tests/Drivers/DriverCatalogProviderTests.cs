@@ -397,6 +397,48 @@ public sealed class DriverCatalogProviderTests : IDisposable
     }
 
     [Fact]
+    public async Task MicrosoftCatalogOverlapsListingLookupsAndKeepsOfferOrder()
+    {
+        string[] ids = ["00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002",
+            "00000000-0000-0000-0000-000000000003"];
+        var secondDialog = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var detailLookups = 0;
+        using var http = new OfficialDriverHttp(new HttpClient(new FakeHttp(async (request, ct) =>
+        {
+            var url = request.RequestUri!;
+            if (url.AbsolutePath == "/Search.aspx")
+                return Response(string.Concat(ids.Select((id, index) => $"""
+                    <tr id="{id}_R0"><td></td><td>Driver {index}</td><td>Windows 11</td>
+                    <td>Drivers (Video)</td><td>7/{25 - index}/2026</td><td>1.2.3.4</td><td>Package</td></tr>
+                    """)));
+            if (url.AbsolutePath == "/ScopedViewInline.aspx")
+            {
+                Interlocked.Increment(ref detailLookups);
+                if (url.Query.EndsWith(ids[0], StringComparison.Ordinal))
+                    await secondDialog.Task.WaitAsync(ct);
+                return Response($"""
+                    <div id="archDiv"><span>Architecture:</span>AMD64</div>
+                    <div id="driverhwIDs"><div>{WebUtility.HtmlEncode(Hardware)}</div></div>
+                    """);
+            }
+            Assert.Equal("/DownloadDialog.aspx", url.AbsolutePath);
+            var form = await request.Content!.ReadAsStringAsync(ct);
+            var requested = ids.Single(id => form.Contains(id, StringComparison.Ordinal));
+            if (requested == ids[1]) secondDialog.SetResult();
+            return Response($"""
+                downloadInformation[0].updateID ='{requested}';
+                downloadInformation[0].files[0].url = 'https://catalog.s.download.windowsupdate.com/drivers/a.cab';
+                """);
+        })), Path.Combine(_workspace.Root, "cache"));
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        var result = await new MicrosoftDriverCatalogSource(http).SearchAsync(new(Inventory(Windows), new()), null, cancellation.Token);
+
+        Assert.Equal(ids[..2], result.Updates.Select(update => Assert.Single(update.Catalog!.References).Id));
+        Assert.Equal(2, detailLookups);
+    }
+
+    [Fact]
     public async Task LenovoResolvesPayloadFromExactMachineTypeAndDescriptorChecksum()
     {
         const string descriptor = """

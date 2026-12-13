@@ -29,6 +29,8 @@ public sealed partial class DriverResultItem(string name, string date, long? siz
     public bool CanClean => Target is not null && !removalPending;
     public bool IsSelected { get => _isSelected; set => SetProperty(ref _isSelected, value && CanClean); }
     public DriverUpdateMatch? Candidate => candidate;
+    public bool IsVerificationPending => candidate?.Update.Catalog?.Verification is DriverVerification.Metadata or DriverVerification.LicenseRequired;
+    public string VerificationPendingLabel => IsVerificationPending ? localization.GetString("Drivers_VerificationPending") : "";
     public string DisplayName => _matchedDeviceName ?? Name;
     public string CandidateSubtitle => _matchedDeviceName is null ? candidate?.Update.Provider ?? "" : name;
     public string InstalledVersion => Reported(_installedVersions);

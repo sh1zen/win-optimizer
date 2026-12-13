@@ -40,7 +40,8 @@ public sealed class DriverSourcesTests
         Assert.Equal(2048, Assert.Single(result.Packages).SizeBytes);
         _process.Verify(x => x.ExecuteWithStreamingAsync(
             It.Is<string>(path => path == Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe")),
-            It.Is<string>(args => DecodeScript(args).Contains("Get-PnpDevice -PresentOnly") && DecodeScript(args).Contains("Get-WindowsDriver -Online")),
+            It.Is<string>(args => DecodeScript(args).Contains("$scanInventory=$true") &&
+                DecodeScript(args).Contains("Get-PnpDevice -PresentOnly") && DecodeScript(args).Contains("Get-WindowsDriver -Online")),
             null, null, It.IsAny<CancellationToken>()), Times.Once);
     }
     [Theory]
@@ -94,7 +95,7 @@ public sealed class DriverSourcesTests
         RunScriptFixtureAsync("DriverUpdates", "driver-updates-scripts.tests.ps1");
 
     [Fact]
-    public Task InventoryScript_MeasuresOnlySelectedPackagesDuringRemoval() =>
+    public Task InventoryScript_MeasuresPackagesNeededForScanResultsOrRemoval() =>
         RunScriptFixtureAsync("DriverInventory", "driver-inventory-scripts.tests.ps1");
 
     [Theory]

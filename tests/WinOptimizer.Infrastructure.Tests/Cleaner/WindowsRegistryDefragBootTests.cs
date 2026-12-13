@@ -22,6 +22,9 @@ public sealed class WindowsRegistryDefragBootTests
 
             File.WriteAllText(Path.Combine(next, "started"), "");
             Assert.Contains("ended without a result", WindowsRegistryDefragBoot.ReadStatus(root.FullName, _ => { }));
+            Assert.Contains("Keep the backups for offline recovery", WindowsRegistryDefragBoot.ReadStatus(root.FullName, _ => { }));
+            File.WriteAllText(Path.Combine(next, "recovery-started"), "");
+            Assert.Contains("offline recovery attempt was interrupted", WindowsRegistryDefragBoot.ReadStatus(root.FullName, _ => { }));
 
             File.WriteAllText(Path.Combine(next, "result.json"), """{"State":"Completed","Compacted":1,"Errors":[]}""");
             Assert.Contains("Hives compacted: 1", WindowsRegistryDefragBoot.ReadStatus(root.FullName, _ => { }));

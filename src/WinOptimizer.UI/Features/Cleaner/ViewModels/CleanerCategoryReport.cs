@@ -18,7 +18,7 @@ public sealed class CleanerCategoryReport : ObservableObject
     public int FoundCount => _items.Count;
     public IReadOnlyList<SelectableResultGroup> ReviewGroups { get; }
     public int ProtectedCount { get; }
-    public bool HasSelectableItems => ReviewGroups.Count > 0;
+    public bool HasSelectableItems => FoundCount > ProtectedCount;
     public string ProtectedLabel => _text.GetString("Cleaner_ReportProtected");
     public string SelectedSize => CleanerVisuals.FormatSize(_selectedBytes);
     private long _selectedBytes;

@@ -2,6 +2,7 @@ using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Security;
 using WinOptimizer.Core.Features.Cleaner.Models;
 
 namespace WinOptimizer.Infrastructure.Features.Cleaner;
@@ -16,11 +17,24 @@ public interface IRegistryHiveOperations
 public sealed class RegistryHiveCompactor(ICleanerRegistrySessions accounts, ICleanerBackupVault vault,
     IRegistryHiveOperations native, IRegistryDefragBoot boot)
 {
-    private static Dictionary<string, string> MachineHives() => new(StringComparer.OrdinalIgnoreCase)
-    {
-        [@"HKEY_LOCAL_MACHINE\SOFTWARE"] = Path.Combine(Environment.SystemDirectory, "config", "SOFTWARE"),
-        [@"HKEY_LOCAL_MACHINE\SYSTEM"] = Path.Combine(Environment.SystemDirectory, "config", "SYSTEM")
-    };
+    // The boot worker accepts only SOFTWARE, SYSTEM and profile NTUSER.DAT files.
+    private static readonly (string KeyPath, string FileName, bool CanCompact)[] SystemHives =
+    [
+        (@"HKEY_LOCAL_MACHINE\SOFTWARE", "SOFTWARE", true),
+        (@"HKEY_LOCAL_MACHINE\SYSTEM", "SYSTEM", true),
+        (@"HKEY_LOCAL_MACHINE\SAM", "SAM", false),
+        (@"HKEY_LOCAL_MACHINE\SECURITY", "SECURITY", false),
+        (@"HKEY_USERS\.DEFAULT", "DEFAULT", false)
+    ];
+    private readonly string _systemDirectory = Environment.SystemDirectory;
+
+    internal RegistryHiveCompactor(ICleanerRegistrySessions accounts, ICleanerBackupVault vault,
+        IRegistryHiveOperations native, IRegistryDefragBoot boot, string systemDirectory)
+        : this(accounts, vault, native, boot) => _systemDirectory = systemDirectory;
+
+    private string SystemHiveFile(string fileName) => Path.Combine(_systemDirectory, "config", fileName);
+
+    internal static bool IsSystemHive(string keyPath) => SystemHives.Any(hive => hive.KeyPath == keyPath);
 
     public CleanerScanResult Scan(CleanerOptions options, CancellationToken ct, IProgress<CleanerProgress>? progress = null)
     {
@@ -28,41 +42,51 @@ public sealed class RegistryHiveCompactor(ICleanerRegistrySessions accounts, ICl
         List<string> notices = [];
         if (boot.GetStatusNotice() is { } status) notices.Add(status);
         options.Validate();
-        int total = (options.RegistryAccountSids?.Distinct(StringComparer.Ordinal).Count() ?? 1) + (options.DeepClean ? 2 : 0);
+        int total = (options.RegistryAccountSids?.Distinct(StringComparer.Ordinal).Count() ?? 1) * 2 + SystemHives.Length;
         int completed = 0;
+        foreach (var (keyPath, fileName, canCompact) in SystemHives)
+            Analyze(keyPath, canCompact, () => new(keyPath, SystemHiveFile(fileName)));
         foreach (var (_, account) in CleanerAccounts.OpenSelected(accounts, options.RegistryAccountSids, notices, ct))
         {
-            try { Analyze(account.UserPrefix, account.GetUserHive()); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
-            { notices.Add($"{account.UserPrefix}: {ex.Message}"); }
+            Analyze(account.UserPrefix, true, account.GetUserHive);
+            Analyze(account.UserClassesPath, false, account.GetUserClassesHive);
         }
-        if (options.DeepClean)
-            foreach (var hive in MachineHives()) Analyze(hive.Key, new(hive.Key, hive.Value));
         progress?.Report(new("Cleaner_RegistryDefrag", total, total));
-        return new(findings.AsReadOnly(), notices.AsReadOnly()) { CheckedItems = completed };
+        return new(findings.AsReadOnly(), notices.AsReadOnly()) { CheckedItems = findings.Count };
 
-        void Analyze(string identity, CleanerRegistryHive hive)
+        void Analyze(string identity, bool canCompact, Func<CleanerRegistryHive?> resolve)
         {
             ct.ThrowIfCancellationRequested();
             progress?.Report(new("Cleaner_RegistryDefrag", completed, total));
-            var analysis = Path.Combine(vault.RootDirectory, $"analysis-{Guid.NewGuid():N}.hiv");
+            string? analysis = null;
+            CleanerRegistryHive? hive = null;
             try
             {
+                hive = resolve();
+                if (hive is null) return;
+                if (!CleanerPaths.IsLocalPath(hive.FilePath)) throw new IOException("The registry hive file is not on a local path.");
+                CleanerPaths.ValidateDescendant(Path.GetPathRoot(hive.FilePath)!, hive.FilePath);
+                long original = new FileInfo(hive.FilePath).Length;
+                analysis = Path.Combine(vault.RootDirectory, $"analysis-{Guid.NewGuid():N}.hiv");
                 CleanerPaths.ValidateDescendant(vault.RootDirectory, analysis);
                 vault.EnsureDirectory(vault.RootDirectory);
-                long original = new FileInfo(hive.FilePath).Length;
                 native.Save(hive.KeyPath, analysis);
-                long compacted = new FileInfo(analysis).Length;
-                if (original > compacted + 4096)
-                    findings.Add(new(Guid.NewGuid(), CleanerArea.RegistryDefrag, "Cleaner_RegistryDefrag", identity,
-                        original - compacted, true, new CleanerHiveTarget(identity) { SourcePath = hive.FilePath }));
+                long savings = original - new FileInfo(analysis).Length;
+                findings.Add(new(Guid.NewGuid(), CleanerArea.RegistryDefrag, "Cleaner_RegistryDefrag", identity,
+                    savings > 4096 ? savings : 0, canCompact && savings > 4096,
+                    new CleanerHiveTarget(identity) { SourcePath = hive.FilePath }));
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
-            { notices.Add($"{identity}: {ex.Message}"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or SecurityException)
+            {
+                findings.Add(new(Guid.NewGuid(), CleanerArea.RegistryDefrag, "Cleaner_RegistryDefrag", identity,
+                    0, false, new CleanerHiveTarget(identity) { SourcePath = hive?.FilePath })
+                    { UnavailableReason = ex.Message });
+                notices.Add($"{identity}: {ex.Message}");
+            }
             finally
             {
                 // Only this generated analysis file is temporary; durable backups are retained.
-                if (File.Exists(analysis)) File.Delete(analysis);
+                if (analysis is not null && File.Exists(analysis)) File.Delete(analysis);
                 completed++;
                 progress?.Report(new("Cleaner_RegistryDefrag", completed, total));
             }
@@ -72,13 +96,13 @@ public sealed class RegistryHiveCompactor(ICleanerRegistrySessions accounts, ICl
     /// <summary>Re-resolves every reviewed hive before handing one job to the boot scheduler.</summary>
     public Task ScheduleAsync(IReadOnlyList<CleanerHiveTarget> targets, CancellationToken ct)
     {
-        var machineHives = MachineHives();
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var target in targets)
         {
             ct.ThrowIfCancellationRequested();
-            var path = machineHives.TryGetValue(target.KeyPath, out var machineFile)
-                ? machineFile : ResolveProfileHive(target.KeyPath);
+            var machineFile = SystemHives.FirstOrDefault(hive => hive.CanCompact &&
+                string.Equals(hive.KeyPath, target.KeyPath, StringComparison.OrdinalIgnoreCase)).FileName;
+            var path = machineFile is null ? ResolveProfileHive(target.KeyPath) : SystemHiveFile(machineFile);
             if (!string.Equals(target.SourcePath, path, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("The registered account hive changed. Scan again.");
             paths.Add(path);
@@ -111,17 +135,32 @@ public sealed class WindowsRegistryHiveOperations : IRegistryHiveOperations
 
     private static RegistryKey OpenHive(string keyPath)
     {
-        if (keyPath == "HKEY_CURRENT_USER") return Registry.CurrentUser.OpenSubKey("") ?? throw new IOException("User hive is unavailable.");
+        if (keyPath is "HKEY_CURRENT_USER" or @"HKEY_CURRENT_USER\Software\Classes")
+        {
+            using var user = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+            return user.OpenSubKey(keyPath == "HKEY_CURRENT_USER" ? "" : @"Software\Classes")
+                ?? throw new IOException("User hive is unavailable.");
+        }
         const string machinePrefix = @"HKEY_LOCAL_MACHINE\";
-        if (keyPath is @"HKEY_LOCAL_MACHINE\SOFTWARE" or @"HKEY_LOCAL_MACHINE\SYSTEM")
-            return Registry.LocalMachine.OpenSubKey(keyPath[machinePrefix.Length..]) ?? throw new IOException("System hive is unavailable.");
+        if (RegistryHiveCompactor.IsSystemHive(keyPath))
+        {
+            var root = keyPath.StartsWith(machinePrefix, StringComparison.Ordinal) ? RegistryHive.LocalMachine : RegistryHive.Users;
+            using var system = RegistryKey.OpenBaseKey(root, RegistryView.Registry64);
+            return system.OpenSubKey(keyPath[(keyPath.IndexOf('\\') + 1)..]) ?? throw new IOException("System hive is unavailable.");
+        }
         const string usersPrefix = @"HKEY_USERS\";
         if (keyPath.StartsWith(usersPrefix, StringComparison.Ordinal))
         {
             var name = keyPath[usersPrefix.Length..];
             const string mounted = "WinOptimizer_Cleaner_";
-            if (CleanerOptions.IsAccountSid(name) || name.StartsWith(mounted, StringComparison.Ordinal) && Guid.TryParseExact(name[mounted.Length..], "N", out _))
-                return Registry.Users.OpenSubKey(name) ?? throw new IOException("The selected account hive is unavailable.");
+            const string classesSuffix = "_Classes";
+            if (CleanerOptions.IsAccountSid(name) ||
+                name.EndsWith(classesSuffix, StringComparison.Ordinal) && CleanerOptions.IsAccountSid(name[..^classesSuffix.Length]) ||
+                name.StartsWith(mounted, StringComparison.Ordinal) && Guid.TryParseExact(name[mounted.Length..], "N", out _))
+            {
+                using var users = RegistryKey.OpenBaseKey(RegistryHive.Users, RegistryView.Registry64);
+                return users.OpenSubKey(name) ?? throw new IOException("Registry hive is unavailable.");
+            }
         }
         throw new IOException("Unsupported registry hive.");
     }

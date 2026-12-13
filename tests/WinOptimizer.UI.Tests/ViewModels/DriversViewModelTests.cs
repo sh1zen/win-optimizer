@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
@@ -108,9 +109,10 @@ public sealed class DriversViewModelTests : IDisposable
 
         _dialogs.VerifyNoOtherCalls();
         _packages.VerifyNoOtherCalls();
-        _vm.SelectedGroup = _vm.ResultGroups.Single(group => group.LabelKey == "Drivers_VerificationPending");
+        _vm.SelectedGroup = _vm.ResultGroups.Single(group => group.LabelKey == "Drivers_Updates");
         var row = Assert.Single(_vm.VisibleRows);
         Assert.Equal("2.0", row.CandidateVersion);
+        Assert.True(row.IsVerificationPending);
         Assert.True(row.CanDownload);
         row.IsDownloadSelected = true;
         _dialogs.Setup(dialog => dialog.ShowConfirmationAsync(It.Is<ConfirmationRequest>(request =>
@@ -130,8 +132,10 @@ public sealed class DriversViewModelTests : IDisposable
 
         _dialogs.Verify(dialog => dialog.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>()), Times.Exactly(2));
         _packages.VerifyAll();
-        Assert.True(_vm.IsVerifiedCandidateCategory);
-        Assert.Equal("2.0", Assert.Single(_vm.VisibleRows).CandidateVersion);
+        Assert.True(_vm.IsCandidateCategory);
+        var verifiedRow = Assert.Single(_vm.VisibleRows);
+        Assert.Equal("2.0", verifiedRow.CandidateVersion);
+        Assert.False(verifiedRow.IsVerificationPending);
         Assert.Contains(@"C:\Drivers\nvidia", _vm.Status);
     }
 
@@ -514,12 +518,21 @@ public sealed class DriversViewModelTests : IDisposable
             Devices = [device],
             Comparisons = [new(device, component, identifier, identifier, DriverVersionRelation.Newer, false)]
         };
+        var pendingDevice = new DriverDevice("PCI\\WIFI", "Wi-Fi adapter", "Net", "oem4.inf", true, "1.0", ["PCI\\WIFI"]);
+        var pendingPayload = new Uri("https://download.windowsupdate.com/wifi.cab");
+        var pending = new DriverUpdateMatch(new DriverUpdate("pending", "Pending Wi-Fi package", "OEM", "Net",
+            "PCI\\WIFI", "2026-01-03", "", DriverCertification.Unverified)
+        {
+            Catalog = new([new(DriverSources.MicrosoftCatalog, "pending", "1", DateTimeOffset.UnixEpoch, publisher, null, [pendingPayload])],
+                [new(pendingPayload, [])]) { PackageVersion = "2.5", Verification = DriverVerification.Metadata }
+        }, [pendingDevice]);
         const string coverageNotice = "Catalog query limit reached.";
         _scanner.Setup(scanner => scanner.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(report with
             {
                 DisconnectedDevices = [device, other],
                 Updates = [match],
+                PendingUpdates = [pending],
                 Notices = [coverageNotice],
                 Sources = [new(DriverSources.MicrosoftCatalog, DriverSourceState.Partial, 1, [coverageNotice], publisher)]
             });
@@ -534,18 +547,7 @@ public sealed class DriversViewModelTests : IDisposable
             await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask);
             Assert.Null(Assert.IsType<Border>(page.FindName("ResultsPanel")).Child);
             await _vm.ScanCommand.ExecuteAsync(null);
-            var coverage = Assert.IsType<Border>(page.FindName("CoverageBanner"));
-            Assert.Equal(Visibility.Visible, coverage.Visibility);
-            Assert.Contains(VisibleLabels(coverage), label => label.Text == coverageNotice);
-            var details = Assert.IsType<Border>(page.FindName("CoverageDetailsPanel"));
-            Assert.Equal(Visibility.Collapsed, details.Visibility);
-            var toggle = Assert.IsType<ToggleButton>(page.FindName("CoverageToggle"));
-            toggle.IsChecked = true;
-            Assert.Equal(Visibility.Visible, details.Visibility);
-            await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask);
-            page.UpdateLayout();
-            Assert.Contains(VisibleLabels(details), label => label.Text.Contains(coverageNotice, StringComparison.Ordinal));
-            toggle.IsChecked = false;
+            Assert.Equal(Visibility.Collapsed, Assert.IsType<Border>(page.FindName("NoticesPanel")).Visibility);
 
             var results = Assert.IsType<DriverResultsView>(Assert.IsType<Border>(page.FindName("ResultsPanel")).Child);
             await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask);
@@ -553,15 +555,29 @@ public sealed class DriversViewModelTests : IDisposable
             var columns = Assert.IsType<Grid>(results.FindName("CandidateColumns"));
             var rows = Assert.IsType<ListView>(results.FindName("DriverRows"));
             Assert.Equal(Visibility.Visible, tabs.Visibility);
+            Assert.Equal(4, tabs.Items.Count);
+            tabs.SelectedItem = _vm.ResultGroups.Single(group => group.LabelKey == "Drivers_Sources");
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask);
+            var source = Assert.IsType<DriverResultItem>(Assert.Single(rows.Items));
+            Assert.Contains(strings["Drivers_Source_Partial"], source.Subtitle);
+            _dialogs.Setup(dialogs => dialogs.ShowInformationAsync(It.IsAny<string>(), source.Name, "OK")).Returns(Task.CompletedTask);
+            await source.ShowDetailsCommand.ExecuteAsync(null);
+            _dialogs.Verify(dialogs => dialogs.ShowInformationAsync(
+                It.Is<string>(text => text.Contains(coverageNotice, StringComparison.Ordinal)), source.Name, "OK"), Times.Once);
+
             tabs.SelectedItem = _vm.ResultGroups[2];
             await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask);
             page.UpdateLayout();
             Assert.Equal(Visibility.Visible, columns.Visibility);
-            Assert.Contains(VisibleLabels(rows), label => label.Text == device.Name);
-            Assert.Contains(VisibleLabels(rows), label => label.Text == "1.0");
-            Assert.Contains(VisibleLabels(rows), label => label.Text == "2.0");
-            Assert.Contains(VisibleLabels(rows), label => label.Text == strings["Drivers_Version_Newer"]);
-            Assert.Contains(VisibleLabels(rows), label => label.Text == strings["Drivers_WhqlVerified"]);
+            Assert.Contains(VisibleElements<TextBlock>(rows), label => label.Text == device.Name);
+            Assert.Contains(VisibleElements<TextBlock>(rows), label => label.Text == "1.0");
+            Assert.Contains(VisibleElements<TextBlock>(rows), label => label.Text == "2.0");
+            Assert.Contains(VisibleElements<TextBlock>(rows), label => label.Text == strings["Drivers_Version_Newer"]);
+            Assert.Contains(VisibleElements<TextBlock>(rows), label => label.Text == strings["Drivers_WhqlVerified"]);
+            Assert.Equal(string.Format(strings["Drivers_ResultCount"], 2), _vm.CategorySummary);
+            Assert.Equal(string.Format(strings["Drivers_Summary"], 1, 2, 2), _vm.Summary);
+            Assert.Equal([match.Update.Id, pending.Update.Id], _vm.VisibleRows.Select(row => row.Candidate!.Update.Id));
+            AssertPendingMarker();
             var filter = Assert.IsType<Button>(results.FindName("FilterSettingsButton"));
             var flyout = Assert.IsType<Flyout>(filter.Flyout);
             Assert.Equal(FlyoutPlacementMode.BottomEdgeAlignedRight, flyout.Placement);
@@ -574,6 +590,7 @@ public sealed class DriversViewModelTests : IDisposable
             var check = Assert.IsType<CheckBox>(results.FindName("VisibleSelectionCheck"));
             check.IsChecked = true;
             Assert.True(_vm.CanDownload);
+            Assert.All(_vm.VisibleRows, row => Assert.True(row.IsDownloadSelected));
 
             tabs.SelectedItem = _vm.ResultGroups[1];
             await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask);
@@ -599,8 +616,25 @@ public sealed class DriversViewModelTests : IDisposable
             Assert.Equal(Visibility.Visible, picker.Visibility);
             picker.SelectedItem = _vm.ResultGroups[2];
             Assert.Equal(Visibility.Collapsed, columns.Visibility);
-            Assert.Single(rows.Items);
+            Assert.Equal(2, rows.Items.Count);
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask);
+            page.UpdateLayout();
+            var pendingRow = Assert.Single(_vm.VisibleRows, row => row.IsVerificationPending);
+            rows.ScrollIntoView(pendingRow, ScrollIntoViewAlignment.Leading);
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask);
+            page.UpdateLayout();
+            AssertPendingMarker();
             Assert.True(_vm.CanDownload);
+
+            void AssertPendingMarker()
+            {
+                var label = strings["Drivers_VerificationPending"];
+                var clock = Assert.Single(VisibleElements<FluentIcons.WinUI.FluentIcon>(rows),
+                    icon => icon.Icon == FluentIcons.Common.Icon.Clock);
+                Assert.Equal(label, ToolTipService.GetToolTip(clock));
+                Assert.Single(VisibleElements<Button>(rows), button => AutomationProperties.GetHelpText(button) == label);
+                Assert.DoesNotContain(VisibleElements<TextBlock>(rows), text => text.Text.Contains(label, StringComparison.Ordinal));
+            }
         }
         finally { window.Close(); }
     }
@@ -654,7 +688,7 @@ public sealed class DriversViewModelTests : IDisposable
             Assert.InRange(Math.Abs(heroContent.ActualWidth - artworkRight), 0, 1);
             var categories = Assert.IsAssignableFrom<Panel>(page.FindName("ScanCategories"));
             Assert.InRange(Math.Abs(hero.ActualWidth - categories.ActualWidth), 0, 1);
-            Assert.Contains(VisibleLabels(hero), label => label.Text == _vm.FilterSummary);
+            Assert.Contains(VisibleElements<TextBlock>(hero), label => label.Text == _vm.FilterSummary);
             Assert.Equal(Visibility.Collapsed, Assert.IsType<Border>(page.FindName("ScanStatistics")).Visibility);
             scan = Assert.IsAssignableFrom<CommunityToolkit.Mvvm.Input.IAsyncRelayCommand>(
                 start.Command).ExecuteAsync(null);
@@ -699,10 +733,10 @@ public sealed class DriversViewModelTests : IDisposable
                 page.UpdateLayout();
                 Assert.InRange(card.ActualWidth, 300, Math.Min(page.ActualWidth, 846));
                 Assert.True(card.ActualHeight > 300);
-                var milestone = Assert.Single(VisibleLabels(card), label => label.Text == strings["Drivers_CheckSourcesStep"]);
+                var milestone = Assert.Single(VisibleElements<TextBlock>(card), label => label.Text == strings["Drivers_CheckSourcesStep"]);
                 Assert.Equal(Microsoft.UI.Text.FontWeights.SemiBold.Weight, milestone.FontWeight.Weight);
-                Assert.Contains(VisibleLabels(card), label => label.Text == strings["Drivers_DriverVersionsLoaded"]);
-                var active = Assert.Single(VisibleLabels(card), label => label.Text == strings["Drivers_SearchingUpdates"]);
+                Assert.Contains(VisibleElements<TextBlock>(card), label => label.Text == strings["Drivers_DriverVersionsLoaded"]);
+                var active = Assert.Single(VisibleElements<TextBlock>(card), label => label.Text == strings["Drivers_SearchingUpdates"]);
                 var colors = Microsoft.UI.Xaml.Application.Current.Resources.MergedDictionaries.OfType<AppColorResources>().Single();
                 var darkTheme = Assert.IsType<ResourceDictionary>(colors.ThemeDictionaries["Default"]);
                 Assert.Same(darkTheme["AccentTextFillColorPrimaryBrush"], active.Foreground);
@@ -718,8 +752,8 @@ public sealed class DriversViewModelTests : IDisposable
             window.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(520, 800));
             await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask);
             page.UpdateLayout();
-            Assert.Contains(VisibleLabels(driverList), label => label.Text == "Wi-Fi adapter");
-            Assert.Contains(VisibleLabels(driverList), label => label.Text == "2.1.0");
+            Assert.Contains(VisibleElements<TextBlock>(driverList), label => label.Text == "Wi-Fi adapter");
+            Assert.Contains(VisibleElements<TextBlock>(driverList), label => label.Text == "2.1.0");
             completion.SetResult(Report(new()));
             await scan;
             Assert.Equal(Visibility.Collapsed, viewport.Visibility);
@@ -743,15 +777,15 @@ public sealed class DriversViewModelTests : IDisposable
         return strings;
     }
 
-    /// <summary>Reads the text rendered by the page and its active row templates.</summary>
-    private static IEnumerable<TextBlock> VisibleLabels(DependencyObject element)
+    /// <summary>Reads elements rendered by the page and its active row templates.</summary>
+    private static IEnumerable<T> VisibleElements<T>(DependencyObject element) where T : UIElement
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
         {
             var child = VisualTreeHelper.GetChild(element, i);
-            if (child is TextBlock { Visibility: Visibility.Visible } label) yield return label;
             if (child is UIElement { Visibility: Visibility.Collapsed }) continue;
-            foreach (var descendant in VisibleLabels(child)) yield return descendant;
+            if (child is T match) yield return match;
+            foreach (var descendant in VisibleElements<T>(child)) yield return descendant;
         }
     }
 
@@ -863,7 +897,18 @@ public sealed class DriversViewModelTests : IDisposable
     public async Task ConfirmedBatch_KeepsRestartPendingAndFailedRowsOutOfCompletedCount()
     {
         _localization.Setup(loc => loc.GetString("Drivers_RemovalComplete")).Returns("Removed {0}, failed {1}");
+        const string inventoryNotice = "Could not measure a driver package.";
+        const string sourceNotice = "Catalog query limit reached.";
+        var report = Report(new());
+        _scanner.Setup(scanner => scanner.ScanAsync(It.IsAny<DriverScanOptions>(), It.IsAny<IProgress<DriverScanProgress>?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(report with
+            {
+                Inventory = report.Inventory with { Notices = [inventoryNotice] },
+                Notices = [inventoryNotice, sourceNotice],
+                Sources = [new(DriverSources.MicrosoftCatalog, DriverSourceState.Partial, 1, [sourceNotice], null)]
+            });
         await _vm.ScanCommand.ExecuteAsync(null);
+        Assert.Equal(inventoryNotice, _vm.Notices);
         _vm.ResultGroups[0].IsSelected = true; _vm.ResultGroups[1].IsSelected = true;
         _vm.SelectedGroup = _vm.ResultGroups[1];
         _dialogs.Setup(dialogs => dialogs.ShowConfirmationAsync(It.Is<ConfirmationRequest>(request => request.Items!.Count == 2)))
@@ -881,7 +926,9 @@ public sealed class DriversViewModelTests : IDisposable
         Assert.True(Assert.Single(_vm.ResultGroups[1].Items).IsSelected);
         Assert.Same(_vm.ResultGroups[1], _vm.SelectedGroup);
         Assert.Equal(1, _vm.SelectedCount);
+        Assert.Contains(inventoryNotice, _vm.Notices);
         Assert.Contains("access denied", _vm.Notices);
+        Assert.DoesNotContain(sourceNotice, _vm.Notices);
         Assert.Contains("Removed 0, failed 1", _vm.Status);
         Assert.Contains("Drivers_RestartRequired", _vm.Status);
         Assert.Contains("Drivers_RemovalCancelled", _vm.Status);
