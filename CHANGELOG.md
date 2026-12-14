@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [v26.12.14] - 2026-12-14
+
 ### Added
 
 - Show live device temperature and a history chart on the Dashboard when a hardware sensor reports a reading.
