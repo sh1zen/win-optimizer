@@ -1,14 +1,11 @@
-using System.Collections.ObjectModel;
 using FluentAssertions;
 using Microsoft.UI.Xaml;
 using Moq;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
-using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.Core.Features.SoftwareApps.Interfaces;
 using WinOptimizer.Core.Features.SoftwareApps.Models;
 using WinOptimizer.UI.Features.Common.Interfaces;
-using WinOptimizer.UI.Features.Common.Services;
 using WinOptimizer.UI.Features.SoftwareApps.Services;
 using WinOptimizer.UI.Features.SoftwareApps.ViewModels;
 using Xunit;
@@ -100,35 +97,6 @@ public class SelectedAppsProviderTests : IDisposable
 
         vm.IsSelected = isSelected;
         return vm;
-    }
-
-    [Fact]
-    public async Task ExternalAppImportOmitsExplicitDeselectionsFromUninstall()
-    {
-        var items = new ObservableCollection<AppItemViewModel>
-        {
-            CreateAppItemViewModel("keep", "Keep", isSelected: true),
-            CreateAppItemViewModel("remove", "Remove"),
-            CreateAppItemViewModel("legacy", "Legacy")
-        };
-        var external = new Mock<IExternalAppsItemsProvider>();
-        external.SetupGet(provider => provider.IsInitialized).Returns(true);
-        external.SetupGet(provider => provider.Items).Returns(items);
-        string?[]? removal = null;
-        external.Setup(provider => provider.UninstallAppsAsync()).Callback(() =>
-        {
-            removal = items.Where(item => item.IsSelected).Select(item => item.Id).ToArray();
-        }).Returns(Task.CompletedTask);
-        var sut = new ConfigAppSelectionService(_mockLogService.Object, Mock.Of<IWindowsAppsItemsProvider>(), external.Object);
-
-        await sut.ProcessExternalAppsRemovalAsync(new ConfigSection
-        {
-            Items = [new() { Id = "keep", IsSelected = false }, new() { Id = "remove", IsSelected = true }, new() { Id = "legacy" }]
-        });
-
-        Assert.Equal(new[] { "remove", "legacy" }, removal);
-        Assert.False(items[0].IsSelected);
-        external.Verify(provider => provider.UninstallAppsAsync(), Times.Once);
     }
 
     [Fact]

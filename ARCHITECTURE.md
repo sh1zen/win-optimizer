@@ -131,6 +131,8 @@ relaunch.
 Core's `ConfigurationItem` defines `.win-optimizer` records. Application owns
 presets and load/export/execution/review through its configuration services.
 UI adapters supply app selections, pickers, dialogs and overlays.
+Imports select Windows and external apps for removal only when the matching
+record sets `IsSelected` to `true`.
 Configuration loading decodes file, backup and embedded inputs from streams.
 It preserves byte-order mark handling and validates the schema before review.
 Direct and reviewed imports use the same executor for settings results, verified
@@ -612,6 +614,8 @@ settings IDs retain their existing contracts.
 Core's `DriverScanService` resolves the automatic source selection against local
 inventory. Each adapter owns its platform and hardware checks. A scan uses its
 current inventory for automatic selection and honors a saved manual source mask.
+`UseAutomaticSources` takes precedence. If it is unset, only the complete
+current source mask enables automatic detection.
 The service shares the inventory and immutable preferences with each enabled
 source, bounds concurrent discovery and collects per-source outcomes. It
 reports workflow phases and the detected devices to `DriversViewModel`. The

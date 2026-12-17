@@ -65,6 +65,9 @@ public sealed class DriverScanServiceTests
 
         var manual = await scanner.ScanAsync(new() { Sources = DriverSources.Asus }, null, default);
         Assert.Equal(DriverSources.Asus, Assert.Single(manual.Sources).Source);
+
+        var withoutAcer = await scanner.ScanAsync(new() { Sources = DriverSources.All & ~DriverSources.Acer }, null, default);
+        Assert.Equal([DriverSources.WindowsUpdate, DriverSources.Asus], withoutAcer.Sources.Select(outcome => outcome.Source));
         acer.Verify(source => source.SearchAsync(It.IsAny<DriverDiscoveryContext>(), null, It.IsAny<CancellationToken>()), Times.Once);
     }
 

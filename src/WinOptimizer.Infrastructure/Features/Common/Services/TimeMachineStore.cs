@@ -30,14 +30,6 @@ public sealed class TimeMachineStore(IInteractiveUserService user, TimeProvider 
         return snapshot;
     }
 
-    public IReadOnlyList<TimeMachineSnapshot> ListSnapshots(int days)
-    {
-        lock (_gate)
-            return Entries("Snapshots").Select(path => ReadForSweep<TimeMachineSnapshot>(path, out var value) ? value : null)
-                .Where(x => x is not null && !Expired(x.CreatedUtc, days))
-                .OfType<TimeMachineSnapshot>().OrderByDescending(x => x.CreatedUtc).ToArray();
-    }
-
     public TimeMachineSnapshot ReadSnapshot(Guid id, int days)
     {
         lock (_gate)
@@ -104,7 +96,7 @@ public sealed class TimeMachineStore(IInteractiveUserService user, TimeProvider 
     }
 
     /// <summary>Isolates damaged manifests and keeps them available for recovery diagnostics.</summary>
-    private bool ReadForSweep<T>(string entry, out T? value, bool reportErrors = false) where T : class
+    private bool ReadForSweep<T>(string entry, out T? value) where T : class
     {
         try
         {
@@ -113,7 +105,7 @@ public sealed class TimeMachineStore(IInteractiveUserService user, TimeProvider 
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            if (reportErrors) log.LogWarning($"TimeMachine retained unreadable record '{Path.GetFileName(entry)}': {ex.Message}");
+            log.LogWarning($"TimeMachine retained unreadable record '{Path.GetFileName(entry)}': {ex.Message}");
             value = null;
             return false;
         }
@@ -124,7 +116,7 @@ public sealed class TimeMachineStore(IInteractiveUserService user, TimeProvider 
     {
         foreach (var entry in Entries(kind).ToArray())
         {
-            if (!ReadForSweep<T>(entry, out var value, reportErrors: true)) continue;
+            if (!ReadForSweep<T>(entry, out var value)) continue;
             try
             {
                 if (Expired(value is null ? Directory.GetLastWriteTimeUtc(entry) : createdUtc(value), days))

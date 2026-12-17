@@ -37,7 +37,7 @@ public class ConfigAppSelectionService : IConfigAppSelectionService
             {
                 var vmItem = FindMatchingWindowsApp(_windowsAppsVM.Items, configItem);
                 if (vmItem != null)
-                    vmItem.IsSelected = configItem.IsSelected ?? true;
+                    vmItem.IsSelected = configItem.IsSelected == true;
             }
         }
 
@@ -76,7 +76,7 @@ public class ConfigAppSelectionService : IConfigAppSelectionService
             {
                 var vmItem = FindMatchingExternalApp(_externalAppsVM.Items, configItem);
                 if (vmItem != null)
-                    vmItem.IsSelected = configItem.IsSelected ?? true;
+                    vmItem.IsSelected = configItem.IsSelected == true;
             }
         }
 

@@ -15,13 +15,10 @@ public enum NvidiaChannels { GameReady = 1, Studio = 2, Both = 3 }
 /// <summary>Persisted driver scan policy; only a positively verified WHQL package passes the default filter.</summary>
 public sealed record DriverScanOptions
 {
-    private const DriverSources PreviousAllSources = (DriverSources)8191;
-
     public bool OnlyWhqlUpdates { get; init; } = true;
     public DriverSources Sources { get; init; } = DriverSources.All;
     public bool? UseAutomaticSources { get; init; }
     public NvidiaChannels NvidiaChannels { get; init; } = NvidiaChannels.Both;
 
-    /// <summary>Old settings saved the default as a mask with every source enabled.</summary>
-    public bool DetectSourcesAutomatically() => UseAutomaticSources ?? (Sources is DriverSources.All or PreviousAllSources);
+    public bool DetectSourcesAutomatically() => UseAutomaticSources ?? (Sources == DriverSources.All);
 }

@@ -210,18 +210,20 @@ public class ConfigAppSelectionServiceTests
     {
         var included = CreateAppItemViewModel("included", "Installed App 1");
         var excluded = CreateAppItemViewModel("excluded", "Installed App 2");
+        var unspecified = CreateAppItemViewModel("unspecified", "Installed App 3");
         excluded.IsSelected = true;
 
         _mockWindowsAppsVM.Setup(v => v.IsInitialized).Returns(true);
         _mockWindowsAppsVM.Setup(v => v.Items)
-            .Returns(new ObservableCollection<AppItemViewModel> { included, excluded });
+            .Returns(new ObservableCollection<AppItemViewModel> { included, excluded, unspecified });
 
         var section = new ConfigSection
         {
             Items =
             [
                 new ConfigurationItem { Id = included.Id, Name = "Config App 1", IsSelected = true },
-                new ConfigurationItem { Id = excluded.Id, Name = "Config App 2", IsSelected = false }
+                new ConfigurationItem { Id = excluded.Id, Name = "Config App 2", IsSelected = false },
+                new ConfigurationItem { Id = unspecified.Id, Name = "Config App 3" }
             ]
         };
 
@@ -229,6 +231,7 @@ public class ConfigAppSelectionServiceTests
 
         included.IsSelected.Should().BeTrue();
         excluded.IsSelected.Should().BeFalse();
+        unspecified.IsSelected.Should().BeFalse();
     }
 
     // -------------------------------------------------------
@@ -363,31 +366,32 @@ public class ConfigAppSelectionServiceTests
     // -------------------------------------------------------
 
     [Fact]
-    public async Task ProcessExternalAppsRemovalAsync_WhenSelectedApps_CallsUninstall()
+    public async Task ProcessExternalAppsRemovalAsync_UninstallsOnlyExplicitSelections()
     {
-        var app = CreateAppItemViewModel("ext1", "External App 1");
-
-        _mockExternalAppsVM.Setup(v => v.IsInitialized).Returns(true);
-        _mockExternalAppsVM.Setup(v => v.Items)
-            .Returns(new ObservableCollection<AppItemViewModel> { app });
-
-        var configSection = new ConfigSection
+        var items = new ObservableCollection<AppItemViewModel>
         {
-            Items = new List<ConfigurationItem>
-            {
-                new ConfigurationItem { Id = "ext1", Name = "External App" }
-            }
+            CreateAppItemViewModel("keep", "Keep"),
+            CreateAppItemViewModel("remove", "Remove"),
+            CreateAppItemViewModel("unspecified", "Unspecified")
         };
+        items[0].IsSelected = true;
+        _mockExternalAppsVM.SetupGet(provider => provider.IsInitialized).Returns(true);
+        _mockExternalAppsVM.SetupGet(provider => provider.Items).Returns(items);
+        string?[]? removal = null;
+        _mockExternalAppsVM.Setup(provider => provider.UninstallAppsAsync()).Callback(() =>
+        {
+            removal = items.Where(item => item.IsSelected).Select(item => item.Id).ToArray();
+        }).Returns(Task.CompletedTask);
 
-        var service = CreateService();
-        await service.ProcessExternalAppsRemovalAsync(configSection);
+        await CreateService().ProcessExternalAppsRemovalAsync(new ConfigSection
+        {
+            Items = [new() { Id = "keep", IsSelected = false }, new() { Id = "remove", IsSelected = true }, new() { Id = "unspecified" }]
+        });
 
-        _mockExternalAppsVM.Verify(v => v.UninstallAppsAsync(), Times.Once);
+        Assert.Equal(new[] { "remove" }, removal);
+        Assert.False(items[0].IsSelected);
+        _mockExternalAppsVM.Verify(provider => provider.UninstallAppsAsync(), Times.Once);
     }
-
-    // -------------------------------------------------------
-    // RemoveSelectedExternalAppsAsync
-    // -------------------------------------------------------
 
     [Fact]
     public async Task RemoveSelectedExternalAppsAsync_SelectsByIdList()

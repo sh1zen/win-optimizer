@@ -198,6 +198,8 @@ the image deletion commands. Package removal tests execute the generated servici
 logic with fake Windows cmdlets and verify preservation of saved sign-in selections.
 The native Software & Apps and Startup hosts cover app removal reconciliation and
 TimeMachine retention reset with fake providers.
+The Software & Apps host checks Windows and external app imports with explicit
+and missing selection flags.
 
 Cleaner hard-link regressions use isolated files under the system temporary folder,
 which must support local NTFS hard links. Workload timings report discovery,

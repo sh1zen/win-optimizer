@@ -189,10 +189,9 @@ public sealed class DriversViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task OldAllSourcesUsesDetectedDefaultsUntilEditedAndResetRestoresDetection()
+    public async Task SourceEditsPersistUntilResetRestoresDetection()
     {
-        var legacy = JsonSerializer.Deserialize<DriverScanOptions>("""{"OnlyWhqlUpdates":false,"Sources":8191}""")!;
-        DriverScanOptions saved = legacy;
+        var saved = new DriverScanOptions { OnlyWhqlUpdates = false };
         var detected = DriverSources.WindowsUpdate | DriverSources.Acer | DriverSources.Nvidia;
         _preferences.Setup(p => p.GetPreferenceAsync("Drivers", It.IsAny<DriverScanOptions>())).ReturnsAsync(() => saved);
         _preferences.Setup(p => p.SetPreferenceAsync("Drivers", It.IsAny<DriverScanOptions>()))

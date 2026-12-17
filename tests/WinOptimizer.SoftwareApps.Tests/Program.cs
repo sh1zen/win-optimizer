@@ -115,7 +115,7 @@ public sealed partial class SortingTestApplication(string resultPath) : WinOptim
     {
         try
         {
-            var count = await NativeTestCases.RunAsync(typeof(AppSortingTests), typeof(WindowsAppsViewModelTests), typeof(ExternalAppsViewModelTests), typeof(LeftoverAppsViewModelTests), typeof(UninstallResidueViewModelTests), typeof(UninstallResidueReviewTests), typeof(SoftwareAppsViewModelTests), typeof(SelectedAppsProviderTests), typeof(ConfigExportServiceTests), typeof(UniformWrapLayoutTests));
+            var count = await NativeTestCases.RunAsync(typeof(AppSortingTests), typeof(WindowsAppsViewModelTests), typeof(ExternalAppsViewModelTests), typeof(LeftoverAppsViewModelTests), typeof(UninstallResidueViewModelTests), typeof(UninstallResidueReviewTests), typeof(SoftwareAppsViewModelTests), typeof(SelectedAppsProviderTests), typeof(ConfigAppSelectionServiceTests), typeof(ConfigExportServiceTests), typeof(UniformWrapLayoutTests));
             await VerifyActiveTabHighlightAsync();
             await VerifyCardLayoutAsync();
             await VerifyInventoryLayoutAsync();

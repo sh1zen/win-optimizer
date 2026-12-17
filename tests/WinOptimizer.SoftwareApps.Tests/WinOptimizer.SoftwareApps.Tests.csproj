@@ -25,6 +25,7 @@
     <Compile Include="..\WinOptimizer.UI.Tests\Services\UninstallResidueReviewTests.cs" Link="UninstallResidueReviewTests.cs"/>
     <Compile Include="..\WinOptimizer.UI.Tests\ViewModels\SoftwareAppsViewModelTests.cs" Link="SoftwareAppsViewModelTests.cs"/>
     <Compile Include="..\WinOptimizer.UI.Tests\Services\SelectedAppsProviderTests.cs" Link="SelectedAppsProviderTests.cs"/>
+    <Compile Include="..\WinOptimizer.UI.Tests\Services\ConfigAppSelectionServiceTests.cs" Link="ConfigAppSelectionServiceTests.cs"/>
     <Compile Include="..\WinOptimizer.UI.Tests\Services\ConfigExportServiceTests.cs" Link="ConfigExportServiceTests.cs"/>
     <EmbeddedResource Include="..\..\src\WinOptimizer.UI\Features\SoftwareApps\SoftwareAppsPage.xaml" LogicalName="SoftwareAppsPage.xaml"/>
     <EmbeddedResource Include="..\..\src\WinOptimizer.UI\Features\Common\Localization\en.json" LogicalName="en.json"/>
