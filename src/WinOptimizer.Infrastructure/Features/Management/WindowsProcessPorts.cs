@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Net;
@@ -16,7 +17,14 @@ internal sealed class WindowsProcessPorts
         foreach (var family in new[] { 2, 23 })
         foreach (var tcp in new[] { true, false })
         {
-            try { ports.AddRange(Parse(ReadTable(family, tcp).Span, family == 23, tcp, pid)); }
+            try
+            {
+                var matching = ReadTable((IntPtr buffer, ref int size) =>
+                    tcp ? GetExtendedTcpTable(buffer, ref size, true, family, 5, 0)
+                        : GetExtendedUdpTable(buffer, ref size, true, family, 1, 0),
+                    table => Parse(table, family == 23, tcp, pid));
+                ports.AddRange(matching);
+            }
             catch (Exception ex) when (ex is Win32Exception or InvalidDataException or OverflowException)
             { warnings.Add($"{(tcp ? "TCP" : "UDP")} IPv{(family == 2 ? 4 : 6)}: {ex.Message}"); }
         }
@@ -50,14 +58,11 @@ internal sealed class WindowsProcessPorts
         return result;
     }
 
-    private static ReadOnlyMemory<byte> ReadTable(int family, bool tcp) => ReadTable((IntPtr buffer, ref int size) =>
-        tcp ? GetExtendedTcpTable(buffer, ref size, true, family, 5, 0)
-            : GetExtendedUdpTable(buffer, ref size, true, family, 1, 0));
-
     internal delegate uint QueryEndpointTable(IntPtr buffer, ref int size);
+    internal delegate T ReadEndpointTable<T>(ReadOnlySpan<byte> table);
 
-    /// <summary>Reads the table directly into managed memory and retries if its size changed.</summary>
-    internal static ReadOnlyMemory<byte> ReadTable(QueryEndpointTable query)
+    /// <summary>Reads and consumes the table in a rented buffer, retrying if its size changed.</summary>
+    internal static T ReadTable<T>(QueryEndpointTable query, ReadEndpointTable<T> read)
     {
         var size = 0;
         var error = query(IntPtr.Zero, ref size);
@@ -65,17 +70,22 @@ internal sealed class WindowsProcessPorts
         {
             if (error != 122 && error != 0) throw new Win32Exception(checked((int)error));
             if (size < 4 || size > 64 * 1024 * 1024) throw new InvalidDataException("Windows returned an invalid endpoint table size.");
-            var buffer = new byte[size];
+            var offered = size;
+            var buffer = ArrayPool<byte>.Shared.Rent(offered);
             var pin = GCHandle.Alloc(buffer, GCHandleType.Pinned);
             try
             {
                 error = query(pin.AddrOfPinnedObject(), ref size);
                 if (error == 122) continue;
                 if (error != 0) throw new Win32Exception(checked((int)error));
-                if (size < 0 || size > buffer.Length) throw new InvalidDataException("Windows returned an invalid endpoint table size.");
-                return buffer.AsMemory(0, size);
+                if (size < 0 || size > offered) throw new InvalidDataException("Windows returned an invalid endpoint table size.");
+                return read(buffer.AsSpan(0, size));
             }
-            finally { pin.Free(); }
+            finally
+            {
+                pin.Free();
+                ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
+            }
         }
         throw new InvalidDataException("The endpoint table kept changing. Refresh to retry.");
     }

@@ -132,7 +132,10 @@ public static class InfrastructureServicesExtensions
         services.AddSingleton<WinOptimizer.Core.Features.Management.IAutorunService, WinOptimizer.Infrastructure.Features.Management.AutorunService>();
         services.AddSingleton<WinOptimizer.Infrastructure.Features.Management.WindowsProcessPorts>();
         services.AddSingleton<WinOptimizer.Infrastructure.Features.Management.IProcessMonitorSource, WinOptimizer.Infrastructure.Features.Management.WindowsProcessSource>();
-        services.AddSingleton<WinOptimizer.Infrastructure.Features.Management.IProcessOpenFileSource, WinOptimizer.Infrastructure.Features.Management.WindowsProcessFiles>();
+        services.AddSingleton<WinOptimizer.Infrastructure.Features.Management.WindowsProcessFiles>();
+        services.AddSingleton<WinOptimizer.Infrastructure.Features.Management.IProcessOpenFileSource>(sp =>
+            sp.GetRequiredService<WinOptimizer.Infrastructure.Features.Management.WindowsProcessFiles>());
+        services.AddSingleton<WinOptimizer.Core.Features.Management.IFileUsageService, WinOptimizer.Infrastructure.Features.Management.WindowsFileUsageService>();
         services.AddSingleton<WinOptimizer.Infrastructure.Features.Management.IProcessNetworkSource, WinOptimizer.Infrastructure.Features.Management.WindowsProcessNetwork>();
         services.AddSingleton<WinOptimizer.Core.Features.Management.IProcessMonitorService, WinOptimizer.Infrastructure.Features.Management.ProcessMonitorService>();
         services.AddSingleton<WinOptimizer.Core.Features.Management.IWindowsServicingService, WinOptimizer.Infrastructure.Features.Management.WindowsServicingService>();

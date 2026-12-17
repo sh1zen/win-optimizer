@@ -23,6 +23,7 @@ public interface IProcessExecutor
 
     /// <summary>
     /// Executes a process and streams stdout/stderr line-by-line via callbacks.
+    /// Returns both complete streams, including lines sent to the callbacks.
     /// Used for long-running tools (DISM, Chocolatey) that report progress line-by-line.
     /// Cancellation kills the owned process tree and waits for process exit and output draining.
     /// </summary>

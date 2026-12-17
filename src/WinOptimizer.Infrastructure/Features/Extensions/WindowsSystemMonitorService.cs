@@ -5,6 +5,12 @@ namespace WinOptimizer.Infrastructure.Features.Extensions;
 /// <summary>Serializes samples and computes deltas only for matching, non-reset counters.</summary>
 public sealed class WindowsSystemMonitorService(ISystemMonitorProbe probe) : ISystemMonitorService
 {
+    /// <summary>Creates a Task Manager reader with Windows counters and local storage and graphics sensors.</summary>
+    public static ISystemMonitorService CreatePerformanceMonitor() =>
+        new WindowsSystemMonitorService(new WindowsSystemMonitorProbe(
+            new HardwareMonitorSensors(() => new LibreHardwareMonitorSession(includeSystemSensors: false)),
+            useExternalSensors: false));
+
     /// <summary>Creates an independent dashboard reader for CPU, memory, and temperature.</summary>
     public static ISystemMonitorService CreateDashboardMonitor() =>
         new WindowsSystemMonitorService(new WindowsSystemMonitorProbe(new HardwareMonitorSensors()));
@@ -15,7 +21,7 @@ public sealed class WindowsSystemMonitorService(ISystemMonitorProbe probe) : ISy
     /// <summary>Switches GPU sampling independently of the compact reader's CPU and network baselines.</summary>
     public static ISystemMonitorService CreateCompactMonitor(Func<bool> includeGraphics) =>
         new WindowsSystemMonitorService(new WindowsSystemMonitorProbe(
-            new HardwareMonitorSensors(() => new LibreHardwareMonitorSession(graphicsOnly: true)), includeGraphics));
+            new HardwareMonitorSensors(() => new LibreHardwareMonitorSession(includeSystemSensors: false, includeStorage: false)), includeGraphics));
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private SystemMonitorCounters? _previous;

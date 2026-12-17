@@ -9,6 +9,36 @@ namespace WinOptimizer.Infrastructure.Tests.Extensions;
 public sealed class HardwareMonitorSensorsTests
 {
     [Fact]
+    public async Task ClosingOneMonitorWaitsForAnotherMonitorsNativeUpdate()
+    {
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var closing = new ManualResetEventSlim();
+        var gpu = Hardware("GPU", HardwareType.GpuIntel, []);
+        gpu.Setup(h => h.Update()).Callback(() =>
+        {
+            entered.Set();
+            Assert.True(release.Wait(TimeSpan.FromSeconds(10)));
+        });
+        var session = new FakeSession();
+        using var dashboard = new HardwareMonitorSensors(() => session);
+        dashboard.Read(default, []);
+        using var overview = new HardwareMonitorSensors(() => new FakeSession { Hardware = [gpu.Object] });
+        var reading = Task.Run(() => overview.Read(default, []));
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+        var stop = Task.Run(() => { closing.Set(); dashboard.Dispose(); });
+        try
+        {
+            Assert.True(closing.Wait(TimeSpan.FromSeconds(10)));
+            Assert.False(stop.IsCompleted);
+            Assert.Equal(0, session.Closes);
+        }
+        finally { release.Set(); }
+        await Task.WhenAll(reading, stop);
+        Assert.Equal(1, session.Closes);
+    }
+
+    [Fact]
     public async Task DashboardMonitorReadsTemperatureAndClosesItsSession()
     {
         var gpu = Hardware("Graphics", HardwareType.GpuNvidia, [Sensor("Core", SensorType.Temperature, 55)]);

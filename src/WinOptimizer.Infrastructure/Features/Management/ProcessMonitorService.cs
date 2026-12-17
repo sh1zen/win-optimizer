@@ -13,7 +13,7 @@ internal interface IProcessMonitorSource
 }
 internal interface IProcessOpenFileSource
 {
-    Task<ProcessFileSnapshot> ReadAsync(ProcessIdentity identity, bool acceptLicense, CancellationToken token);
+    Task<ProcessFileSnapshot> ReadAsync(ProcessIdentity identity, CancellationToken token);
 }
 internal interface IProcessNetworkSource
 {
@@ -65,12 +65,12 @@ internal sealed class ProcessMonitorService(IProcessMonitorSource source, IProce
         cancellationToken.ThrowIfCancellationRequested(); return result;
     }, cancellationToken);
 
-    public async Task<ProcessFileSnapshot> ReadOpenFilesAsync(ProcessIdentity identity, bool acceptSysinternalsLicense, CancellationToken cancellationToken)
+    public async Task<ProcessFileSnapshot> ReadOpenFilesAsync(ProcessIdentity identity, CancellationToken cancellationToken)
     {
-        if (!acceptSysinternalsLicense) throw new UtilityOperationException("Accept the Sysinternals license before requesting open files.");
         await Task.Run(() => source.AssertCurrent(identity), cancellationToken).ConfigureAwait(false);
-        var result = await files.ReadAsync(identity, acceptSysinternalsLicense, cancellationToken).ConfigureAwait(false);
+        var result = await files.ReadAsync(identity, cancellationToken).ConfigureAwait(false);
         await Task.Run(() => source.AssertCurrent(identity), cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
         return result;
     }
 

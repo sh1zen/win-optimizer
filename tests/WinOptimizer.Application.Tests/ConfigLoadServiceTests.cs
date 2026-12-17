@@ -183,21 +183,29 @@ public class ConfigLoadServiceTests
             .Single(item => item.Id == "updates-notification-level").IsSelected.Should().BeTrue();
     }
 
-    [Fact]
-    public async Task LoadAndValidateConfigurationFromFileAsync_UsesPickerAndPreservesFileContract()
+    [Theory]
+    [InlineData(65001, false)]
+    [InlineData(65001, true)]
+    [InlineData(1200, true)]
+    [InlineData(1201, true)]
+    [InlineData(12000, true)]
+    [InlineData(12001, true)]
+    public async Task LoadAndValidateConfigurationFromFileAsync_UsesPickerAndPreservesFileContract(int codePage, bool withBom)
     {
         const string path = "example.win-optimizer";
         _mockFilePicker.Setup(p => p.IsAvailable).Returns(true);
         _mockFilePicker.Setup(p => p.OpenFile("Open Configuration", WinOptimizer.Core.Features.Common.Constants.ConfigFileConstants.FileFilter, WinOptimizer.Core.Features.Common.Constants.ConfigFileConstants.FilePattern, null))
             .Returns(path);
-        _mockFileSystemService.Setup(f => f.ReadAllTextAsync(path))
-            .ReturnsAsync("""
+        var json = """
                 {"Version":"2.0","WindowsApps":{"Items":[
                     {"Id":"app","AppxPackageName":["Microsoft.App","Microsoft.App.Tools"]}
                 ]},"Customize":{"Features":{"Taskbar":{"Items":[
                     {"Id":"taskbar-transparent","InputType":1,"SelectedIndex":2}
                 ]}}}}
-                """);
+                """;
+        var encoding = System.Text.Encoding.GetEncoding(codePage);
+        var contents = withBom ? encoding.GetPreamble().Concat(encoding.GetBytes(json)).ToArray() : encoding.GetBytes(json);
+        _mockFileSystemService.Setup(f => f.OpenRead(path)).Returns(() => new MemoryStream(contents));
 
         var config = await CreateService().LoadAndValidateConfigurationFromFileAsync();
 
@@ -223,13 +231,14 @@ public class ConfigLoadServiceTests
         _mockFilePicker.Setup(p => p.OpenFile(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), null)).Returns(path);
         _mockFileSystemService.Setup(f => f.DirectoryExists(It.IsAny<string>())).Returns(true);
         _mockFileSystemService.Setup(f => f.GetFiles(It.IsAny<string>(), It.IsAny<string>(), SearchOption.TopDirectoryOnly)).Returns([path]);
-        _mockFileSystemService.Setup(f => f.ReadAllTextAsync(path)).ReturnsAsync(json);
+        _mockFileSystemService.Setup(f => f.OpenRead(path))
+            .Returns(() => new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json)));
 
         var service = CreateService();
         var result = backup ? await service.LoadUserBackupConfigurationAsync() : await service.LoadAndValidateConfigurationFromFileAsync();
 
         result.Should().BeNull();
-        _mockFileSystemService.Verify(f => f.ReadAllTextAsync(path), Times.Once);
+        _mockFileSystemService.Verify(f => f.OpenRead(path), Times.Once);
     }
 
     [Theory]
@@ -243,7 +252,8 @@ public class ConfigLoadServiceTests
         _mockFilePicker.Setup(p => p.OpenFile(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), null))
             .Returns(path);
         var json = "{\"Version\":\"2.0\",\"WindowsApps\":{\"Items\":[{\"Id\":\"app\",\"AppxPackageName\":" + packageNames + "}]}}";
-        _mockFileSystemService.Setup(f => f.ReadAllTextAsync(path)).ReturnsAsync(json);
+        _mockFileSystemService.Setup(f => f.OpenRead(path))
+            .Returns(() => new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json)));
 
         var result = await CreateService().LoadAndValidateConfigurationFromFileAsync();
 

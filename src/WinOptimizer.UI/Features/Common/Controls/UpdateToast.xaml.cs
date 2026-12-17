@@ -1,6 +1,7 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using WinOptimizer.UI.ViewModels;
 
 namespace WinOptimizer.UI.Features.Common.Controls;
@@ -13,7 +14,14 @@ public sealed partial class UpdateToast : UserControl
         new PropertyMetadata(null, OnViewModelChanged));
 
     private readonly DispatcherQueueTimer _dismissTimer;
-    private readonly FontIconSource _downloadIconSpace = new() { Glyph = "\u2003", FontSize = 16 };
+    // A visible glyph rendered with a transparent brush reserves the full icon width.
+    private readonly FontIconSource _downloadIconSpace = new()
+    {
+        FontFamily = new FontFamily("Segoe MDL2 Assets"),
+        Glyph = "\uE946",
+        FontSize = 16,
+        Foreground = new SolidColorBrush(Microsoft.UI.Colors.Transparent)
+    };
     private UpdateCheckViewModel? _subscribedModel;
 
     public UpdateCheckViewModel? ViewModel

@@ -60,7 +60,7 @@ public sealed partial class SystemMonitorMetricChart : UserControl
     private static void OnSectionChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args) =>
         ((SystemMonitorMetricChart)sender).Subscribe();
 
-    /// <summary>Fits a plot without visible labels into the compact Notch reading card.</summary>
+    /// <summary>Fits a plot without visible labels into a compact metric card.</summary>
     private static void OnPlotOnlyChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var chart = (SystemMonitorMetricChart)sender;

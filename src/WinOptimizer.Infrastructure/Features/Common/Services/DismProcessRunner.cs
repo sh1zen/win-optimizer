@@ -1,7 +1,6 @@
 using System;
 using System.Globalization;
 using System.IO;
-using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -36,30 +35,14 @@ public class DismProcessRunner : IDismProcessRunner
         IProgress<TaskProgressDetail>? progress,
         CancellationToken cancellationToken)
     {
-        var stdoutBuilder = new StringBuilder();
-        var stderrBuilder = new StringBuilder();
-
         var result = await _processExecutor.ExecuteWithStreamingAsync(
             fileName,
             arguments,
-            onOutputLine: line =>
-            {
-                stdoutBuilder.AppendLine(line);
-                if (progress != null)
-                    progress.Report(new TaskProgressDetail { TerminalOutput = line, Progress = ReadProgressPercent(line) });
-            },
-            onErrorLine: line =>
-            {
-                stderrBuilder.AppendLine(line);
-                progress?.Report(new TaskProgressDetail { TerminalOutput = line });
-            },
+            onOutputLine: progress is null ? null : line =>
+                progress.Report(new TaskProgressDetail { TerminalOutput = line, Progress = ReadProgressPercent(line) }),
+            onErrorLine: progress is null ? null : line => progress.Report(new TaskProgressDetail { TerminalOutput = line }),
             ct: cancellationToken).ConfigureAwait(false);
-
-        var combinedOutput = stdoutBuilder.ToString();
-        if (stderrBuilder.Length > 0)
-            combinedOutput += stderrBuilder.ToString();
-
-        return (result.ExitCode, combinedOutput);
+        return (result.ExitCode, result.StandardOutput + result.StandardError);
     }
 
     internal static double? ReadProgressPercent(string line)

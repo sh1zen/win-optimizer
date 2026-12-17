@@ -19,10 +19,8 @@ public sealed class ManagementPowerShellRunnerTests : IDisposable
         if (Directory.Exists(_temporaryDirectory)) Directory.Delete(_temporaryDirectory, recursive: true);
     }
 
-    [Theory]
-    [InlineData("Scan-Autoruns", "Autoruns")]
-    [InlineData("Process-Handles", "Handle")]
-    public async Task OptionalToolsExecuteOneAuthenticatedScriptWithTheSharedCache(string resource, string tool)
+    [Fact]
+    public async Task AutorunsExecutesOneAuthenticatedScriptWithTheVerifiedCache()
     {
         var executor = new Mock<IProcessExecutor>(); string? temporary = null;
         executor.Setup(value => value.ExecuteAsync(It.IsAny<string>(), It.IsAny<string>(), CancellationToken.None))
@@ -35,13 +33,13 @@ public sealed class ManagementPowerShellRunnerTests : IDisposable
                 var bytes = File.ReadAllBytes(temporary); var script = Encoding.UTF8.GetString(bytes);
                 Assert.StartsWith("param(", script);
                 Assert.Single(Regex.Matches(script, "function Open-VerifiedSysinternalsTool"));
-                Assert.Contains("Open-VerifiedSysinternalsTool -Tool " + tool, script);
+                Assert.Contains("Open-VerifiedSysinternalsTool -Tool Autoruns", script);
                 Assert.Contains(Convert.ToBase64String(SHA256.HashData(bytes)), loader);
                 var data = Regex.Match(loader, "-RequestBase64 '([A-Za-z0-9+/=]+)'$");
                 Assert.Contains("$(literal)", Encoding.UTF8.GetString(Convert.FromBase64String(data.Groups[1].Value)));
                 return new ProcessExecutionResult { StandardOutput = "verified" };
             });
-        Assert.Equal("verified", await new ManagementPowerShellRunner(executor.Object, _temporaryDirectory).RunAsync(resource, new { Value = "$(literal)" }, default));
+        Assert.Equal("verified", await new ManagementPowerShellRunner(executor.Object, _temporaryDirectory).RunAsync("Scan-Autoruns", new { Value = "$(literal)" }, default));
         Assert.NotNull(temporary); Assert.False(File.Exists(temporary));
     }
 }

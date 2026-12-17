@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -21,6 +22,7 @@ using WinOptimizer.Core.Features.Extensions;
 using WinOptimizer.Core.Features.Utilities;
 using WinOptimizer.Infrastructure.Features.Extensions;
 using WinOptimizer.UI.Features.Common.Helpers;
+using WinOptimizer.UI.Features.Common.Resources;
 using WinOptimizer.UI.Features.Extensions.ViewModels;
 using WinRT.Interop;
 
@@ -63,6 +65,10 @@ public sealed partial class NotchWindow : Window, INotchWindow
     private double _expansion;
     private double _height = ExpandedHeight;
     private double _heightFrom;
+    private int _outlineWaitFrames;
+    private int? _pendingPageSlide;
+    private long _compactClockMinute = -1;
+    private CultureInfo? _compactClockCulture;
     private double _heightTarget = ExpandedHeight;
     private Storyboard? _pageAnimation;
     private int _wheelDelta;
@@ -125,7 +131,11 @@ public sealed partial class NotchWindow : Window, INotchWindow
             [NotchModule.Batteries] = CompactBatteries,
             [NotchModule.AudioVisualizer] = CompactAudioVisualizer,
             [NotchModule.FrameRate] = CompactFpsStrip,
-            [NotchModule.Clock] = CompactTime
+            [NotchModule.Clock] = CompactClock
+        };
+        CompactClock.SizeChanged += (_, args) =>
+        {
+            if (args.NewSize.Width != args.PreviousSize.Width && !_expanded && _xamlRoot is not null) RefreshFrame();
         };
         _compactHold = DispatcherQueue.CreateTimer();
         _compactHold.Interval = TimeSpan.FromMilliseconds(350);
@@ -317,6 +327,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
     {
         if (_closed || expanded == _expanded) return;
         EndCompactDrag();
+        CancelOutlineReveal();
         _expanded = expanded;
         if (!expanded)
         {
@@ -324,6 +335,8 @@ public sealed partial class NotchWindow : Window, INotchWindow
             CloseAppPicker();
             SetEditingShortcuts(false);
         }
+        Root.Background = (Brush)Root.Resources["NotchExpandedFallback"];
+        SystemBackdrop = null;
         _pageAnimation?.Stop();
         _wheelDelta = 0;
         Grip.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
@@ -339,9 +352,21 @@ public sealed partial class NotchWindow : Window, INotchWindow
     private void StartFrameTransition()
     {
         _animation.Stop();
+        _heightTarget = ViewHeight();
+        // A view change needs one native resize before its content can animate in the new viewport.
+        if (_expanded && _expansion == 1)
+        {
+            if (_heightTarget > _height && Panel.Visibility == Visibility.Visible)
+            {
+                if (_outlineWaitFrames == 0) CompositionTarget.Rendering += OnOutlineRendering;
+                _outlineWaitFrames = 2;
+            }
+            else if (_heightTarget < _height) CancelOutlineReveal();
+            CompleteTransition();
+            return;
+        }
         _animationFrom = _expansion;
         _heightFrom = _height;
-        _heightTarget = ViewHeight();
         if (new UISettings().AnimationsEnabled)
         {
             _animationStarted = TimeProvider.System.GetTimestamp();
@@ -366,13 +391,46 @@ public sealed partial class NotchWindow : Window, INotchWindow
         _expansion = _expanded ? 1 : 0;
         _height = _heightTarget;
         RefreshFrame();
-        if (_closed || !_expanded) return;
+        if (_closed) return;
+        if (!_expanded)
+        {
+            Root.Background = (Brush)Root.Resources["NotchCompactBackdrop"];
+            return;
+        }
         if (Panel.Visibility != Visibility.Visible)
         {
             Panel.Visibility = Visibility.Visible;
             (_views.FirstOrDefault(page => page.View == _view).Tab as Control ?? SettingsButton).Focus(FocusState.Programmatic);
+            // Let WinUI lay out the resized client area before connecting the compositor backdrop.
+            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, ApplyExpandedBackdrop);
         }
         UpdateMediaAsync();
+    }
+
+    private void ApplyExpandedBackdrop()
+    {
+        if (_closed || !_expanded || Panel.Visibility != Visibility.Visible || SystemBackdrop is not null ||
+            !DesktopAcrylicController.IsSupported()) return;
+
+        SystemBackdrop = new TintedDesktopBackdrop(0.48f, _ => Windows.UI.Color.FromArgb(255, 35, 29, 33),
+            keepInputActive: true);
+        Root.Background = (Brush)Root.Resources["NotchGlassVeil"];
+    }
+
+    private void OnOutlineRendering(object? sender, object args)
+    {
+        // Keep the previous window region until WinUI has rendered at the larger client size.
+        if (--_outlineWaitFrames != 0) return;
+        CompositionTarget.Rendering -= OnOutlineRendering;
+        RefreshFrame();
+        if (!_closed && _pendingPageSlide is int direction) AnimatePage(direction);
+    }
+
+    private void CancelOutlineReveal()
+    {
+        if (_outlineWaitFrames != 0) CompositionTarget.Rendering -= OnOutlineRendering;
+        _outlineWaitFrames = 0;
+        _pendingPageSlide = null;
     }
 
     private double ViewHeight() => _view switch
@@ -404,10 +462,12 @@ public sealed partial class NotchWindow : Window, INotchWindow
         var compact = CompactModules;
         var metrics = BitOperations.PopCount((uint)(compact & (NotchModule.Cpu | NotchModule.Gpu | NotchModule.Memory)));
         bool statusVisible = StatusBanner.Visibility == Visibility.Visible;
+        var clockWidth = CompactClock.Visibility == Visibility.Visible ? CompactClock.ActualWidth : 0;
+        var baseWidth = Math.Max(88, Grip.Padding.Left + clockWidth + Grip.Padding.Right);
         // In the attached outline, the shoulders sit outside the banner's side margins.
         var compactWidth = statusVisible ? StatusBanner.Width + StatusBanner.Margin.Left + StatusBanner.Margin.Right +
             (_extension.Placement.Floating ? 0 : 2 * CompactShoulder) :
-            Math.Max(CompactWidth, 88 + 111 * metrics + (compact.HasFlag(NotchModule.Traffic) ? 100 : 0)
+            Math.Max(CompactWidth, baseWidth + 111 * metrics + (compact.HasFlag(NotchModule.Traffic) ? 100 : 0)
             + CompactBatteryWidth * CompactBatteries.Items.Count
             + (CompactMicBadge.Visibility == Visibility.Visible ? 117 : 0)
             + (CompactAudioVisualizer.Visibility == Visibility.Visible ? 57 : 0)
@@ -416,7 +476,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
         var expandedHeight = _height + (statusVisible ? StatusBannerSpace - DefaultPanelMargin.Top : 0);
         _frame.Update(compactWidth + (ExpandedWidth - compactWidth) * _expansion,
             compactHeight + (expandedHeight - compactHeight) * _expansion, 13 + 18 * _expansion,
-            CompactShoulder + 6 * _expansion);
+            CompactShoulder + 6 * _expansion, deferOutline: _outlineWaitFrames != 0);
     }
 
     private void RefreshFrame(bool refreshDisplay = false)
@@ -538,18 +598,20 @@ public sealed partial class NotchWindow : Window, INotchWindow
     private void AnimatePage(int direction)
     {
         _pageAnimation?.Stop();
+        _pendingPageSlide = null;
         if (Panel.Visibility != Visibility.Visible || !new UISettings().AnimationsEnabled) return;
+        if (_outlineWaitFrames != 0)
+        {
+            _pendingPageSlide = direction;
+            return;
+        }
         _pageAnimation = new Storyboard();
-        var duration = new Duration(TimeSpan.FromMilliseconds(210));
-        var slide = new DoubleAnimation { From = direction * 19, To = 0, Duration = duration,
+        var duration = new Duration(TimeSpan.FromMilliseconds(140));
+        var slide = new DoubleAnimation { From = direction * 10, To = 0, Duration = duration,
             EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop };
         Storyboard.SetTarget(slide, PageMotion);
-        Storyboard.SetTargetProperty(slide, nameof(TranslateTransform.Y));
-        var fade = new DoubleAnimation { From = 0.18, To = 1, Duration = duration, FillBehavior = FillBehavior.Stop };
-        Storyboard.SetTarget(fade, PageContent);
-        Storyboard.SetTargetProperty(fade, nameof(UIElement.Opacity));
+        Storyboard.SetTargetProperty(slide, nameof(TranslateTransform.X));
         _pageAnimation.Children.Add(slide);
-        _pageAnimation.Children.Add(fade);
         _pageAnimation.Begin();
     }
 
@@ -621,7 +683,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
         _overviewLayout = overview;
 
         var tileBrush = overview ? (Brush)Root.Resources["NotchOverviewSurface"] : null;
-        var normalBrush = (Brush)Root.Resources["NotchSurface"];
+        var normalBrush = (Brush)Root.Resources["NotchCardSurface"];
         MediaPanel.Background = CalendarPage.Background = tileBrush;
         FocusPanel.Background = QuickSettingsPanel.Background = tileBrush;
         FocusPanel.VerticalAlignment = overview ? VerticalAlignment.Stretch : VerticalAlignment.Center;
@@ -771,7 +833,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
         bool showMediaAudio = ShowsMedia && _mediaSnapshot?.IsPlaying == true;
         if (!showMediaAudio) ResetAudioWave(MediaWave);
         if (_expanded) ResetAudioWave(AudioWave);
-        _readings.Apply(active, showMediaAudio, ShowsDashboard && DashboardPanel.HasPrimaryMetrics,
+        _readings.Apply(active, showMediaAudio, ShowsDashboard && DashboardPanel.ShowsDiskCapacity,
             _content.WeatherLocation, PublishViewReadings, PublishSystemReadings,
             PublishBatteryReadings, PublishAudioPeak,
             usage => DashboardPanel.PublishToday(usage, _localization),
@@ -1010,8 +1072,23 @@ public sealed partial class NotchWindow : Window, INotchWindow
         var compact = CompactModules;
         var showTimer = compact.HasFlag(NotchModule.Focus) && (_focus.IsRunning || _focus.Remaining == TimeSpan.Zero);
         var showClock = compact.HasFlag(NotchModule.Clock);
-        CompactTime.Text = showTimer ? Remaining.Text : showClock ? DateTime.Now.ToString("t", CultureInfo.CurrentUICulture) : "";
-        CompactTime.Visibility = VisibilityFor(showTimer || showClock);
+        if (showTimer) CompactTime.Text = Remaining.Text;
+        else if (showClock)
+        {
+            var now = DateTime.Now;
+            var minute = now.Ticks / TimeSpan.TicksPerMinute;
+            var culture = CultureInfo.CurrentUICulture;
+            if (minute != _compactClockMinute || culture != _compactClockCulture || CompactDate.Visibility != Visibility.Visible)
+            {
+                CompactTime.Text = now.ToString("t", culture);
+                CompactDate.Text = now.ToString("ddd d MMM", culture);
+                _compactClockMinute = minute;
+                _compactClockCulture = culture;
+            }
+        }
+        else CompactTime.Text = "";
+        CompactDate.Visibility = VisibilityFor(showClock && !showTimer);
+        CompactClock.Visibility = VisibilityFor(showTimer || showClock);
         UpdateCompactHandle();
     }
 
@@ -1019,7 +1096,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
     private void UpdateCompactHandle() =>
         CompactHandle.Visibility = VisibilityFor((CompactModules & NotchReadings.SystemModules) == 0 &&
             CompactBatteries.Visibility == Visibility.Collapsed && CompactAudioVisualizer.Visibility == Visibility.Collapsed &&
-            CompactTime.Visibility == Visibility.Collapsed && CompactFpsStrip.Visibility == Visibility.Collapsed);
+            CompactClock.Visibility == Visibility.Collapsed && CompactFpsStrip.Visibility == Visibility.Collapsed);
 
     private async void UpdateMediaAsync()
     {
@@ -1213,6 +1290,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
         _shortcutLifetime.Cancel();
         _shortcutLifetime.Dispose();
         EndCompactDrag(restoreOrder: false);
+        CancelOutlineReveal();
         _animation.Stop();
         _pageAnimation?.Stop();
         _updates.Stop();

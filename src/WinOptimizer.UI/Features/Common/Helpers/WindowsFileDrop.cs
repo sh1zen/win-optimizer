@@ -58,8 +58,9 @@ internal sealed class WindowsFileDrop : IDisposable
         var drop = (nint)wParam;
         try
         {
-            if (!_target.IsLoaded || _target.XamlRoot?.CoordinateConverter is not { } coordinates ||
-                !DragQueryPoint(drop, out var point) || !ClientToScreen(window, ref point)) return 0;
+            if (!_target.IsLoaded || _target.XamlRoot?.CoordinateConverter is not { } coordinates) return 0;
+            // A nonclient DROPFILES point is already in screen coordinates.
+            if (DragQueryPoint(drop, out var point) && !ClientToScreen(window, ref point)) return 0;
             var localPoint = coordinates.ConvertScreenToLocal(point);
             if (!VisualTreeHelper.FindElementsInHostCoordinates(localPoint, _target).Any()) return 0;
 

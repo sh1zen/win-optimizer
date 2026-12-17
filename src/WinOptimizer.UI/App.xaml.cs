@@ -106,7 +106,7 @@ public partial class App : Microsoft.UI.Xaml.Application
     {
         StartupLogger.Log("App", $"[CRASH] Unhandled UI exception: {e.Exception?.Message}\n{e.Exception?.StackTrace}\nInner: {e.Exception?.InnerException?.Message}\n{e.Exception?.InnerException?.StackTrace}");
         _logService?.LogError($"Unhandled UI exception: {e.Exception?.Message}", e.Exception);
-        e.Handled = true; // Prevent crash if possible
+        // Leave unexpected UI failures to the runtime after recording the diagnostic.
     }
 
     /// <summary>

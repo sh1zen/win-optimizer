@@ -12,6 +12,7 @@ public interface IFileSystemService
 {
     // File operations
     bool FileExists(string path);
+    System.IO.Stream OpenRead(string path);
     /// <summary>Opens a seekable read stream shared with active writers and log clearing.</summary>
     System.IO.Stream OpenReadShared(string path);
     /// <summary>Acquires an exclusive file handle shared by the application and its companions.</summary>
@@ -35,6 +36,9 @@ public interface IFileSystemService
 
     // Directory operations
     bool DirectoryExists(string path);
+    IEnumerable<string> EnumerateFiles(string path, string pattern, string? excludedDirectory, CancellationToken token);
+    bool HasEntries(string path);
+    void MoveDirectory(string source, string destination);
     void CreateDirectory(string path);
     void DeleteDirectory(string path, bool recursive = false);
     string[] GetFiles(string path, string searchPattern = "*", System.IO.SearchOption searchOption = System.IO.SearchOption.TopDirectoryOnly);

@@ -15,7 +15,7 @@
 
         <!-- Top Navigation Buttons -->
         <!-- Fixed-width nav buttons use the full pane width; panel padding supplies their inset. -->
-        <ScrollViewer Padding="0" Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+        <ScrollViewer x:Name="TopScroll" Padding="0" Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
         <StackPanel x:Name="TopNavPanel"
                     Spacing="4"
                     Padding="{x:Bind NavPanelPadding, Mode=OneWay}"
@@ -130,6 +130,14 @@
                              Text="TimeMachine"
                              AutomationProperties.Name="TimeMachine"
                              NavigationTag="TimeMachine"
+                             IsCompact="{x:Bind IsCompact, Mode=OneWay}"
+                             Clicked="NavButton_Clicked"/>
+
+            <local:NavButton x:Name="TaskManagerButton"
+                             IconData="{StaticResource NavTaskManagerIcon}"
+                             Text="{x:Bind ViewModel.NavTaskManagerText, Mode=OneWay}"
+                             AutomationProperties.Name="{x:Bind ViewModel.NavTaskManagerText, Mode=OneWay}"
+                             NavigationTag="TaskManager"
                              IsCompact="{x:Bind IsCompact, Mode=OneWay}"
                              Clicked="NavButton_Clicked"/>
 

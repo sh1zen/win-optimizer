@@ -182,6 +182,9 @@ internal sealed class SignatureInput(IRecoveryVolume volume, CancellationToken c
 
     public byte[] Hash(long length)
     {
+        ct.ThrowIfCancellationRequested();
+        if (length <= _discovery.Length) return SHA256.HashData(_discovery.Span[..(int)length]);
+
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         for (long position = 0; position < length;)
         {
@@ -211,7 +214,8 @@ internal sealed class SignatureInput(IRecoveryVolume volume, CancellationToken c
 
     private sealed class Window
     {
-        public readonly byte[] Bytes = new byte[BufferSize];
+        private byte[]? _bytes;
+        public byte[] Bytes => _bytes ??= new byte[BufferSize];
         public long Position;
         public int Count;
 

@@ -171,6 +171,8 @@ public static class UIServicesExtensions
         services.AddSingleton<WinOptimizer.UI.Features.Management.ViewModels.WindowsStatusViewModel>();
         services.AddSingleton<WinOptimizer.UI.Features.Management.ViewModels.AutorunsViewModel>();
         services.AddSingleton<WinOptimizer.UI.Features.Management.ViewModels.ProcessMonitorViewModel>();
+        services.AddKeyedTransient<ISystemMonitorService>(typeof(WinOptimizer.UI.Features.Management.TaskManagerPage),
+            (_, _) => WindowsSystemMonitorService.CreatePerformanceMonitor());
         services.AddSingleton<WinOptimizer.UI.Features.Utilities.ViewModels.EnvironmentEditorViewModel>();
         services.AddSingleton<WinOptimizer.UI.Features.Utilities.ViewModels.HostsEditorViewModel>();
         services.AddSingleton<WinOptimizer.UI.Features.Utilities.ViewModels.BatteryChargeViewModel>();

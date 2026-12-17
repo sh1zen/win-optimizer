@@ -101,7 +101,22 @@ public sealed partial class NavSidebar : UserControl, INotifyPropertyChanged
     {
         this.InitializeComponent();
         InitializeNavButtonDictionary();
+        TopScroll.SizeChanged += (_, _) => RevealSelection();
+        TopNavPanel.SizeChanged += (_, _) => RevealSelection();
+    }
 
+    private void RevealSelection()
+    {
+        if (SelectedTag is not { } tag || GetButton(tag) is not { } button ||
+            button.Parent != TopNavPanel || TopScroll.ActualHeight <= 0) return;
+
+        var top = button.TransformToVisual(TopScroll).TransformPoint(default).Y;
+        var bottom = top + button.ActualHeight;
+        if (top < 0 || bottom > TopScroll.ActualHeight)
+        {
+            var delta = top < 0 ? top : bottom - TopScroll.ActualHeight;
+            TopScroll.ChangeView(null, Math.Max(0, TopScroll.VerticalOffset + delta), null, true);
+        }
     }
 
     private void InitializeNavButtonDictionary()
@@ -120,6 +135,7 @@ public sealed partial class NavSidebar : UserControl, INotifyPropertyChanged
             { "Repair", RepairButton },
             { "Customize", CustomizeButton },
             { "TimeMachine", TimeMachineButton },
+            { "TaskManager", TaskManagerButton },
             { "Functionalities", FunctionalitiesButton },
             { "AdvancedTools", AdvancedToolsButton },
             { "Settings", SettingsButton }
@@ -143,6 +159,7 @@ public sealed partial class NavSidebar : UserControl, INotifyPropertyChanged
         if (d is NavSidebar sidebar)
         {
             sidebar.UpdateSelectionState();
+            sidebar.RevealSelection();
         }
     }
 

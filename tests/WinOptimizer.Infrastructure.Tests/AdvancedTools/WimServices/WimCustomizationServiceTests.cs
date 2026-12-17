@@ -38,6 +38,18 @@ public class WimCustomizationServiceTests
             _mockDismRunner.Object);
     }
 
+    [Fact]
+    public async Task CancellationAfterExportPropagatesAndDeletesTemporaryDrivers()
+    {
+        using var cancellation = new CancellationTokenSource();
+        _mockFileSystem.Setup(fs => fs.GetTempPath()).Returns(@"C:\Temp");
+        _mockDismRunner.Setup(r => r.RunProcessWithProgressAsync("dism.exe", It.IsAny<string>(), null, cancellation.Token))
+            .Callback(() => cancellation.Cancel()).ReturnsAsync((0, ""));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            _service.AddDriversAsync(@"C:\work", cancellationToken: cancellation.Token));
+        _mockFileSystem.Verify(fs => fs.DeleteDirectory(It.Is<string>(p => p.StartsWith(@"C:\Temp\WinOptimizerDrivers_")), true), Times.Once);
+    }
+
     #region AddXmlToImageAsync
 
     [Fact]
@@ -94,6 +106,7 @@ public class WimCustomizationServiceTests
     [InlineData("<settings />")]
     [InlineData("<unattend />")]
     [InlineData("<unattend xmlns='urn:schemas-microsoft-com:unattend'>")]
+    [InlineData("<unattend xmlns='urn:schemas-microsoft-com:unattend' /><extra />")]
     public async Task AddXmlToImageAsync_InvalidAnswerFileIsRejectedBeforeWriting(string xml)
     {
         _mockFileSystem.Setup(fs => fs.FileExists(It.IsAny<string>())).Returns(true);
@@ -137,7 +150,7 @@ public class WimCustomizationServiceTests
         _mockFileSystem.Setup(fs => fs.ReadAllBytesAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(() => Task.FromResult(setup));
         _mockFileSystem.Setup(fs => fs.WriteAllBytesAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
             .Callback<string, byte[], CancellationToken>((_, bytes, _) => setup = bytes).Returns(Task.CompletedTask);
-        _mockDriverCategorizer.Setup(dc => dc.CategorizeAndCopyDrivers(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>())).Returns(1);
+        _mockDriverCategorizer.Setup(dc => dc.CategorizeAndCopyDrivers(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(1);
 
         Assert.True(await _service.AddDriversAsync(@"C:\work", @"C:\drivers"));
         Assert.True(await _service.AddDriversAsync(@"C:\work", @"C:\drivers"));
@@ -153,7 +166,7 @@ public class WimCustomizationServiceTests
     public async Task DriverSetupWriteFailureIsReportedAsFailure()
     {
         _mockFileSystem.Setup(fs => fs.DirectoryExists(It.IsAny<string>())).Returns(true);
-        _mockDriverCategorizer.Setup(dc => dc.CategorizeAndCopyDrivers(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>())).Returns(1);
+        _mockDriverCategorizer.Setup(dc => dc.CategorizeAndCopyDrivers(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(1);
         _mockFileSystem.Setup(fs => fs.WriteAllBytesAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new IOException("Setup script is read-only"));
 
@@ -181,7 +194,7 @@ public class WimCustomizationServiceTests
         // Arrange
         _mockFileSystem.Setup(fs => fs.DirectoryExists(It.IsAny<string>())).Returns(true);
         _mockDriverCategorizer.Setup(dc => dc.CategorizeAndCopyDrivers(
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Returns(0);
 
         // Act
@@ -197,7 +210,7 @@ public class WimCustomizationServiceTests
         // Arrange
         _mockFileSystem.Setup(fs => fs.DirectoryExists(It.IsAny<string>())).Returns(true);
         _mockDriverCategorizer.Setup(dc => dc.CategorizeAndCopyDrivers(
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Returns(5);
         _mockFileSystem.Setup(fs => fs.CreateDirectory(It.IsAny<string>()));
         _mockFileSystem.Setup(fs => fs.WriteAllText(It.IsAny<string>(), It.IsAny<string>()));

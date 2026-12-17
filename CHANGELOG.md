@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [v26.12.17] - 2026-12-17
+
+### Added
+
+- Add Task Manager below TimeMachine. View live CPU, memory and network readings, inspect processes, and find which tasks use a local file or folder.
+
+### Changed
+
+- Combine live performance charts, local hardware details, and Process monitor in Task Manager Overview. Open process search directly from the title bar.
+- Simplify the Process monitor toolbar. Search and sort changes apply immediately, and the process list refreshes automatically.
+- Show the local date next to the time in the compact Notch. Use desktop acrylic and translucent surfaces in the expanded Notch.
+- Add space above the Notch system meters and show uptime on the right.
+- Show GPU use as a ring in Notch. Place download and upload on one row below the meters.
+- Replace the outlined Quick access panel and dashed add tile with soft surfaces and a labeled **Add app** action.
+
+### Fixed
+
+- Keep the File usage drop area above the results and handle shell drops reported in screen coordinates.
+- Add space between the download progress ring and the title in the app update toast.
+- Prevent a black strip when switching to a taller Notch view.
+- Remove the extra borders from the selected Notch tab and toolbar edges.
+
 ## [v26.12.14] - 2026-12-14
 
 ### Added

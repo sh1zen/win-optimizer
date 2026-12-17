@@ -26,13 +26,13 @@ internal sealed class ManagementPowerShellRunner(IProcessExecutor processes, str
                 using var buffer = new MemoryStream();
                 await source.CopyToAsync(buffer, token).ConfigureAwait(false); bytes = buffer.ToArray();
             }
-            if (resource is "Startup" or "Scan-Autoruns" or "Process-Handles")
+            if (resource is "Startup" or "Scan-Autoruns")
             {
                 var text = Encoding.UTF8.GetString(bytes);
                 if (!text.StartsWith("param(", StringComparison.Ordinal) || text.IndexOf('\n') < 0)
                     throw new InvalidOperationException("Invalid embedded tool parameter contract.");
                 var helpers = AppStorageScript.Helpers + "\n";
-                if (resource is "Scan-Autoruns" or "Process-Handles")
+                if (resource == "Scan-Autoruns")
                 {
                     await using var shared = Assembly.GetExecutingAssembly().GetManifestResourceStream("WinOptimizer.Autoruns.Sysinternals-Cache.ps1")
                         ?? throw new InvalidOperationException("The Sysinternals cache implementation is missing.");
@@ -56,11 +56,16 @@ internal sealed class ManagementPowerShellRunner(IProcessExecutor processes, str
                 $"try{{$h=[Convert]::ToBase64String($s.ComputeHash($b))}}finally{{$s.Dispose()}};if($h -cne '{hash}'){{throw 'Startup script integrity check failed.'}};" +
                 $"& ([scriptblock]::Create([Text.Encoding]::UTF8.GetString($b))) -RequestBase64 '{data}'";
             var encodedLoader = Convert.ToBase64String(Encoding.Unicode.GetBytes(loader));
-            var executable = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+            var readsProcessFiles = resource == "Read-ProcessFiles";
+            var systemDirectory = readsProcessFiles && Environment.Is64BitOperatingSystem && !Environment.Is64BitProcess
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Sysnative")
+                : Environment.SystemDirectory;
+            var executable = Path.Combine(systemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
             token.ThrowIfCancellationRequested();
-            // Wait for the complete read/write unit: killing a PowerShell parent can orphan its native child.
+            // The file reader can be stopped because it owns only read-only Windows resources.
+            // Other scripts must finish their operation before releasing the temporary script.
             var result = await processes.ExecuteAsync(executable,
-                $"-NoProfile -NonInteractive -EncodedCommand {encodedLoader}", CancellationToken.None).ConfigureAwait(false);
+                $"-NoProfile -NonInteractive -EncodedCommand {encodedLoader}", readsProcessFiles ? token : CancellationToken.None).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             if (!result.Succeeded)
                 throw new UtilityOperationException(operation + " failed: " + result.StandardError.Trim());

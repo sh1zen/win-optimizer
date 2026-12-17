@@ -16,7 +16,7 @@
                 <!-- Overview Content (visible when not on detail page) -->
                 <Grid x:Name="OverviewContent">
                     <ScrollView Padding="{StaticResource ScrollContentPadding}" x:Name="OverviewScrollView" HorizontalScrollMode="Disabled">
-                        <common:UniformWrapPanel x:Name="CardGrid" Style="{StaticResource CatalogGridStyle}">
+                        <common:UniformWrapPanel x:Name="CardGrid" Style="{StaticResource CatalogGridStyle}" VerticalAlignment="Top">
                             <common:NavigationCard IsTile="True" Title="{x:Bind ViewModel.WimUtilDisplayName}" Description="{x:Bind ViewModel.WimUtilDescription}" Click="WimUtilCard_Click">
                                 <common:NavigationCard.Icon><PathIcon Data="{StaticResource WimUtilIconPath}"/></common:NavigationCard.Icon>
                             </common:NavigationCard>

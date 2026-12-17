@@ -131,6 +131,8 @@ relaunch.
 Core's `ConfigurationItem` defines `.win-optimizer` records. Application owns
 presets and load/export/execution/review through its configuration services.
 UI adapters supply app selections, pickers, dialogs and overlays.
+Configuration loading decodes file, backup and embedded inputs from streams.
+It preserves byte-order mark handling and validates the schema before review.
 Direct and reviewed imports use the same executor for settings results, verified
 Windows Apps removal outcomes and shell refresh after writes. A completed import
 can start the separately selected external-app removal.
@@ -169,10 +171,13 @@ clears individual catalogue-owned policy values through the registry service.
 `WimUtilViewModel` coordinates its steps; Infrastructure owns image/ISO operations
 and UI owns wizard presentation and file pickers. Its XML step uses the local
 Autounattend generator or a user-selected answer file; `WimCustomizationService`
-validates the answer-file XML and copies its bytes and selected drivers into the
+reads the complete answer-file XML with a forward-only reader and copies its
+original bytes and selected drivers into the
 extracted media. `WindowsSetupMedia` shares required-file validation between
 extraction and selection of existing media. Extraction owns the ISO mount through
 drive lookup and cleanup and verifies dismount before reporting completion.
+The DISM progress runner reports live lines and uses the process executor's
+captured streams for the final command output.
 Step completion is bound to media revisions, input/output paths and the current
 attempt. Extraction rejects sources inside the workspace and invalidates dependent
 steps before replacing media. XML, driver and image edits invalidate ISO evidence;
@@ -186,7 +191,7 @@ Task owners use `CompleteOwnedTask` with their captured cancellation source.
 Progress callbacks bind to the task active at creation and discard updates after
 completion or replacement, including parallel-script slots.
 `WimImageService` exports every edition and verifies the destination inventory before
-replacing the source. `DriverCategorizer` owns package-relative payload paths;
+replacing the source. `DriverCategorizer` stages complete driver packages and rolls back its own copies on failure or cancellation. It excludes the media tree from discovery and payload enumeration.
 `WimCustomizationService` integrates a returning driver script with existing
 `SetupComplete.cmd` commands. Cancellation stops owned processes and retains verified output.
 
@@ -272,8 +277,9 @@ in grouped settings lists so search filtering keeps the same card spacing.
 
 Optimize, Control, and Customize use `CatalogPageView` for the heading and
 top-aligned, scrollable card grid. `SectionPageView` supplies settings categories,
-shortcuts, and detail navigation for Optimize and Customize. Advanced Tools and
-Extensions also use the available width for their overview tiles. Extensions keeps
+shortcuts, and detail navigation for Optimize and Customize. Advanced Tools
+aligns its scrollable card grid to the top below its heading. Advanced Tools and
+Extensions use the available width for their overview tiles. Extensions keeps
 each switch on its tile and shows extension errors below the grid.
 
 ## App inventory and sorting
@@ -459,8 +465,9 @@ folder bindings until disposal. `CleanerProgressReporter` coalesces pending UI
 measurements. Scan events carry the ordered areas and completed count so the
 page can show the current area and retain completed status across coalesced
 updates. The page uses the shared task output and cancellation token.
-Privacy/junk inspection uses batches of 64 and up to four workers;
-backup copies use at most four concurrent file payloads. Completed scans publish
+Privacy and junk inventory keeps one ordered entry per candidate path.
+Inspection uses batches of 64 and up to four workers. Backup copies use at most
+four concurrent file payloads. Completed scans publish
 immutable plans; selected backup preparation must finish before any mutation.
 Failed/cancelled scans cannot supply a cleanup plan, and consumed findings cannot replay.
 Apply results retain original findings with confirmed successes and failures, including
@@ -538,12 +545,14 @@ used so restore can detect changes. Deep scan uses the same allocation maps
 to visit free cluster ranges. `SignatureFormats` validates file starts and
 boundaries. `ZipSignature` checks ZIP and ZIP64 directories and reads bounded
 package metadata to determine the document type. `SignatureRecovery` reuses
-the discovery block and keeps two read windows for format checks and hashing.
+the discovery block and allocates read windows when format checks or hashing
+need more bytes.
 It adds new entries with generated names, unknown paths, and a content digest.
 Restore verifies the digest and current cluster allocation for those entries.
 The page indexes the catalog by
 source folder and extension, filters by quality, and holds the selection
-across filters. The folder pane shows direct children. The breadcrumb opens
+across filters. Unfiltered views reuse the catalog indexes. The folder pane
+shows direct children. The breadcrumb opens
 ancestor folders and the full catalog. The file list clips scrolling rows to
 its viewport above the selection bar. The configured Desktop path comes
 from interactive user settings. Restoration reopens the source and checks volume identity,
@@ -762,7 +771,8 @@ units and propagates to process work; active synchronous native calls finish cle
 | Saved Wi-Fi | `SavedWifiService` checks account scope; `WindowsSavedWifi` enumerates native WLAN profiles and reads keys in memory. The transient `SavedWifiViewModel` owns a page-scoped snapshot, with no persistence or logging of credentials. |
 | Windows servicing | `WindowsServicingService` owns ordered health checks, repair phases, restart gates, and cancellation of the active command. `WindowsServicingBackend` owns privileges, the verification marker, and DISM/SFC process boundaries. See the [servicing guide](src/WinOptimizer.Infrastructure/Features/Management/README.md). |
 | Autoruns | `AutorunService` owns snapshot/write authority and the app's per-account sign-in task. `ApplicationStartupExecutable` checks installation protection before `IScheduledTaskService` registers the launch. `AutorunPowerShellBackend` owns native scripts and `AutorunCsvReader` validates advanced inventory. See the [autorun guide](src/WinOptimizer.Infrastructure/Features/Management/AUTORUNS.md). |
-| Process monitor | `ProcessMonitorService` owns serialized samples and selected-process resources; `WindowsProcessSource`, `WindowsProcessPorts`, `WindowsProcessFiles` and `WindowsProcessNetwork` own native boundaries. `ProcessTrafficLedger` aggregates bounded ETW totals. See the [measurement guide](src/WinOptimizer.Infrastructure/Features/Management/PROCESS-MONITOR.md). |
+| Process monitor | `ProcessMonitorViewModel` samples while its tab is active and applies search and sort changes to the current rows. `ProcessMonitorService` owns serialized samples and selected-process resources. `WindowsProcessSource`, `WindowsProcessPorts`, `WindowsProcessFiles` and `WindowsProcessNetwork` own native boundaries. `ProcessTrafficLedger` aggregates bounded ETW totals. See the [measurement guide](src/WinOptimizer.Infrastructure/Features/Management/PROCESS-MONITOR.md). |
+| Task Manager | `TaskManagerPage` owns the Overview and File usage tabs. Sidebar navigation opens Overview. Process monitor search opens the same view and focuses process search. `TaskManagerPerformance` holds the live charts and local inventory. `ProcessMonitorView` lays out the charts, process list and inspector. The File usage tab uses the shared `WindowsFileDrop` helper to receive native shell drops. `WindowsFileUsageService` validates the path, serializes scans and checks process identity before ending a task. `WindowsProcessFiles` shares the native file snapshot worker with the Process monitor. |
 
 The Stats history cache stores one chart at
 `%ProgramData%/win-optimizer/Users/<SID>/StatsHistory.json` in the protected
@@ -797,8 +807,14 @@ files. An encoded loader hashes the bytes read from disk before executing that
 same buffer; request JSON travels separately as base64 data. The runner deletes
 temporary scripts after command completion. `Sysinternals-Cache.ps1` owns
 allowlisted Microsoft tool acquisition, Authenticode validation, reparse checks
-and executable read locks for Autorunsc and Handle. Each feature guide defines its
-consent, executable, arguments and cache subdirectory.
+and executable read locks for Autorunsc. The Autoruns guide defines its consent,
+executable, arguments and cache subdirectory.
+
+The Process monitor open-file query uses the embedded `Read-ProcessFiles.ps1`
+worker. The worker reads Windows process snapshots and resolves paths under
+the current account's access rights. The runner cancels the worker on timeout
+or navigation. The service validates the process lifetime before publishing
+the snapshot.
 
 ## Desktop widget companion
 
@@ -827,8 +843,8 @@ through `IScheduledTaskService` with `NotchStartupService`.
 
 Infrastructure's `WindowsSystemMonitorService` serializes samples and calculates
 deltas through `ISystemMonitorProbe`. `WindowsSystemMonitorProbe` owns native/WMI
-reads; `HardwareMonitorSensors` owns a lazy LibreHardwareMonitor session and PawnIO
-discovery. `SystemMonitorMetric` carries typed readings across layers. Samples do
+reads; `HardwareMonitorSensors` serializes native updates and PawnIO
+discovery. Readers share one LibreHardwareMonitor computer per process. The last reader closes it after all updates finish. `SystemMonitorMetric` carries typed readings across layers. Samples do
 not overlap; new/reset counters establish baselines. Histories stay bounded in
 memory, and shutdown drains native reads before releasing handles.
 
@@ -840,7 +856,7 @@ and owns one desktop window. It reconciles the Notch logon task with the effecti
 startup choice when activation preferences change. It stores
 compact pins independently in `Extensions.Notch.PinnedModules`, defaulting to
 Clock. `Extensions.Notch.CompactOrder` stores the readout order, with one shared
-position for the clock and focus timer. Audio visualizer combines microphone
+position for the local time and date or the focus timer. Audio visualizer combines microphone
 activity and playback peaks in one compact slot. The compact window uses the
 intersection of enabled and pinned modules and previews a drag before saving the drop.
 `Extensions.Notch.SysInfo.Enabled` controls the dashboard readings as a group.
@@ -856,8 +872,12 @@ opted-in widgets during sign-in and keeps running while a widget is active.
 `NotchWindow` routes icons, navigation dots, and wheel input to the same
 enabled view selection. The expanded header centers view icons and window
 actions as one row. The dedicated Media view balances the navigation rail to
-center its artwork and controls. `NotchWindow` renders the compact clock,
-`FocusTimer`, and system meters. `Extensions.Notch.Placement` stores the outline and Windows display
+center its artwork and controls. `NotchWindow` attaches the shared acrylic
+backdrop after expansion and releases it before collapse. The compact surface
+uses a solid background. A taller view resizes the client area before revealing
+the new outline. This lets WinUI render the area before the page slides in.
+`NotchWindow` renders the compact clock, `FocusTimer`,
+and system meters. `Extensions.Notch.Placement` stores the outline and Windows display
 device. `NotchFrame` shapes and positions the native window within the active
 display's work area, with the primary display as the fallback.
 `DesktopMediaSession` reads and controls the current Windows media session
@@ -875,13 +895,11 @@ batteries and retained daily traffic while the widget is active. It reads
 Windows volume capacity separately while the primary metrics are visible. The compact
 `WindowsSystemMonitorService` keeps one counter baseline and enables GPU hardware
 reads independently. View-specific work can change without resetting those sessions.
-`NotchDashboard` displays the live CPU and RAM readings alongside the Windows
-volume capacity. It draws percentage rings on a single row with the network
-rates when the available width permits. It retains bounded GPU sensor histories
-while hidden and refreshes their curves when visible. The Notch window fits Sys info to the
-measured reading cards and leaves the view scrollable on shorter displays. The
-shared chart draws Notch samples at fixed spacing with smooth curves through
-measured points and gaps for missing data.
+`NotchDashboard` draws percentage rings for CPU, RAM, Windows volume capacity,
+and GPU load. It places download and upload together below the meters. The
+uptime column shows days, hours, and minutes on the right. The Notch window
+fits Sys info to the measured readings and leaves the view scrollable on
+shorter displays.
 `NotchBatteriesPanel` renders a scrollable card per measured battery, sharing
 the labels and charging state used by the compact badges.
 `WindowsDesktopAudio` reads Core Audio input sessions and the default playback
@@ -981,8 +999,9 @@ The shell title bar hosts `ProgramSearch` across pages. It provides search from
 the Optimize, Control, and Customize overviews. It presents results over
 the shell content with an in-app acrylic backdrop. `ProgramSearchService` builds
 the on-demand index from installed translations, registered Windows settings and
-localized tool destinations. Results use the
-active language and mode. Selecting a result records its destination in the shell
+localized tool destinations. A query keeps only enough ranked matches for the
+visible result list. Results use the active language and mode. Selecting a
+result records its destination in the shell
 journal, including category and setting details where the page supports them.
 
 `RestoreViewModel` owns configuration commands and restore-point presentation.
@@ -994,9 +1013,12 @@ threads. `ISystemBackupService` owns point creation and verification.
 ## Storage
 
 TimeMachine reuses paged `IChangeHistoryService` receipts for daily history.
+It groups receipts by date as each page arrives.
 Account-specific records carry an interactive SID and are filtered in TimeMachine.
 Opening a day searches the remaining journal pages for matching receipts and
-preserves their append order. Timeline pagination keeps its own cursor.
+preserves their append order. The view caches matching receipts until the next
+page or refresh. Each review checks recovery availability again. Timeline
+pagination keeps its own cursor.
 `TimeMachineService` reads saved snapshots for inspection, owns snapshot comparison,
 and routes selected resources to the
 registry, scheduler, preferences, Cleaner and Drivers owners. Those owners
@@ -1010,7 +1032,8 @@ metadata.
 `TimeMachineStore` owns account-scoped manifests, driver payloads, atomic
 publication, targeted snapshot deletion and expiration. `TimeMachineService`
 applies the persisted retention limit and coordinates policy changes with
-expiration. Expiration isolates unreadable manifests and logs cleanup failures.
+expiration. Listing collects retained snapshots during the same sweep.
+Expiration isolates unreadable manifests and logs cleanup failures.
 
 `AppLogEntry.Topic` stores a stable subject. `LogService.BeginTopic` scopes it to
 the current asynchronous operation; nested and concurrent flows retain independent
@@ -1057,7 +1080,7 @@ tracked installation files.
 | Cleaner and uninstall recovery | `Backups/Cleaner/<protecting account SID>`; authenticated, account-bound vault |
 | Hosts, event archives and power plans | `Backups/Hosts`, `Backups/EventLogs`, `Backups/PowerPlans` |
 | Shared app icons and WinGet exports | `Cache/Icons`, `Cache/WinGet` |
-| Optional Microsoft tools | `Tools/autoruns`, `Tools/handle`; verified Sysinternals cache |
+| Optional Microsoft tools | `Tools/autoruns` stores the verified Sysinternals cache. |
 | Persistent removal scripts | `Scripts` |
 | Windows installation customization scripts and logs | `Unattend/Scripts`, `Unattend/Logs` |
 | Installer downloads and extracted app payloads | `Downloads`, `Apps` |

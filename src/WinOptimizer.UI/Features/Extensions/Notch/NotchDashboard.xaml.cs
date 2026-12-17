@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using WinOptimizer.Core.Features.Common.Interfaces;
@@ -17,16 +18,13 @@ namespace WinOptimizer.UI.Features.Extensions.Notch;
 public sealed partial class NotchDashboard : UserControl
 {
     private const string Unavailable = "—";
-    private const double ReadingRowSpace = 90;
-    private const NotchModule PrimaryModules = NotchModule.Cpu | NotchModule.Memory | NotchModule.Traffic;
+    private const double NetworkRowSpace = 32;
+    private const NotchModule DiskCompanionModules = NotchModule.Cpu | NotchModule.Memory | NotchModule.Traffic;
     private readonly NotchMetricReading _cpu = new(RingColor(91, 163, 254));
     private readonly NotchMetricReading _memory = new(RingColor(174, 145, 255));
     private readonly NotchMetricReading _disk = new(RingColor(255, 190, 94));
-    private readonly NotchMetricReading _traffic = new();
+    private readonly NotchMetricReading _gpu = new(RingColor(100, 221, 172));
     private NotchModule _modules;
-    private NotchReadingRow[] _rows = [];
-    private NotchReadingRow? _uptime;
-    private MonitorMetricSection? _gpu;
     private NotchReadingSnapshot _snapshot = new();
     private ConnectionDailyUsage? _today;
     private DesktopDiskCapacity? _capacity;
@@ -35,13 +33,14 @@ public sealed partial class NotchDashboard : UserControl
     public NotchDashboard() => InitializeComponent();
 
     internal bool CanScroll => ReadingsScroll.ScrollableHeight > 0;
-    internal bool HasPrimaryMetrics => (_modules & PrimaryModules) != 0;
+    internal bool ShowsDiskCapacity => (_modules & DiskCompanionModules) != 0;
 
     /// <summary>Uses the measured cards, reserving space for the selected rows before the first layout.</summary>
     internal double PreferredHeight => ReadingLayout.ActualHeight > 0
         // Leave one DIP for rounding when the native window is sized in physical pixels.
         ? Math.Ceiling(ReadingLayout.ActualHeight) + 1
-        : (HasPrimaryMetrics ? 132 : 0) + Math.Ceiling(_rows.Length / (double)(int)Resources["ReadingColumns"]) * ReadingRowSpace;
+        : ReadingLayout.Padding.Top + (PrimaryReadings.Visibility == Visibility.Visible ? 132 : _modules.HasFlag(NotchModule.Uptime) ? 80 : 0) +
+            (_modules.HasFlag(NotchModule.Traffic) ? NetworkRowSpace : 0);
 
     internal event EventHandler? ReadingHeightChanged;
 
@@ -60,25 +59,21 @@ public sealed partial class NotchDashboard : UserControl
             List<NotchMetricReading> primary = [];
             if (modules.HasFlag(NotchModule.Cpu)) primary.Add(_cpu);
             if (modules.HasFlag(NotchModule.Memory)) primary.Add(_memory);
-            if (HasPrimaryMetrics) primary.Add(_disk);
-            if (modules.HasFlag(NotchModule.Traffic)) primary.Add(_traffic);
+            if (ShowsDiskCapacity) primary.Add(_disk);
+            if (modules.HasFlag(NotchModule.Gpu)) primary.Add(_gpu);
             PrimaryReadings.ItemsSource = primary;
             PrimaryReadings.Visibility = primary.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            bool showUptime = modules.HasFlag(NotchModule.Uptime);
+            UptimeReadout.Visibility = showUptime ? Visibility.Visible : Visibility.Collapsed;
+            PrimaryStrip.Visibility = primary.Count > 0 || showUptime ? Visibility.Visible : Visibility.Collapsed;
 
-            _gpu = modules.HasFlag(NotchModule.Gpu) ? _gpu ?? new(SystemMonitorMetricKind.GpuUsage, localization) : null;
-            _rows = Enum.GetValues<NotchModule>()
-                .Where(module => module is NotchModule.Gpu or NotchModule.Uptime && modules.HasFlag(module))
-                .Select(module => new NotchReadingRow(module) { Graph = module == NotchModule.Gpu ? _gpu : null }).ToArray();
-            _uptime = _rows.FirstOrDefault(row => row.Module == NotchModule.Uptime);
-            Readings.ItemsSource = _rows;
-            Readings.Visibility = _rows.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            NetworkRow.Visibility = modules.HasFlag(NotchModule.Traffic) ? Visibility.Visible : Visibility.Collapsed;
         }
         _cpu.Title = "CPU";
         _memory.Title = "RAM";
         _disk.Title = localization.GetString("Notch_Disk");
-        _traffic.Title = localization.GetString("SettingGroup_Network");
-        foreach (var row in _rows)
-            row.Title = NotchModuleOption.GetTitle(localization, row.Module);
+        _gpu.Title = "GPU";
+        NetworkTitle.Text = localization.GetString("SettingGroup_Network");
         if (_active) RefreshPresentation(localization);
     }
 
@@ -92,16 +87,15 @@ public sealed partial class NotchDashboard : UserControl
 
     private void RefreshPresentation(ILocalizationService localization)
     {
-        _gpu?.RefreshLabels();
+        RefreshUptime(localization);
         Render(localization);
         RenderDisk(localization);
     }
 
-    /// <summary>Retains history independently of view changes and updates the charts when visible.</summary>
+    /// <summary>Retains the latest sample so the meters can render it when the view opens.</summary>
     internal void PublishSystem(NotchReadingSnapshot snapshot, ILocalizationService localization)
     {
         _snapshot = snapshot;
-        _gpu?.Publish(snapshot.System?.HardwareMetrics.Where(metric => metric.Kind == SystemMonitorMetricKind.GpuUsage) ?? [], _active);
         if (_active) Render(localization);
     }
 
@@ -120,7 +114,15 @@ public sealed partial class NotchDashboard : UserControl
 
     internal void RefreshUptime(ILocalizationService localization)
     {
-        if (_uptime is not null) _uptime.Value = FormatUptime(localization);
+        if (!_modules.HasFlag(NotchModule.Uptime)) return;
+        var uptime = TimeSpan.FromMilliseconds(Environment.TickCount64);
+        UptimeDays.Text = uptime.Days.ToString("00", CultureInfo.CurrentCulture);
+        UptimeHours.Text = uptime.Hours.ToString("00", CultureInfo.CurrentCulture);
+        UptimeMinutes.Text = uptime.Minutes.ToString("00", CultureInfo.CurrentCulture);
+        var duration = uptime.Days > 0
+            ? localization.GetString("Notch_UptimeDays", uptime.Days, uptime.Hours, uptime.Minutes)
+            : localization.GetString("Notch_UptimeHours", uptime.Hours, uptime.Minutes);
+        AutomationProperties.SetName(UptimeReadout, $"{localization.GetString("Notch_Uptime")}, {duration}");
     }
 
     private void Render(ILocalizationService localization)
@@ -129,23 +131,14 @@ public sealed partial class NotchDashboard : UserControl
         _cpu.UpdatePercent(system?.CpuUsagePercent);
         _memory.UpdatePercent(_snapshot.MemoryPercent);
         _memory.Detail = _snapshot.Memory is { } memory ? Capacity(memory.Total) : Unavailable;
-        _traffic.Value = SystemMonitorReadingsViewModel.Rate(system?.DownloadBytesPerSecond);
-        _traffic.Upload = SystemMonitorReadingsViewModel.Rate(system?.UploadBytesPerSecond);
-        _traffic.DownloadLabel = $"{localization.GetString("SysMonitor_Download")} {_traffic.Value}";
-        _traffic.UploadLabel = $"{localization.GetString("SysMonitor_Upload")} {_traffic.Upload}";
-        foreach (var row in _rows)
-        {
-            row.Value = row.Module switch
-            {
-                NotchModule.Gpu => Percent(_snapshot.GpuPercent),
-                NotchModule.Uptime => FormatUptime(localization),
-                _ => throw new InvalidOperationException("The Notch dashboard cannot display this module.")
-            };
-        }
+        _gpu.UpdatePercent(_snapshot.GpuPercent);
+        if (!_modules.HasFlag(NotchModule.Traffic)) return;
+        DownloadRate.Text = SystemMonitorReadingsViewModel.Rate(system?.DownloadBytesPerSecond);
+        UploadRate.Text = SystemMonitorReadingsViewModel.Rate(system?.UploadBytesPerSecond);
+        AutomationProperties.SetName(DownloadRate, $"{localization.GetString("SysMonitor_Download")} {DownloadRate.Text}");
+        AutomationProperties.SetName(UploadRate, $"{localization.GetString("SysMonitor_Upload")} {UploadRate.Text}");
         RenderToday(localization);
     }
-
-    private static string Percent(double? value) => value is double percent ? $"{percent:0}%" : Unavailable;
 
     private static string Capacity(decimal bytes) => ByteSizeFormatter.FormatBytes(bytes, CultureInfo.CurrentCulture);
 
@@ -165,45 +158,27 @@ public sealed partial class NotchDashboard : UserControl
 
     private void RenderToday(ILocalizationService localization)
     {
+        if (!_modules.HasFlag(NotchModule.Traffic)) return;
         var total = _today is { BytesSent: decimal sent, BytesReceived: decimal received } usage &&
             usage.Date == DateOnly.FromDateTime(DateTime.Today)
             ? ByteSizeFormatter.FormatBytes(sent + received, CultureInfo.CurrentCulture) : Unavailable;
-        _traffic.Detail = localization.GetString("Notch_TrafficToday", total);
+        ToolTipService.SetToolTip(NetworkRow, localization.GetString("Notch_TrafficToday", total));
     }
 
     private static SolidColorBrush RingColor(byte red, byte green, byte blue) =>
         new(Windows.UI.Color.FromArgb(255, red, green, blue));
-
-    private static string FormatUptime(ILocalizationService localization)
-    {
-        var uptime = TimeSpan.FromMilliseconds(Environment.TickCount64);
-        return uptime.Days > 0 ? localization.GetString("Notch_UptimeDays", uptime.Days, uptime.Hours, uptime.Minutes)
-            : localization.GetString("Notch_UptimeHours", uptime.Hours, uptime.Minutes);
-    }
-}
-
-/// <summary>Retains the identity of a dashboard row while its reading and translated label change.</summary>
-public sealed partial class NotchReadingRow(NotchModule module) : ObservableObject
-{
-    internal NotchModule Module { get; } = module;
-    public IMonitorChartData? Graph { get; internal init; }
-    [ObservableProperty] public partial string Title { get; internal set; } = "";
-    [ObservableProperty] public partial string Value { get; internal set; } = "";
 }
 
 /// <summary>Holds the measurement and drawing for one item in the primary metric strip.</summary>
-public sealed partial class NotchMetricReading(Brush? ringBrush = null) : ObservableObject
+public sealed partial class NotchMetricReading(Brush ringBrush) : ObservableObject
 {
     public double Diameter => 76;
     public double StrokeWidth => 7;
-    public Brush? RingBrush { get; } = ringBrush;
+    public Brush RingBrush { get; } = ringBrush;
     private double? _percent;
     [ObservableProperty] public partial Geometry? Arc { get; private set; }
     [ObservableProperty] public partial string Title { get; internal set; } = "";
     [ObservableProperty] public partial string Value { get; internal set; } = "—";
-    [ObservableProperty] public partial string Upload { get; internal set; } = "—";
-    [ObservableProperty] public partial string DownloadLabel { get; internal set; } = "";
-    [ObservableProperty] public partial string UploadLabel { get; internal set; } = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DetailVisibility))]
     public partial string Detail { get; internal set; } = "";
     public Visibility DetailVisibility => Detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -234,23 +209,4 @@ public sealed partial class NotchMetricReading(Brush? ringBrush = null) : Observ
         geometry.Figures.Add(figure);
         return geometry;
     }
-}
-
-public sealed partial class NotchMetricTemplateSelector : DataTemplateSelector
-{
-    public DataTemplate RingTemplate { get; set; } = null!;
-    public DataTemplate NetworkTemplate { get; set; } = null!;
-
-    protected override DataTemplate SelectTemplateCore(object item, DependencyObject container) =>
-        item is NotchMetricReading { RingBrush: not null } ? RingTemplate : NetworkTemplate;
-}
-
-/// <summary>Selects a plot card for readings with a sensor history.</summary>
-public sealed partial class NotchReadingTemplateSelector : DataTemplateSelector
-{
-    public DataTemplate TextTemplate { get; set; } = null!;
-    public DataTemplate GraphTemplate { get; set; } = null!;
-
-    protected override DataTemplate SelectTemplateCore(object item, DependencyObject container) =>
-        item is NotchReadingRow { Graph: not null } ? GraphTemplate : TextTemplate;
 }

@@ -326,8 +326,7 @@ public sealed class CleanerFileScanner(ICleanerRegistrySessions accounts, IAppxP
         List<CleanerFinding> findings = [];
         var scanTime = DateTime.UtcNow;
         var cutoff = area == CleanerArea.JunkFiles ? scanTime.AddDays(-options.MinimumAgeDays) : scanTime;
-        HashSet<string> visited = new(StringComparer.OrdinalIgnoreCase);
-        List<(Source Source, string Path)> candidates = [];
+        var candidates = new OrderedDictionary<string, Source>(StringComparer.OrdinalIgnoreCase);
         progress?.Report(new($"Cleaner_{area}", 0, 0));
         foreach (var root in roots.Where(root => !string.IsNullOrWhiteSpace(root.Path)))
         {
@@ -347,8 +346,8 @@ public sealed class CleanerFileScanner(ICleanerRegistrySessions accounts, IAppxP
                 foreach (var path in files)
                 {
                     ct.ThrowIfCancellationRequested();
-                    if (root.Shortcuts && !path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || !visited.Add(path)) continue;
-                    candidates.Add((root, path));
+                    if (root.Shortcuts && !path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ||
+                        !candidates.TryAdd(path, root)) continue;
                     if (candidates.Count % 256 == 0) progress?.Report(new($"Cleaner_{area}", candidates.Count, 0));
                 }
             }
@@ -388,24 +387,23 @@ public sealed class CleanerFileScanner(ICleanerRegistrySessions accounts, IAppxP
         {
             ct.ThrowIfCancellationRequested();
             ref var inspection = ref inspections[index % batchSize];
-            var candidate = candidates[index];
-            var path = candidate.Path;
+            var (path, source) = candidates.GetAt(index);
             try
             {
-                CleanerPaths.ValidateDescendant(candidate.Source.Path, path);
+                CleanerPaths.ValidateDescendant(source.Path, path);
                 var info = new FileInfo(path);
                 // Junk inventory includes protected recent files; privacy retains its scan-time filter.
                 if (area == CleanerArea.Privacy && (info.LastWriteTimeUtc > cutoff || info.LastAccessTimeUtc > scanTime)) return;
                 string? target = null;
                 if (area == CleanerArea.Shortcuts)
                 {
-                    using var account = accounts.Open(candidate.Source.Profile?.AccountSid);
+                    using var account = accounts.Open(source.Profile?.AccountSid);
                     target = ReadShortcut(path, account);
                     if (string.IsNullOrEmpty(target) || !CleanerPaths.IsMissingLocalFile(target)) return;
                 }
-                var evidence = new CleanerFileTarget(candidate.Source.Path, path, info.Length, info.LastWriteTimeUtc, scanTime, target)
-                    { Profile = candidate.Source.Profile };
-                var unavailableReason = candidate.Source.UnavailableReason;
+                var evidence = new CleanerFileTarget(source.Path, path, info.Length, info.LastWriteTimeUtc, scanTime, target)
+                    { Profile = source.Profile };
+                var unavailableReason = source.UnavailableReason;
                 if (area == CleanerArea.JunkFiles)
                 {
                     if (info.LastWriteTimeUtc > scanTime || info.LastAccessTimeUtc > scanTime)
@@ -423,7 +421,7 @@ public sealed class CleanerFileScanner(ICleanerRegistrySessions accounts, IAppxP
                         inspection.Notice = $"{path}: {ex.Message}";
                     }
                 }
-                inspection.Finding = new(Guid.NewGuid(), area, candidate.Source.LabelKey, path, info.Length, unavailableReason is null, evidence)
+                inspection.Finding = new(Guid.NewGuid(), area, source.LabelKey, path, info.Length, unavailableReason is null, evidence)
                     { UnavailableReason = unavailableReason };
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or System.ComponentModel.Win32Exception)

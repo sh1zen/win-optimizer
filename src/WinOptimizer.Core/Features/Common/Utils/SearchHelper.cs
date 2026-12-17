@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace WinOptimizer.Core.Features.Common.Utils;
 
 public static class SearchHelper
@@ -15,18 +17,37 @@ public static class SearchHelper
         public bool Matches(ReadOnlySpan<string?> fields)
         {
             if (_terms is null) return true;
-            foreach (var term in _terms)
+            Span<bool> matched = _terms.Length <= 128 ? stackalloc bool[_terms.Length] : new bool[_terms.Length];
+            matched.Clear();
+            int remaining = _terms.Length;
+            foreach (var field in fields)
             {
-                var matched = false;
-                foreach (var field in fields)
-                {
-                    if (field?.ToLowerInvariant().Contains(term) != true) continue;
-                    matched = true;
-                    break;
-                }
-                if (!matched) return false;
+                if (string.IsNullOrEmpty(field)) continue;
+                MatchField(field, _terms, matched, ref remaining);
+                if (remaining == 0) return true;
             }
-            return true;
+            return remaining == 0;
+        }
+
+        private static void MatchField(string field, string[] terms, Span<bool> matched, ref int remaining)
+        {
+            char[]? rented = null;
+            Span<char> lowercase = field.Length <= 256 ? stackalloc char[field.Length]
+                : (rented = ArrayPool<char>.Shared.Rent(field.Length)).AsSpan(0, field.Length);
+            try
+            {
+                var written = field.AsSpan().ToLowerInvariant(lowercase);
+                for (int i = 0; i < terms.Length; i++)
+                {
+                    if (matched[i] || !lowercase[..written].Contains(terms[i].AsSpan(), StringComparison.Ordinal)) continue;
+                    matched[i] = true;
+                    remaining--;
+                }
+            }
+            finally
+            {
+                if (rented is not null) ArrayPool<char>.Shared.Return(rented);
+            }
         }
     }
 }

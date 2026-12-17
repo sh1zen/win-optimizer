@@ -34,24 +34,15 @@ public class DriverCategorizer(ILogService logService, IFileSystemService fileSy
             var fileContent = fileSystemService.ReadAllText(infPath, Encoding.UTF8);
 
             using var reader = new StringReader(fileContent);
-            string? line;
-            while ((line = reader.ReadLine()) != null)
+            bool version = false;
+            while (reader.ReadLine() is { } line)
             {
-                var trimmedLine = line.Trim();
-
-                if (trimmedLine.StartsWith("Class", StringComparison.OrdinalIgnoreCase) && trimmedLine.Contains("="))
-                {
-                    var parts = trimmedLine.Split('=');
-                    if (parts.Length >= 2)
-                    {
-                        var className = parts[1].Trim();
-                        if (StorageClasses.Contains(className))
-                        {
-                            logService.LogInformation($"Storage driver detected (class={className}): {fileSystemService.GetFileName(infPath)}");
-                            return true;
-                        }
-                    }
-                }
+                var text = line.Split(';', 2)[0].Trim();
+                if (text.StartsWith('['))
+                    version = text.Equals("[Version]", StringComparison.OrdinalIgnoreCase);
+                else if (version && text.IndexOf('=') is > 0 and var separator &&
+                    text[..separator].Trim().Equals("Class", StringComparison.OrdinalIgnoreCase))
+                    return StorageClasses.Contains(text[(separator + 1)..].Trim().Trim('"'));
             }
 
             return false;
@@ -67,91 +58,82 @@ public class DriverCategorizer(ILogService logService, IFileSystemService fileSy
         string sourceDirectory,
         string winpeDriverPath,
         string oemDriverPath,
-        string? workingDirectoryToExclude = null)
+        string? workingDirectoryToExclude = null,
+        CancellationToken cancellationToken = default)
     {
-        var infFiles = fileSystemService.GetFiles(sourceDirectory, "*.inf", SearchOption.AllDirectories);
-
-        if (infFiles.Length == 0)
+        var packages = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        int excluded = 0;
+        foreach (var inf in fileSystemService.EnumerateFiles(sourceDirectory, "*.inf", workingDirectoryToExclude, cancellationToken))
         {
-            logService.LogWarning($"No .inf files found in: {sourceDirectory}");
-            return 0;
-        }
-
-        var validInfFiles = infFiles;
-
-        if (!string.IsNullOrEmpty(workingDirectoryToExclude))
-        {
-            validInfFiles = infFiles
-                .Where(inf => !inf.StartsWith(workingDirectoryToExclude, StringComparison.OrdinalIgnoreCase))
-                .ToArray();
-
-            int excludedCount = infFiles.Length - validInfFiles.Length;
-            if (excludedCount > 0)
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!string.IsNullOrEmpty(workingDirectoryToExclude))
             {
-                logService.LogInformation($"Excluded {excludedCount} driver(s) from working directory");
-            }
-        }
-
-        if (validInfFiles.Length == 0)
-        {
-            logService.LogWarning("No valid drivers found after filtering");
-            return 0;
-        }
-
-        logService.LogInformation($"Found {validInfFiles.Length} driver(s) to categorize");
-        int copiedCount = 0;
-        var processedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var infFile in validInfFiles)
-        {
-            try
-            {
-                var sourceDir = fileSystemService.GetDirectoryName(infFile)!;
-
-                if (processedFolders.Contains(sourceDir))
+                var relative = Path.GetRelativePath(workingDirectoryToExclude, inf);
+                if (!Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(@"..\", StringComparison.Ordinal))
+                {
+                    excluded++;
                     continue;
-
-                processedFolders.Add(sourceDir);
-
-                var isStorage = IsStorageDriver(infFile);
-                var targetBase = isStorage ? winpeDriverPath : oemDriverPath;
-
-                var folderName = fileSystemService.GetFileName(sourceDir);
-                var targetDirectory = fileSystemService.CombinePath(targetBase, folderName);
-
-                int counter = 1;
-                while (fileSystemService.DirectoryExists(targetDirectory) && counter < 100)
-                {
-                    targetDirectory = fileSystemService.CombinePath(targetBase, $"{folderName}_{counter}");
-                    counter++;
                 }
-
-                fileSystemService.CreateDirectory(targetDirectory);
-                var createdDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { targetDirectory };
-
-                // A driver package can reference architecture-specific payload directories.
-                foreach (var file in fileSystemService.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
-                {
-                    var relative = Path.GetRelativePath(sourceDir, file);
-                    if (Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith("..\\", StringComparison.Ordinal))
-                        throw new IOException("A driver payload is outside its package directory.");
-                    var targetFile = fileSystemService.CombinePath(targetDirectory, relative);
-                    var parent = Path.GetDirectoryName(targetFile)!;
-                    if (createdDirectories.Add(parent))
-                        fileSystemService.CreateDirectory(parent);
-                    fileSystemService.CopyFile(file, targetFile, overwrite: true);
-                }
-
-                copiedCount++;
-                logService.LogInformation($"Copied driver: {folderName}");
             }
-            catch (Exception ex)
-            {
-                logService.LogError($"Failed to copy driver {fileSystemService.GetFileName(infFile)}: {ex.Message}", ex);
-            }
+            var directory = fileSystemService.GetDirectoryName(inf)!;
+            packages[directory] = packages.GetValueOrDefault(directory) || IsStorageDriver(inf);
+        }
+        if (excluded > 0) logService.LogInformation($"Excluded {excluded} driver(s) from working directory");
+        if (packages.Count == 0)
+        {
+            logService.LogWarning(excluded > 0 ? "No valid drivers found after filtering" : $"No .inf files found in: {sourceDirectory}");
+            return 0;
         }
 
-        return copiedCount;
-    }
+        var completed = new List<string>();
+        try
+        {
+            foreach (var (source, storage) in packages)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var root = storage ? winpeDriverPath : oemDriverPath;
+                var name = fileSystemService.GetFileName(source);
+                var target = Path.Combine(root, name);
+                for (int suffix = 1; fileSystemService.DirectoryExists(target) || fileSystemService.FileExists(target); suffix++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    target = Path.Combine(root, $"{name}_{suffix}");
+                }
 
+                // Publish only complete packages. MoveDirectory fails if another writer took the name.
+                var staging = Path.Combine(root, $".driver-{Guid.NewGuid():N}");
+                fileSystemService.CreateDirectory(staging);
+                completed.Add(staging);
+                var hasInf = false;
+                foreach (var file in fileSystemService.EnumerateFiles(source, "*", workingDirectoryToExclude, cancellationToken))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var relative = Path.GetRelativePath(source, file);
+                    if (Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith(@"..\", StringComparison.Ordinal))
+                        throw new IOException("A driver payload is outside its package directory.");
+                    var destination = Path.Combine(staging, relative);
+                    var parent = Path.GetDirectoryName(destination)!;
+                    if (parent != staging) fileSystemService.CreateDirectory(parent);
+                    fileSystemService.CopyFile(file, destination, overwrite: false);
+                    hasInf |= Path.GetExtension(relative).Equals(".inf", StringComparison.OrdinalIgnoreCase);
+                }
+                if (!hasInf) throw new IOException($"No INF file remains in {source}.");
+                cancellationToken.ThrowIfCancellationRequested();
+                fileSystemService.MoveDirectory(staging, target);
+                completed[^1] = target;
+            }
+            return completed.Count;
+        }
+        catch (Exception ex)
+        {
+            foreach (var directory in completed)
+            {
+                try { fileSystemService.DeleteDirectory(directory, recursive: true); }
+                catch (Exception cleanup) { logService.LogError($"Could not remove driver folder {directory}", cleanup); }
+            }
+            if (ex is OperationCanceledException) throw;
+            logService.LogError($"Failed to copy driver package: {ex.Message}", ex);
+            return 0;
+        }
+    }
 }

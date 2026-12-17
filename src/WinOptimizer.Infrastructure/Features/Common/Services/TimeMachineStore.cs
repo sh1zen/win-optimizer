@@ -90,6 +90,19 @@ public sealed class TimeMachineStore(IInteractiveUserService user, TimeProvider 
         }
     }
 
+    internal IReadOnlyList<TimeMachineSnapshot> PruneAndListSnapshots(int days)
+    {
+        lock (_gate)
+        {
+            var snapshots = new List<TimeMachineSnapshot>();
+            PruneEntries<TimeMachineSnapshot>("Snapshots", days, snapshot => snapshot.CreatedUtc, snapshots);
+            try { PruneEntries<TimeMachineUndo>("Changes", days, undo => undo.CreatedUtc); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            { log.LogWarning($"TimeMachine retention: {ex.Message}"); }
+            return snapshots.OrderByDescending(snapshot => snapshot.CreatedUtc).ToArray();
+        }
+    }
+
     /// <summary>Isolates damaged manifests and keeps them available for recovery diagnostics.</summary>
     private bool ReadForSweep<T>(string entry, out T? value, bool reportErrors = false) where T : class
     {
@@ -106,7 +119,8 @@ public sealed class TimeMachineStore(IInteractiveUserService user, TimeProvider 
         }
     }
 
-    private void PruneEntries<T>(string kind, int days, Func<T, DateTimeOffset> createdUtc) where T : class
+    private void PruneEntries<T>(string kind, int days, Func<T, DateTimeOffset> createdUtc,
+        List<T>? retained = null) where T : class
     {
         foreach (var entry in Entries(kind).ToArray())
         {
@@ -115,6 +129,8 @@ public sealed class TimeMachineStore(IInteractiveUserService user, TimeProvider 
             {
                 if (Expired(value is null ? Directory.GetLastWriteTimeUtc(entry) : createdUtc(value), days))
                     DeleteEntry(entry);
+                else if (value is not null)
+                    retained?.Add(value);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             {

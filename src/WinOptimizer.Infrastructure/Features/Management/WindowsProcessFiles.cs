@@ -1,6 +1,3 @@
-using WinOptimizer.Core.Features.Common.Constants;
-using Microsoft.VisualBasic.FileIO;
-using System.Globalization;
 using System.Text.Json;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Management;
@@ -8,52 +5,75 @@ using WinOptimizer.Core.Features.Utilities;
 
 namespace WinOptimizer.Infrastructure.Features.Management;
 
-/// <summary>Reads Microsoft Handle's file-only CSV and keeps only the selected PID's records.</summary>
+/// <summary>Reads selected-process file snapshots and supplies the separate path search.</summary>
 internal sealed class WindowsProcessFiles(IProcessExecutor processes, string? temporaryDirectory = null) : IProcessOpenFileSource
 {
     private readonly ManagementPowerShellRunner _shell = new(processes, temporaryDirectory);
-    public async Task<ProcessFileSnapshot> ReadAsync(ProcessIdentity identity, bool acceptLicense, CancellationToken token)
+    public async Task<ProcessFileSnapshot> ReadAsync(ProcessIdentity identity, CancellationToken token)
     {
-        var output = await _shell.RunAsync("Process-Handles", new
-        {
-            AcceptLicense = acceptLicense, identity.Pid,
-            ToolDirectory = Path.Combine(AppDataPaths.Tools, "handle")
-        }, token, "Open-file query").ConfigureAwait(false);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(15));
         try
         {
-            var data = JsonSerializer.Deserialize<HandleOutput>(output, new JsonSerializerOptions { RespectRequiredConstructorParameters = true })
-                ?? throw new JsonException("Missing Handle output.");
-            if (data.Csv == null || data.Diagnostic == null) throw new JsonException("Incomplete Handle output.");
-            return new(identity, DateTimeOffset.Now, Parse(data.Csv, identity.Pid), data.Diagnostic);
+            var output = await _shell.RunAsync("Read-ProcessFiles", new { identity.Pid, identity.StartedAtUtcTicks },
+                deadline.Token, "Open-file query").ConfigureAwait(false);
+            return ParseSnapshot(output, identity);
         }
-        catch (JsonException ex) { throw new UtilityOperationException("Microsoft Handle returned an invalid response.", ex); }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested && deadline.IsCancellationRequested)
+        {
+            throw new UtilityOperationException("Windows did not finish reading the open files in time. Try again.");
+        }
     }
 
-    internal static IReadOnlyList<ProcessOpenFile> Parse(string csv, int pid)
+    internal static ProcessFileSnapshot ParseSnapshot(string output, ProcessIdentity identity)
     {
-        using var parser = new TextFieldParser(new StringReader(csv.TrimStart('\uFEFF'))) { TextFieldType = FieldType.Delimited, HasFieldsEnclosedInQuotes = true };
-        parser.SetDelimiters(",");
         try
         {
-            var header = parser.ReadFields() ?? throw new FormatException("Missing Handle CSV header.");
-            var columns = header.Select((name, index) => (name, index)).ToDictionary(item => item.name, item => item.index, StringComparer.OrdinalIgnoreCase);
-            foreach (var name in new[] { "Process", "PID", "Type", "Handle", "Name" })
-                if (!columns.ContainsKey(name)) throw new FormatException("Missing Handle column: " + name);
-            var result = new List<ProcessOpenFile>();
-            while (!parser.EndOfData)
-            {
-                var fields = parser.ReadFields() ?? throw new FormatException("Missing Handle CSV record.");
-                if (fields.Length != header.Length) throw new FormatException("Incomplete Handle CSV record.");
-                if (!int.TryParse(fields[columns["PID"]], NumberStyles.None, CultureInfo.InvariantCulture, out var owner)) throw new FormatException("Invalid Handle PID.");
-                if (owner != pid) continue;
-                if (!fields[columns["Type"]].Equals("File", StringComparison.OrdinalIgnoreCase)) continue;
-                result.Add(new(fields[columns["Handle"]], fields[columns["Type"]], fields[columns["Name"]]));
-            }
-            return result;
+            var data = JsonSerializer.Deserialize<NativeOutput>(output, new JsonSerializerOptions { RespectRequiredConstructorParameters = true });
+            if (data?.Files == null || data.Diagnostic == null || data.Files.Any(file =>
+                file == null || file.ObjectType != "File" || string.IsNullOrEmpty(file.Handle) || string.IsNullOrEmpty(file.Path)))
+                throw new JsonException("Incomplete file snapshot.");
+            return new(identity, DateTimeOffset.Now, data.Files, data.Diagnostic);
         }
-        catch (Exception ex) when (ex is FormatException or MalformedLineException or ArgumentException)
-        { throw new UtilityOperationException("Microsoft Handle returned unsupported file-reference output.", ex); }
+        catch (JsonException ex) { throw new UtilityOperationException("Windows returned an invalid open-file snapshot.", ex); }
     }
 
-    private sealed record HandleOutput(string Csv, string Diagnostic);
+    private sealed record NativeOutput(ProcessOpenFile[] Files, string Diagnostic);
+
+    internal async Task<UsageOutput> FindAsync(string path, bool folder, CancellationToken token)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(25));
+        try
+        {
+            var output = await _shell.RunAsync("Read-ProcessFiles", new { Path = path, Folder = folder },
+                deadline.Token, "File usage scan").ConfigureAwait(false);
+            return ParseUsage(output);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested && deadline.IsCancellationRequested)
+        {
+            throw new UtilityOperationException("Windows did not finish checking file usage in time. Try again.");
+        }
+    }
+
+    internal static UsageOutput ParseUsage(string output)
+    {
+        try
+        {
+            var data = JsonSerializer.Deserialize<UsageOutput>(output,
+                new JsonSerializerOptions { RespectRequiredConstructorParameters = true });
+            if (data?.Processes is null || data.HandlesChecked < 0 || data.UnavailableProcesses < 0 ||
+                data.UnavailablePaths < 0 || data.Processes.Any(process =>
+                    process is null || process.Pid <= 0 || process.StartedAtUtcTicks <= 0 ||
+                    string.IsNullOrWhiteSpace(process.Name) || process.Files is not { Length: > 0 } ||
+                    process.Files.Any(file => file is null || file.ObjectType != "File" ||
+                        string.IsNullOrEmpty(file.Handle) || string.IsNullOrEmpty(file.Path))))
+                throw new JsonException("Incomplete file usage scan.");
+            return data;
+        }
+        catch (JsonException ex) { throw new UtilityOperationException("Windows returned an invalid file usage scan.", ex); }
+    }
+
+    internal sealed record UsageOutput(UsageProcess[] Processes, long HandlesChecked, int UnavailableProcesses, int UnavailablePaths);
+    internal sealed record UsageProcess(int Pid, long StartedAtUtcTicks, string Name, ProcessOpenFile[] Files);
 }

@@ -13,8 +13,10 @@ namespace WinOptimizer.UI.Features.TimeMachine;
 public sealed partial class TimeMachineViewModel(TimeMachineService service, ILocalizationService localization,
     IDialogService dialogs, ITaskProgressService tasks, ILogService log) : ObservableObject
 {
-    private readonly List<ChangeHistoryEntry> _history = [];
+    private readonly SortedDictionary<DateOnly, List<ChangeHistoryEntry>> _history =
+        new(Comparer<DateOnly>.Create((left, right) => right.CompareTo(left)));
     private readonly Dictionary<DateOnly, int> _reviewedDayCounts = [];
+    private readonly Dictionary<DateOnly, (IReadOnlyList<ChangeHistoryEntry> Entries, int Unreadable)> _remainders = [];
     private long? _offset;
     private int _unreadable;
     private CancellationTokenSource? _work;
@@ -217,7 +219,13 @@ public sealed partial class TimeMachineViewModel(TimeMachineService service, ILo
 
     private void AddPage(TimeMachineHistoryPage page)
     {
-        _history.AddRange(page.Entries);
+        foreach (var entry in page.Entries)
+        {
+            var date = TimeMachineService.GetHistoryDay(entry);
+            if (!_history.TryGetValue(date, out var day)) _history.Add(date, day = []);
+            day.Add(entry);
+        }
+        _remainders.Clear();
         _offset = page.NextOffset;
         _unreadable += page.UnreadableEntries;
         HasMore = _offset is not null;
@@ -226,18 +234,22 @@ public sealed partial class TimeMachineViewModel(TimeMachineService service, ILo
     private void PublishDays()
     {
         Days.Clear();
-        foreach (var group in _history.GroupBy(TimeMachineService.GetHistoryDay).OrderByDescending(x => x.Key))
-            Days.Add(DescribeDay(group.Key, _reviewedDayCounts.GetValueOrDefault(group.Key, group.Count())));
+        foreach (var (date, receipts) in _history)
+            Days.Add(DescribeDay(date, _reviewedDayCounts.GetValueOrDefault(date, receipts.Count)));
     }
 
     private async Task LoadDayAsync(DateOnly date, CancellationToken ct)
     {
         // Keep the timeline cursor for Load More and collect only the day being reviewed.
-        var receipts = _history.Where(entry => TimeMachineService.GetHistoryDay(entry) == date).ToList();
+        var receipts = _history.TryGetValue(date, out var loaded) ? new List<ChangeHistoryEntry>(loaded) : [];
         var unreadable = _unreadable;
         if (_offset is { } offset)
         {
-            var older = await service.ReadHistoryDayRemainderAsync(date, offset, ct);
+            if (!_remainders.TryGetValue(date, out var older))
+            {
+                older = await service.ReadHistoryDayRemainderAsync(date, offset, ct);
+                _remainders.Add(date, older);
+            }
             receipts.AddRange(older.Entries);
             unreadable += older.Unreadable;
         }
@@ -310,8 +322,8 @@ public sealed partial class TimeMachineViewModel(TimeMachineService service, ILo
     private string FormatSummary(int count, int unavailable) =>
         string.Format(CultureInfo.CurrentCulture, Text("TimeMachine_Result"), count, unavailable);
 
-    private void ShowHistoryStatus() => Status = _history.Count == 0 ? Text("Logs_Empty")
-        : _unreadable > 0 ? FormatSummary(_history.Count, _unreadable) : "";
+    private void ShowHistoryStatus() => Status = _history.Count == 0 && _unreadable == 0 ? Text("Logs_Empty")
+        : _unreadable > 0 ? FormatSummary(_history.Values.Sum(receipts => receipts.Count), _unreadable) : "";
 
     /// <summary>Refreshes the review when possible while keeping completed writes visible.</summary>
     private async Task RefreshAfterRestoreAsync(TimeMachineRestoreBatch batch, Func<Task> refresh, CancellationToken ct)

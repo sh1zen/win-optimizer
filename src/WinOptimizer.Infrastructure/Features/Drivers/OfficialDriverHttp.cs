@@ -81,9 +81,13 @@ internal sealed class OfficialDriverHttp(HttpClient client, string? cacheDirecto
             else
             {
                 response.EnsureSuccessStatusCode();
-                using var buffer = new MemoryStream();
-                await CopyAsync(response, buffer, 32L * 1024 * 1024, ct).ConfigureAwait(false);
-                refreshed = new(now, response.Headers.ETag?.ToString(), response.Content.Headers.LastModified, buffer.ToArray());
+                const int metadataLimit = 32 * 1024 * 1024;
+                var contentLength = response.Content.Headers.ContentLength;
+                using var buffer = new MemoryStream(contentLength is > 0 and <= metadataLimit ? (int)contentLength.Value : 0);
+                await CopyAsync(response, buffer, metadataLimit, ct).ConfigureAwait(false);
+                var body = buffer.TryGetBuffer(out var bytes) && bytes.Array is { } storage && storage.Length == bytes.Count
+                    ? storage : buffer.ToArray();
+                refreshed = new(now, response.Headers.ETag?.ToString(), response.Content.Headers.LastModified, body);
                 if (IsChallenge(refreshed.Body))
                 {
                     var reason = $"{url.Host} blocked automated access or requires a CAPTCHA.";

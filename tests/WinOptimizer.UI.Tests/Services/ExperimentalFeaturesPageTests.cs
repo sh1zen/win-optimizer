@@ -41,11 +41,20 @@ public sealed class ExperimentalFeaturesPageTests
             window.Activate();
             await RenderAsync(frame);
             var scale = frame.XamlRoot.RasterizationScale;
-            window.AppWindow.ResizeClient(new SizeInt32((int)(1200 * scale), (int)(800 * scale)));
             var overview = Assert.IsType<AdvancedToolsPage>(frame.Content);
-            Assert.Equal("Nav_AdvancedTools", VisibleHeadings(overview).Single().Title);
+            var heading = Assert.Single(VisibleHeadings(overview));
+            Assert.Equal("Nav_AdvancedTools", heading.Title);
             var cards = Descendants<NavigationCard>(overview).ToArray();
             Assert.NotEmpty(cards);
+            var cardSpacing = (double)Microsoft.UI.Xaml.Application.Current.Resources["PageCardSpacing"];
+            foreach (var width in new[] { 540, 1200 })
+            {
+                window.AppWindow.ResizeClient(new SizeInt32((int)(width * scale), (int)(800 * scale)));
+                await RenderAsync(frame);
+                var firstCardY = cards[0].TransformToVisual(heading).TransformPoint(default).Y;
+                Assert.InRange(Math.Abs(firstCardY - heading.ActualHeight - cardSpacing), 0, 1);
+            }
+
             Assert.All(cards, card =>
             {
                 var icon = Assert.IsType<PathIcon>(card.Icon);

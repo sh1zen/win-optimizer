@@ -8,7 +8,7 @@ using Windows.UI.ViewManagement;
 namespace WinOptimizer.UI.Features.Common.Resources;
 
 /// <summary>Applies themed desktop acrylic behind a XAML window and owns its native controller.</summary>
-internal sealed partial class TintedDesktopBackdrop(float tintOpacity, Func<bool, Color> tintForTheme) : SystemBackdrop
+internal sealed partial class TintedDesktopBackdrop(float tintOpacity, Func<bool, Color> tintForTheme, bool keepInputActive = false) : SystemBackdrop
 {
     private DesktopAcrylicController? _controller;
     private float _tintOpacity = tintOpacity;
@@ -28,7 +28,7 @@ internal sealed partial class TintedDesktopBackdrop(float tintOpacity, Func<bool
         base.OnTargetConnected(connectedTarget, xamlRoot);
         var configuration = GetDefaultSystemBackdropConfiguration(connectedTarget, xamlRoot);
         _controller = new DesktopAcrylicController { TintOpacity = TintOpacity, LuminosityOpacity = 0 };
-        ApplyTheme(configuration, xamlRoot);
+        ApplyConfiguration(configuration, xamlRoot);
         _controller.SetSystemBackdropConfiguration(configuration);
         _controller.AddSystemBackdropTarget(connectedTarget);
     }
@@ -36,12 +36,13 @@ internal sealed partial class TintedDesktopBackdrop(float tintOpacity, Func<bool
     protected override void OnDefaultSystemBackdropConfigurationChanged(ICompositionSupportsSystemBackdrop target, XamlRoot xamlRoot)
     {
         base.OnDefaultSystemBackdropConfigurationChanged(target, xamlRoot);
-        ApplyTheme(GetDefaultSystemBackdropConfiguration(target, xamlRoot), xamlRoot);
+        ApplyConfiguration(GetDefaultSystemBackdropConfiguration(target, xamlRoot), xamlRoot);
     }
 
-    private void ApplyTheme(SystemBackdropConfiguration configuration, XamlRoot xamlRoot)
+    private void ApplyConfiguration(SystemBackdropConfiguration configuration, XamlRoot xamlRoot)
     {
         if (_controller is not { } controller) return;
+        if (keepInputActive && !configuration.IsInputActive) configuration.IsInputActive = true;
         bool dark = configuration.Theme == SystemBackdropTheme.Dark ||
             configuration.Theme == SystemBackdropTheme.Default && xamlRoot.Content is FrameworkElement { ActualTheme: ElementTheme.Dark };
         var tint = tintForTheme(dark);

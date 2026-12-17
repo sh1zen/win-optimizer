@@ -20,8 +20,6 @@ public sealed class ManagementViewModel : ObservableObject, IDisposable
     public string BatteryDescription => _localization.GetString("Utilities_BatteryDescription");
     public string AutorunsDisplayName => _localization.GetString("Autoruns_Title");
     public string AutorunsDescription => _localization.GetString("Autoruns_TitleDescription");
-    public string ProcessMonitorDisplayName => _localization.GetString("ProcessMonitor_Title");
-    public string ProcessMonitorDescription => _localization.GetString("ProcessMonitor_TitleDescription");
 
     public ManagementViewModel(ILocalizationService localization, IDispatcherService dispatcher)
     {

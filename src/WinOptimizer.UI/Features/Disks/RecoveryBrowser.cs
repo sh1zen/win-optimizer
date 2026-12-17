@@ -49,7 +49,7 @@ internal sealed class RecoveryBrowser
 
     public IReadOnlyList<string> Children(string path) => _foldersByParent.GetValueOrDefault(path) ?? [];
 
-    public DiskRecoveryItem[] Match(string? folder, bool unknown, string? extension, DiskRecoveryQuality? quality, string query,
+    public IReadOnlyList<DiskRecoveryItem> Match(string? folder, bool unknown, string? extension, DiskRecoveryQuality? quality, string query,
         CancellationToken ct)
     {
         query = query.Trim().Replace('/', '\\').TrimStart('\\');
@@ -59,6 +59,11 @@ internal sealed class RecoveryBrowser
         var prefix = folder is { Length: > 0 } ? folder + "\\" : folder;
         var scope = unknown ? _unknown : folder is null || query.Length != 0 ? _files :
             _filesByFolder.GetValueOrDefault(folder) ?? [];
+        if (query.Length == 0 && extension is null && quality is null)
+        {
+            ct.ThrowIfCancellationRequested();
+            return scope;
+        }
         var result = new List<DiskRecoveryItem>();
         foreach (var file in scope)
         {
@@ -84,7 +89,7 @@ internal sealed class RecoveryBrowser
             }
             result.Add(file);
         }
-        return result.ToArray();
+        return result;
     }
 
     public static string Parent(string path) => Path.GetDirectoryName(path) ?? "";

@@ -2,7 +2,6 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
-using System.Xml.Linq;
 using WinOptimizer.Core.Features.AdvancedTools.Interfaces;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
@@ -38,8 +37,10 @@ public class WimCustomizationService : IWimCustomizationService
         IProgress<TaskProgressDetail>? progress = null,
         CancellationToken cancellationToken = default)
     {
+        string? tempDriverPath = null;
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             string sourceDirectory;
 
             if (string.IsNullOrEmpty(driverSourcePath))
@@ -50,32 +51,23 @@ public class WimCustomizationService : IWimCustomizationService
                     TerminalOutput = "This may take several minutes"
                 });
 
-                var tempDriverPath = _fileSystemService.CombinePath(_fileSystemService.GetTempPath(), $"WinOptimizerDrivers_{Guid.NewGuid()}");
+                tempDriverPath = _fileSystemService.CombinePath(_fileSystemService.GetTempPath(), $"WinOptimizerDrivers_{Guid.NewGuid()}");
                 _fileSystemService.CreateDirectory(tempDriverPath);
 
-                try
+                var arguments = $"/Online /Export-Driver /Destination:\"{tempDriverPath}\"";
+
+                progress?.Report(new TaskProgressDetail
                 {
-                    var arguments = $"/Online /Export-Driver /Destination:\"{tempDriverPath}\"";
+                    TerminalOutput = "Exporting drivers from current system..."
+                });
 
-                    progress?.Report(new TaskProgressDetail
-                    {
-                        TerminalOutput = "Exporting drivers from current system..."
-                    });
-
-                    var (exitCode, _) = await _dismProcessRunner.RunProcessWithProgressAsync("dism.exe", arguments, progress, cancellationToken).ConfigureAwait(false);
-                    if (exitCode != 0)
-                    {
-                        throw new Exception($"DISM Export-Driver failed with exit code: {exitCode}");
-                    }
-
-                    sourceDirectory = tempDriverPath;
-                }
-                catch (Exception ex)
+                var (exitCode, _) = await _dismProcessRunner.RunProcessWithProgressAsync("dism.exe", arguments, progress, cancellationToken).ConfigureAwait(false);
+                if (exitCode != 0)
                 {
-                    try { _fileSystemService.DeleteDirectory(tempDriverPath, recursive: true); } catch (Exception cleanupEx) { _logService.LogDebug($"Best-effort temp driver directory cleanup failed: {cleanupEx.Message}"); }
-                    _logService.LogError($"Failed to export system drivers: {ex.Message}", ex);
-                    return false;
+                    throw new Exception($"DISM Export-Driver failed with exit code: {exitCode}");
                 }
+
+                sourceDirectory = tempDriverPath;
             }
             else
             {
@@ -109,21 +101,11 @@ public class WimCustomizationService : IWimCustomizationService
                 sourceDirectory,
                 winpeDriverPath,
                 oemDriverPath,
-                workingDirectory
+                workingDirectory,
+                cancellationToken
             ), cancellationToken).ConfigureAwait(false);
 
-            if (string.IsNullOrEmpty(driverSourcePath))
-            {
-                try
-                {
-                    _fileSystemService.DeleteDirectory(sourceDirectory, recursive: true);
-                }
-                catch (Exception ex)
-                {
-                    _logService.LogWarning($"Could not delete temp directory: {ex.Message}");
-                }
-            }
-
+            cancellationToken.ThrowIfCancellationRequested();
             if (copiedCount == 0)
             {
                 _logService.LogWarning($"No drivers were found or copied from: {sourceDirectory}");
@@ -141,6 +123,7 @@ public class WimCustomizationService : IWimCustomizationService
             _logService.LogInformation($"Successfully added {copiedCount} driver(s) - WinPE: {winpeDriverPath}, OEM: {oemDriverPath}");
             return true;
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
             _logService.LogError($"Error adding drivers: {ex.Message}", ex);
@@ -150,6 +133,14 @@ public class WimCustomizationService : IWimCustomizationService
                 TerminalOutput = ex.Message
             });
             return false;
+        }
+        finally
+        {
+            if (tempDriverPath is not null)
+            {
+                try { _fileSystemService.DeleteDirectory(tempDriverPath, recursive: true); }
+                catch (Exception ex) { _logService.LogWarning($"Could not remove temporary drivers: {ex.Message}"); }
+            }
         }
     }
 
@@ -196,8 +187,10 @@ public class WimCustomizationService : IWimCustomizationService
                 DtdProcessing = DtdProcessing.Prohibit,
                 XmlResolver = null
             });
-            var document = XDocument.Load(reader);
-            if (document.Root?.Name != XName.Get("unattend", "urn:schemas-microsoft-com:unattend"))
+            reader.MoveToContent();
+            bool isAnswerFile = reader.LocalName == "unattend" && reader.NamespaceURI == "urn:schemas-microsoft-com:unattend";
+            while (reader.Read()) { }
+            if (!isAnswerFile)
                 throw new InvalidDataException("The XML file is not a Windows answer file.");
         }
         catch (XmlException ex)

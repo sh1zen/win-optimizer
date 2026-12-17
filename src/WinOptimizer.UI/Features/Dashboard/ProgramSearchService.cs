@@ -65,7 +65,7 @@ internal sealed class ProgramSearchService(ILocalizationService localization, IC
     /// <summary>Ranks titles above descriptions and requires all words to match a single translation.</summary>
     private IReadOnlyList<ProgramSearchResult> Find(IndexedEntry[] index, string query, string[] terms, CancellationToken token)
     {
-        var matches = new List<(ProgramSearchResult Result, int Rank)>();
+        var matches = new List<(string Title, ProgramSearchEntry Entry, int Rank)>(ResultLimit);
         foreach (var candidate in index)
         {
             token.ThrowIfCancellationRequested();
@@ -80,13 +80,34 @@ internal sealed class ProgramSearchService(ILocalizationService localization, IC
             if (rank == int.MaxValue && candidate.Details.Any(detail => ContainsTerms(detail, terms))) rank = 3;
             if (rank == int.MaxValue || !CanOpen(entry)) continue;
 
-            var section = entry.SectionKey is { } sectionKey ? localization.GetString(sectionKey) : "";
-            matches.Add((new ProgramSearchResult(title, section, entry), rank));
+            int position = 0;
+            while (position < matches.Count)
+            {
+                var match = matches[position];
+                if (rank < match.Rank || rank == match.Rank && title.Length < match.Title.Length) break;
+                position++;
+            }
+            if (position == ResultLimit) continue;
+
+            int duplicate = 0;
+            while (duplicate < matches.Count)
+            {
+                var match = matches[duplicate];
+                if (match.Title == title && match.Entry.PageType == entry.PageType &&
+                    Equals(match.Entry.Parameter, entry.Parameter)) break;
+                duplicate++;
+            }
+            if (duplicate < matches.Count)
+            {
+                if (duplicate < position) continue;
+                matches.RemoveAt(duplicate);
+            }
+            else if (matches.Count == ResultLimit) matches.RemoveAt(ResultLimit - 1);
+            matches.Insert(position, (title, entry, rank));
         }
 
-        return matches.OrderBy(match => match.Rank).ThenBy(match => match.Result.Title.Length)
-            .DistinctBy(match => (match.Result.Title, match.Result.Entry.PageType, match.Result.Entry.Parameter))
-            .Take(ResultLimit).Select(match => match.Result).ToArray();
+        return matches.Select(match => new ProgramSearchResult(match.Title,
+            match.Entry.SectionKey is { } key ? localization.GetString(key) : "", match.Entry)).ToArray();
     }
 
     private string GetTitle(string key, string? fallback)

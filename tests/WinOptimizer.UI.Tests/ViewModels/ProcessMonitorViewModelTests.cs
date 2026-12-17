@@ -29,15 +29,15 @@ public sealed class ProcessMonitorViewModelTests
     public ProcessMonitorViewModelTests()
     {
         _localization.Setup(source => source.GetString(It.IsAny<string>())).Returns((string key) => key switch
-        { "ProcessMonitor_Summary" => "{0}/{1} {2}", "ProcessMonitor_NetworkSummary" => "{0} {1} {2} {3} {4}", _ => key });
+        { "ProcessMonitor_NetworkSummary" => "{0} {1} {2} {3} {4}", _ => key });
         _service.Setup(source => source.SampleAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => new ProcessSnapshot(DateTimeOffset.Now, _metrics));
         _service.Setup(source => source.InspectAsync(It.IsAny<ProcessIdentity>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((ProcessIdentity id, CancellationToken _) => new ProcessInspection(id, DateTimeOffset.Now, "example --background", "Example user", "Example process", "Example Ltd", [], []));
         _service.Setup(source => source.ReadPortsAsync(It.IsAny<ProcessIdentity>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((ProcessIdentity id, CancellationToken _) => new ProcessPortSnapshot(id, DateTimeOffset.Now,
                 [new("TCP4", "192.0.2.10", 55000, "198.51.100.20", 443, "Established")], []));
-        _service.Setup(source => source.ReadOpenFilesAsync(It.IsAny<ProcessIdentity>(), true, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((ProcessIdentity id, bool _, CancellationToken _) => { _fileReads++; return new ProcessFileSnapshot(id, DateTimeOffset.Now, [new("10", "File", "C:\\Example\\Document.txt")], ""); });
+        _service.Setup(source => source.ReadOpenFilesAsync(It.IsAny<ProcessIdentity>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ProcessIdentity id, CancellationToken _) => { _fileReads++; return new ProcessFileSnapshot(id, DateTimeOffset.Now, [new("10", "File", "C:\\Example\\Document.txt")], ""); });
         _service.Setup(source => source.StartNetworkAsync(It.IsAny<ProcessIdentity>(), It.IsAny<CancellationToken>())).Callback(() => _capturing = true).Returns(Task.CompletedTask);
         _service.Setup(source => source.ReadNetworkAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => Network(_capturing ? ProcessNetworkState.Running : ProcessNetworkState.Stopped));
         _service.Setup(source => source.StopNetworkAsync()).Callback(() => _capturing = false).ReturnsAsync(() => Network(ProcessNetworkState.Stopped));
@@ -49,9 +49,9 @@ public sealed class ProcessMonitorViewModelTests
         new ExtensionTestDispatcher(), Mock.Of<ITaskProgressService>(), _icons.Object);
 
     [Fact]
-    public void ConstructionDoesNotSampleCaptureOrAcceptLicenses()
+    public void ConstructionDoesNotSampleOrCapture()
     {
-        using var vm = Create(); Assert.False(vm.LicenseAccepted); Assert.Empty(vm.Rows); Assert.False(vm.CanStartNetwork); Assert.Empty(vm.SelectedState);
+        using var vm = Create(); Assert.Empty(vm.Rows); Assert.False(vm.CanStartNetwork); Assert.Empty(vm.SelectedState);
         _service.VerifyNoOtherCalls();
     }
 
@@ -74,6 +74,48 @@ public sealed class ProcessMonitorViewModelTests
     }
 
     [Fact]
+    public async Task InspectorShowsEachWarningOnceAcrossInspectionAndPortUpdates()
+    {
+        const string metadata = "Process metadata: unavailable";
+        const string tcp = "TCP IPv4: unavailable";
+        const string udp = "UDP IPv6: unavailable";
+        _service.Setup(source => source.InspectAsync(Parent, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProcessInspection(Parent, DateTimeOffset.Now, "", "", "", "", [], [metadata, tcp]));
+        _service.Setup(source => source.ReadPortsAsync(Parent, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProcessPortSnapshot(Parent, DateTimeOffset.Now, [], [tcp, udp]));
+
+        using var vm = Create();
+        await vm.SampleAsync(default);
+        await vm.SelectAsync(vm.Rows[0]);
+        Assert.Equal($"{metadata}\n{tcp}", vm.SelectedDiagnostic);
+
+        await vm.SampleAsync(default);
+        Assert.Equal($"{metadata}\n{tcp}\n{udp}", vm.SelectedDiagnostic);
+
+        await vm.RefreshDetailsCommand.ExecuteAsync(null);
+        Assert.Equal($"{metadata}\n{tcp}", vm.SelectedDiagnostic);
+    }
+
+    [Fact]
+    public async Task UnchangedPortReadKeepsTheDisplayedRow()
+    {
+        using var vm = Create();
+        await vm.SampleAsync(default);
+        await vm.SelectAsync(vm.Rows[0]);
+        await vm.SampleAsync(default);
+        var original = Assert.Single(vm.Ports);
+
+        await vm.SampleAsync(default);
+        Assert.Same(original, Assert.Single(vm.Ports));
+
+        _service.Setup(source => source.ReadPortsAsync(Parent, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProcessPortSnapshot(Parent, DateTimeOffset.Now,
+                [original.Port with { State = "CloseWait" }], []));
+        await vm.SampleAsync(default);
+        Assert.Equal("CloseWait", Assert.Single(vm.Ports).Port.State);
+    }
+
+    [Fact]
     public async Task ReusedPidGetsANewRowAndCannotUseTheOldInspectorControls()
     {
         using var vm = Create(); await vm.SampleAsync(default); var old = vm.Rows[0]; await vm.SelectAsync(old);
@@ -87,35 +129,82 @@ public sealed class ProcessMonitorViewModelTests
     {
         _metrics = [Metric(new(4, 0), "Protected", 0, null)];
         using var vm = Create(); await vm.SampleAsync(default); await vm.SelectAsync(vm.Rows[0]);
+        await vm.SampleAsync(default);
+        _service.Verify(source => source.ReadPortsAsync(It.IsAny<ProcessIdentity>(), It.IsAny<CancellationToken>()), Times.Never);
         Assert.Single(vm.Rows); Assert.False(vm.CanInspect); Assert.False(vm.Rows[0].HasCpu); Assert.Equal("—", vm.Rows[0].Cpu);
         _service.Verify(source => source.InspectAsync(It.IsAny<ProcessIdentity>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task FileQueriesRequireTheExplicitConsentAndUseTheSelectedLifetime()
+    public async Task OpeningFilesDuringInspectionWaitsForTheSelectedProcess()
     {
-        using var vm = Create(); await vm.SampleAsync(default); await vm.SelectAsync(vm.Rows[0]);
-        await vm.LoadFilesCommand.ExecuteAsync(null); Assert.Equal(0, _fileReads);
-        vm.LicenseAccepted = true; await vm.LoadFilesCommand.ExecuteAsync(null);
+        var inspection = new TaskCompletionSource<ProcessInspection>();
+        _service.Setup(source => source.InspectAsync(Parent, It.IsAny<CancellationToken>())).Returns(inspection.Task);
+        using var vm = Create();
+        await vm.SampleAsync(default);
+        var selection = vm.SelectAsync(vm.Rows[0]);
+        await vm.SetFilesTabActiveAsync(true);
+        Assert.Equal(0, _fileReads);
+        inspection.SetResult(new ProcessInspection(Parent, DateTimeOffset.Now, "", "", "", "", [], []));
+        await selection;
+        Assert.Equal(1, _fileReads);
+        Assert.Single(vm.Files);
+    }
+
+    [Fact]
+    public async Task NewOverviewStartsWithoutTheOutgoingFileTab()
+    {
+        using var vm = Create();
+        await vm.ActivateAsync();
+        await vm.SetFilesTabActiveAsync(true);
+        await vm.SelectAsync(vm.Rows[0]);
+        Assert.Equal(1, _fileReads);
+        await vm.DeactivateAsync();
+        await vm.ActivateAsync();
+        try
+        {
+            await vm.SelectAsync(vm.Rows[1]);
+            Assert.Equal(1, _fileReads);
+            await vm.SetFilesTabActiveAsync(true);
+            Assert.Equal(2, _fileReads);
+        }
+        finally { await vm.DeactivateAsync(); }
+    }
+
+    [Fact]
+    public async Task ReadingFilesUsesTheSelectedLifetime()
+    {
+        using var vm = Create(); await vm.SampleAsync(default);
+        await vm.SetFilesTabActiveAsync(true); Assert.Equal(0, _fileReads);
+        await vm.SelectAsync(vm.Rows[0]);
+        await vm.SampleAsync(default);
         Assert.Equal("C:\\Example\\Document.txt", Assert.Single(vm.Files).Path);
-        _service.Verify(source => source.ReadOpenFilesAsync(Parent, true, It.IsAny<CancellationToken>()), Times.Once);
+        _service.Verify(source => source.ReadOpenFilesAsync(Parent, It.IsAny<CancellationToken>()), Times.Once);
+        await vm.SelectAsync(vm.Rows[1]);
+        _service.Verify(source => source.ReadOpenFilesAsync(Child, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
     public async Task StartAndStopAreExplicitAndRetainObservedIpTotals()
     {
         using var vm = Create(); await vm.SampleAsync(default); await vm.SelectAsync(vm.Rows[0]);
+        Assert.All(vm.Rows, row => Assert.Equal("—", row.NetworkTraffic));
         Assert.False(_capturing); await vm.StartNetworkCommand.ExecuteAsync(null);
         Assert.True(_capturing); Assert.True(vm.CanStopNetwork); Assert.False(vm.CanStartNetwork); Assert.Single(vm.Hosts);
+        Assert.Equal(ProcessDisplayRow.Bytes(12288), vm.SelectedRow!.NetworkTraffic);
+        Assert.Equal("—", vm.Rows[1].NetworkTraffic);
         await vm.StopNetworkCommand.ExecuteAsync(null); Assert.False(_capturing); Assert.Single(vm.Hosts); Assert.True(vm.CanStartNetwork);
+        Assert.Equal(ProcessDisplayRow.Bytes(12288), vm.SelectedRow.NetworkTraffic);
     }
 
     [Fact]
     public async Task SelectingAnotherProcessStopsThePreviousCaptureAndClearsItsDetails()
     {
         using var vm = Create(); await vm.SampleAsync(default); await vm.SelectAsync(vm.Rows[0]);
-        await vm.StartNetworkCommand.ExecuteAsync(null); vm.LicenseAccepted = true; await vm.LoadFilesCommand.ExecuteAsync(null);
+        await vm.StartNetworkCommand.ExecuteAsync(null); await vm.SetFilesTabActiveAsync(true);
+        await vm.SetFilesTabActiveAsync(false);
         await vm.SelectAsync(vm.Rows[1]); Assert.False(_capturing); Assert.Empty(vm.Hosts); Assert.Empty(vm.Files); Assert.Equal(Child, vm.SelectedRow!.Identity);
+        Assert.All(vm.Rows, row => Assert.Equal("—", row.NetworkTraffic));
     }
 
     [Theory]
@@ -251,6 +340,26 @@ public sealed class ProcessMonitorViewModelTests
         _metrics = [Metric(Parent, "Same", 0, 2), Metric(Child, "Same", 0, 10), _metrics[1]];
         await vm.SampleAsync(default); vm.SortByColumnCommand.Execute("Cpu");
         Assert.Equal(Child, vm.Rows[0].Identity); Assert.Equal(unknown, vm.Rows[^1].Identity);
+    }
+
+    [Fact]
+    public async Task LifetimeIoColumnsDisplayAndSortUnsignedByteTotals()
+    {
+        var baseline = _metrics[0];
+        _metrics[0] = baseline with { Reading = baseline.Reading with { ReadBytes = 8192, WriteBytes = null } };
+        baseline = _metrics[1];
+        _metrics[1] = baseline with { Reading = baseline.Reading with { ReadBytes = 1024, WriteBytes = 0 } };
+        using var vm = Create();
+        await vm.SampleAsync(default);
+        vm.SortByColumnCommand.Execute("ReadBytes");
+        Assert.Equal(Parent, vm.Rows[0].Identity);
+        Assert.Equal(ProcessDisplayRow.Bytes(8192), vm.Rows[0].ReadBytes);
+        vm.SortByColumnCommand.Execute("ReadBytes");
+        Assert.Equal(Child, vm.Rows[0].Identity);
+        vm.SortByColumnCommand.Execute("WrittenBytes");
+        Assert.Equal(Child, vm.Rows[0].Identity);
+        Assert.Equal("0 B", vm.Rows[0].WrittenBytes);
+        Assert.Equal("—", vm.Rows[1].WrittenBytes);
     }
 
     [Fact]

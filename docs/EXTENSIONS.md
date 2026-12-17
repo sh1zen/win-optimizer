@@ -53,7 +53,8 @@ move between months. Long system panels can scroll.
 
 ![Notch Overview with sample media controls, Quick access, Calendar, and Weather](images/notch.png)
 
-The compact bar shows the clock by default. In Notch settings, select the
+The compact bar shows the local time and date by default. The expanded Notch
+uses desktop acrylic when Windows supports it. In Notch settings, select the
 pin next to an enabled module to show or hide its reading in the compact bar.
 Notch saves pins separately from the enabled modules. To change the order,
 press and hold a compact reading. Drag it to the new position.
@@ -72,7 +73,7 @@ its individual readings.
 | **Media** | Shows artwork and playback controls in a centered player. Use play, pause, or skip if the player supports the action. The timeline appears when the player reports a duration. Drag it or use its arrow keys if the player supports position changes. The visualizer uses the default audio output. |
 | **Focus** | Use a 25-minute work timer, a 5- or 15-minute break, or a custom timer from 1 to 180 minutes. Pin the countdown to show it in the compact bar. When active, the countdown replaces the clock. |
 | **Calendar** | Highlights the current day and lets you view other months. |
-| **Sys info** | Shows circular meters for CPU load, RAM use, and space used on the Windows volume. Free disk space and total RAM appear below their meters. The network section shows download and upload on separate lines. Hover over it for the day's Windows network usage. GPU and uptime appear below when selected. Open the settings arrow to select readings. You can pin supported readings. |
+| **Sys info** | Shows circular meters for CPU load, RAM use, Windows volume use, and GPU load. Free disk space and total RAM appear below their meters. A single network row below the meters shows download and upload together. Hover over the row for the day's Windows network usage. When selected, uptime shows days, hours, and minutes on the right. Open the settings arrow to select readings. You can pin supported readings. |
 | **Device batteries** | Has its own switch in Notch settings. Shows the PC and each connected Bluetooth LE device that reports a battery level. A bolt identifies a battery that Windows reports as charging. Pin the module to show these values in the compact bar. |
 | **Audio visualizer** | Pin the visualizer to show microphone activity and recent levels from the default Windows playback device. |
 | **Game FPS** | Pin the reading to show the successful DirectX 9 and DXGI presentation rate for the active full-screen or borderless game on the primary display. The reading needs Windows graphics tracing access and a visible desktop overlay. |
@@ -80,7 +81,7 @@ its individual readings.
 ### Use Quick access
 
 Quick access opens installed Windows apps and pinned files, folders, and
-shortcuts. Select **+** to choose an app. Select **Add app**. Use the file
+shortcuts. Select **Add app** in the tile grid. Choose an app and confirm. Use the file
 icon to pin a local item. To remove a pin, select **Edit**. Then select
 **×** on the tile.
 

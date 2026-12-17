@@ -42,8 +42,4 @@ public sealed partial class ManagementPage : Page
     {
         if (Frame.CurrentSourcePageType != typeof(AutorunsPage)) Frame.Navigate(typeof(AutorunsPage));
     }
-
-    /// <summary>Opens live, read-only process observation within Control.</summary>
-    private void ProcessMonitorCard_Click(object sender, RoutedEventArgs e)
-    { if (Frame.CurrentSourcePageType != typeof(ProcessMonitorPage)) Frame.Navigate(typeof(ProcessMonitorPage)); }
 }

@@ -6,5 +6,5 @@ namespace WinOptimizer.Core.Features.AdvancedTools.Interfaces;
 public interface IDriverCategorizer
 {
     bool IsStorageDriver(string infPath);
-    int CategorizeAndCopyDrivers(string sourceDirectory, string winpeDriverPath, string oemDriverPath, string? workingDirectoryToExclude = null);
+    int CategorizeAndCopyDrivers(string sourceDirectory, string winpeDriverPath, string oemDriverPath, string? workingDirectoryToExclude = null, CancellationToken cancellationToken = default);
 }

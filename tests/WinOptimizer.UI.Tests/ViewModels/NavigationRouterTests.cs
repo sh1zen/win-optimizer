@@ -39,7 +39,8 @@ public sealed class NavigationRouterTests
         Assert.Equal("AdvancedTools", router.GetTagForCurrentPage(typeof(SystemInformationPage)));
         foreach (var page in new[] { typeof(UtilitiesPage), typeof(SystemMonitorSettingsPage), typeof(NotchSettingsPage), typeof(NotchSysInfoPage), typeof(PreviewPage) })
             Assert.Equal("Functionalities", router.GetTagForCurrentPage(page));
-        foreach (var page in new[] { typeof(ManagementPage), typeof(EnvironmentEditorPage), typeof(HostsEditorPage), typeof(BatteryChargePage), typeof(AutorunsPage), typeof(ProcessMonitorPage) })
+        Assert.Equal("TaskManager", router.GetTagForCurrentPage(typeof(TaskManagerPage)));
+        foreach (var page in new[] { typeof(ManagementPage), typeof(EnvironmentEditorPage), typeof(HostsEditorPage), typeof(BatteryChargePage), typeof(AutorunsPage) })
             Assert.Equal("Management", router.GetTagForCurrentPage(page));
         Assert.Null(router.GetTagForCurrentPage(null));
         Assert.Null(router.GetTagForCurrentPage(typeof(NavigationRouterTests)));

@@ -583,10 +583,13 @@ public sealed class StartupPresentationTests
             var ring = Assert.IsType<ProgressRing>(toast.FindName("DownloadRing"));
             await WaitUntilAsync(() => ring.ActualWidth > 0 && notification.IsOpen);
             var close = Assert.IsType<Button>(FindElement<Button>(notification, "CloseButton"));
+            var title = Assert.IsType<TextBlock>(FindElement<TextBlock>(notification, "Title"));
+            double ringRight = ring.TransformToVisual(notification).TransformPoint(new(ring.ActualWidth, 0)).X;
+            double titleLeft = title.TransformToVisual(notification).TransformPoint(default).X;
+            Assert.InRange(titleLeft - ringRight, 8, 16);
             double ringCenter = ring.TransformToVisual(notification).TransformPoint(new(0, ring.ActualHeight / 2)).Y;
             double closeCenter = close.TransformToVisual(notification).TransformPoint(new(0, close.ActualHeight / 2)).Y;
             Assert.InRange(Math.Abs(ringCenter - closeCenter), 0, 4);
-            Assert.IsType<FontIconSource>(notification.IconSource);
             Assert.Equal(Visibility.Visible, ring.Visibility);
             Assert.True(ring.IsActive);
             Assert.True(ring.IsIndeterminate);
@@ -1122,7 +1125,7 @@ public sealed class StartupPresentationTests
             {
                 (typeof(OptimizePage), "Nav_Optimize", 8),
                 (typeof(CustomizePage), "Nav_Customize", 5),
-                (typeof(ManagementPage), "Nav_Management", 5)
+                (typeof(ManagementPage), "Nav_Management", 4)
             })
             {
                 await NavigateAsync(pageType, () =>
@@ -1153,6 +1156,23 @@ public sealed class StartupPresentationTests
             });
             frame.GoBack();
             Assert.IsType<ManagementPage>(frame.Content);
+
+            await NavigateAsync(typeof(TaskManagerPage), () =>
+            {
+                search.Text = "ProcessMonitor_Title";
+                Invoke(new ButtonAutomationPeer(queryButton));
+            });
+            var taskManager = Assert.IsType<TaskManagerPage>(frame.Content);
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(taskManager, () => Task.CompletedTask)
+                .WaitAsync(TimeSpan.FromSeconds(5));
+            var processTab = Assert.IsType<PivotItem>(taskManager.FindName("OverviewSection"));
+            Assert.Same(processTab, Assert.IsType<Pivot>(taskManager.FindName("Sections")).SelectedItem);
+            Assert.IsType<ProcessMonitorView>(processTab.Content);
+            frame.GoBack();
+            Assert.IsType<ManagementPage>(frame.Content);
+            frame.GoForward();
+            var reopened = Assert.IsType<TaskManagerPage>(frame.Content);
+            Assert.Same(reopened.FindName("OverviewSection"), Assert.IsType<Pivot>(reopened.FindName("Sections")).SelectedItem);
         }
         finally { window.Close(); }
     }
@@ -1449,7 +1469,7 @@ public sealed class StartupPresentationTests
             await StartupUiCoordinator.RunAfterFirstRenderAsync(shell, () => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(5));
 
             var bottomPanel = Assert.IsType<StackPanel>(sidebar.FindName("BottomNavPanel"));
-            Assert.Equal(new[] { "TimeMachine", "Functionalities", "AdvancedTools", "Settings" },
+            Assert.Equal(new[] { "TimeMachine", "TaskManager", "Functionalities", "AdvancedTools", "Settings" },
                 bottomPanel.Children.OfType<NavButton>().Select(button => Assert.IsType<string>(button.NavigationTag)));
             var extensionsButton = Assert.IsType<NavButton>(sidebar.GetButton("Functionalities"));
             new NavButtonAutomationPeer(extensionsButton).Invoke();
@@ -2217,6 +2237,10 @@ public sealed class StartupPresentationTests
             var internetIndicator = Assert.IsType<Microsoft.UI.Xaml.Shapes.Rectangle>(internet.FindName("SelectionIndicator"));
             Assert.Equal(Visibility.Collapsed, optimizeIndicator.Visibility);
             Assert.Equal(Visibility.Visible, internetIndicator.Visibility);
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(sidebar, () => Task.CompletedTask);
+            sidebar.UpdateLayout();
+            Assert.InRange(internet.TransformToVisual(viewport).TransformPoint(default).Y,
+                0, viewport.ActualHeight - internet.ActualHeight);
         }
         finally { window.Close(); }
     }

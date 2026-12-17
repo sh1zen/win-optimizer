@@ -1,9 +1,9 @@
 # Manage Windows startup, processes, and system health
 
-Open **Control** for startup, process, and system configuration tools. Test mode
-and configuration review block changes to environment variables, the hosts file,
-and battery firmware. These changes require the applicable Windows or firmware
-permissions.
+Open **Control** for startup and system configuration tools. Open **Task Manager**
+for process monitoring. Test mode and configuration review block changes to
+environment variables, the hosts file, and battery firmware. These changes
+require the applicable Windows or firmware permissions.
 
 ## Edit environment variables
 
@@ -65,11 +65,43 @@ Select an entry and use its state switch to confirm a supported change. See
 To open the app at sign-in, see
 [Start win-optimizer at sign-in](GETTING-STARTED.md#start-win-optimizer-at-sign-in).
 
-## Monitor processes
+## Task Manager
 
-Use **Process monitor** to see the process tree, CPU, memory, I/O, process
-details, and TCP or UDP ports. Each row shows the executable icon when available
-or a generic app icon.
+Open **Task Manager** below **TimeMachine** in the sidebar.
+
+- Use **Overview** to view live CPU, memory, storage, network and GPU charts
+  above the process list. Search and sort the list as you work. The adjacent
+  system panel shows local hardware and switches to process details when you
+  select a row. Storage and GPU readings depend on the available hardware sensors.
+- Use **File usage** to find processes that have a local file or folder open.
+  Drop a local file or folder from File Explorer onto the drop area above the
+  results. You can also choose **Select file** or **Select folder**.
+  The selected name and full path appear above the results. Select **Refresh**
+  beside the path to check again. Each row shows the process name, ID and
+  matching handle count. For a folder, select the path in a row to view and
+  copy all matching paths. A row omits the path if it matches only the selected
+  item.
+
+Select **End task** on an eligible result to stop that process. Save your work
+before you confirm. Task Manager checks the results again after the process
+exits. Protected processes and files opened through another path can be
+absent from the results.
+
+### Monitor processes
+
+Use the process list on **Overview** to see the process tree, CPU, memory, I/O, process
+details, and TCP or UDP ports. The list refreshes automatically while the tab
+is open. **Bytes read** and **Bytes written** show totals for the process
+lifetime. **Network** shows bytes recorded by the selected process's traffic
+capture. Scroll the table horizontally to reach all columns in a narrow window.
+Type in the search box or choose a sort order to update the list immediately.
+Each row shows the executable icon when available
+or a generic app icon. Select a process, then use the refresh icon in the
+upper-right corner of the details panel to update its metadata and ports.
+Select **Open files** to list the process's open files and directories.
+The list refreshes when you return to the tab or select another process while
+the tab is open. Windows permissions determine which processes you can
+inspect.
 
 See [process measurements and permissions](../src/WinOptimizer.Infrastructure/Features/Management/PROCESS-MONITOR.md)
 for sort options, open-file queries, and network traffic.

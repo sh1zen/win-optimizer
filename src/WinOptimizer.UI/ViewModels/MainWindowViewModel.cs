@@ -214,6 +214,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(NavDisksText));
         OnPropertyChanged(nameof(NavDriversText));
         OnPropertyChanged(nameof(NavManagementText));
+        OnPropertyChanged(nameof(NavTaskManagerText));
         OnPropertyChanged(nameof(NavRepairText));
         OnPropertyChanged(nameof(NavSecurityText));
         OnPropertyChanged(nameof(NavCustomizeText));
@@ -313,6 +314,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public string NavDriversText => _localizationService.GetString("Nav_Drivers") ?? "Drivers";
     public string NavManagementText => _localizationService.GetString("Nav_Management");
+    public string NavTaskManagerText => _localizationService.GetString("Nav_TaskManager");
     public string NavRepairText => _localizationService.GetString("WindowsStatus_Title");
     public string NavSecurityText => _localizationService.GetString("Security_Title");
 

@@ -20,16 +20,17 @@ public sealed class ProcessMonitorServiceTests
     { _ = Create(); Assert.Equal(0, _source.Asserts); Assert.Equal(0, _network.Starts); Assert.Equal(0, _files.Reads); }
 
     [Fact]
-    public async Task MissingFileConsentDoesNotLaunchAToolOrQueryTheProcess()
+    public async Task AnInaccessibleProcessIsRejectedBeforeReadingFiles()
     {
-        await Assert.ThrowsAsync<UtilityOperationException>(() => Create().ReadOpenFilesAsync(Identity, false, default));
-        Assert.Equal(0, _files.Reads); Assert.Equal(0, _source.Asserts);
+        _source.Accessible = false;
+        await Assert.ThrowsAsync<UtilityOperationException>(() => Create().ReadOpenFilesAsync(Identity, default));
+        Assert.Equal(0, _files.Reads); Assert.Equal(1, _source.Asserts);
     }
 
     [Fact]
     public async Task FilesAreValidatedBeforeAndAfterTheNativeQuery()
     {
-        var result = await Create().ReadOpenFilesAsync(Identity, true, default);
+        var result = await Create().ReadOpenFilesAsync(Identity, default);
         Assert.Equal(Identity, result.Identity); Assert.Equal(2, _source.Asserts); Assert.Equal(1, _files.Reads);
     }
 
@@ -37,7 +38,7 @@ public sealed class ProcessMonitorServiceTests
     public async Task AProcessThatExitsDuringFileEnumerationCannotPublishThoseFiles()
     {
         _files.AfterRead = () => _source.Accessible = false;
-        await Assert.ThrowsAsync<UtilityOperationException>(() => Create().ReadOpenFilesAsync(Identity, true, default));
+        await Assert.ThrowsAsync<UtilityOperationException>(() => Create().ReadOpenFilesAsync(Identity, default));
     }
 
     [Fact]
@@ -116,7 +117,7 @@ public sealed class ProcessMonitorServiceTests
     private sealed class Files : IProcessOpenFileSource
     {
         public int Reads; public Action? AfterRead;
-        public Task<ProcessFileSnapshot> ReadAsync(ProcessIdentity identity, bool acceptLicense, CancellationToken token)
+        public Task<ProcessFileSnapshot> ReadAsync(ProcessIdentity identity, CancellationToken token)
         { Reads++; AfterRead?.Invoke(); return Task.FromResult(new ProcessFileSnapshot(identity, DateTimeOffset.Now, [new("10", "File", "C:\\Example.txt")], "")); }
     }
     private sealed class Network : IProcessNetworkSource

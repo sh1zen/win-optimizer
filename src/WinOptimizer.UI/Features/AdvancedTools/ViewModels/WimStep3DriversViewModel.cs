@@ -169,6 +169,11 @@ public partial class WimStep3DriversViewModel : ObservableObject, IDisposable
                     _localizationService.GetString("Dialog_Warning") ?? "Warning");
             }
         }
+        catch (OperationCanceledException) when (task?.Token.IsCancellationRequested == true)
+        {
+            ExtractSystemDriversCard.IsProcessing = false;
+            ExtractSystemDriversCard.IsEnabled = true;
+        }
         catch (Exception ex)
         {
             _logService.LogError($"Error extracting system drivers: {ex.Message}", ex);
@@ -221,7 +226,7 @@ public partial class WimStep3DriversViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            var hasFiles = _fileSystemService.GetFiles(selectedPath, "*", SearchOption.AllDirectories).Length > 0 || _fileSystemService.GetDirectories(selectedPath, "*", SearchOption.AllDirectories).Length > 0;
+            var hasFiles = await Task.Run(() => _fileSystemService.HasEntries(selectedPath));
             if (!hasFiles)
             {
                 SelectCustomDriversCard.HasFailed = true;
@@ -266,6 +271,11 @@ public partial class WimStep3DriversViewModel : ObservableObject, IDisposable
                     string.Format(_localizationService.GetString("WIMUtil_Msg_NoCustomDrivers"), selectedPath),
                     _localizationService.GetString("Dialog_Warning") ?? "Warning");
             }
+        }
+        catch (OperationCanceledException) when (task?.Token.IsCancellationRequested == true)
+        {
+            SelectCustomDriversCard.IsProcessing = false;
+            SelectCustomDriversCard.IsEnabled = true;
         }
         catch (Exception ex)
         {

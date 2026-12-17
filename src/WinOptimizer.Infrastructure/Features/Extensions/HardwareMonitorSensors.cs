@@ -10,6 +10,9 @@ namespace WinOptimizer.Infrastructure.Features.Extensions;
 /// <summary>Owns one explicitly opened hardware session and releases it when sampling stops.</summary>
 public sealed class HardwareMonitorSensors : IDisposable
 {
+    // LibreHardwareMonitor owns process-wide native GPU delegates. Keep the entire
+    // update (including child sensors) inside the same gate as open and close.
+    private static readonly object HardwareGate = new();
     private readonly Func<IHardwareMonitorSession> _createSession;
     private IHardwareMonitorSession? _session;
 
@@ -27,11 +30,15 @@ public sealed class HardwareMonitorSensors : IDisposable
         List<SystemMonitorMetric> metrics = [];
         try
         {
-            _session ??= _createSession();
-            var hardwareDevices = _session.GetHardware();
-            if (!_session.HasLowLevelAccess)
-                notices.Add("Hardware sensors: install PawnIO from SysMonitor settings for low-level CPU and motherboard access, then restart win-optimizer. GPU and external-provider readings can still be available.");
-            foreach (var hardware in hardwareDevices) ReadHardware(hardware);
+            lock (HardwareGate)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                _session ??= _createSession();
+                var hardwareDevices = _session.GetHardware();
+                if (!_session.HasLowLevelAccess)
+                    notices.Add("Hardware sensors: install PawnIO from SysMonitor settings for low-level CPU and motherboard access, then restart win-optimizer. GPU and external-provider readings can still be available.");
+                foreach (var hardware in hardwareDevices) ReadHardware(hardware);
+            }
         }
         catch (Exception ex) when (IsHardwareFailure(ex))
         { notices.Add($"Hardware sensors: {ex.Message}"); }
@@ -87,9 +94,12 @@ public sealed class HardwareMonitorSensors : IDisposable
     /// <summary>Called after the serialized worker stops; a later read opens a fresh session.</summary>
     public void Dispose()
     {
-        var session = _session;
-        _session = null;
-        session?.Dispose();
+        lock (HardwareGate)
+        {
+            var session = _session;
+            _session = null;
+            session?.Dispose();
+        }
     }
 }
 
@@ -101,9 +111,12 @@ internal interface IHardwareMonitorSession : IDisposable
 }
 
 /// <summary>Opens the library explicitly on first sampling and owns its native resource lifetime.</summary>
-internal sealed class LibreHardwareMonitorSession(bool graphicsOnly = false) : IHardwareMonitorSession
+internal sealed class LibreHardwareMonitorSession(bool includeSystemSensors = true, bool includeStorage = true) : IHardwareMonitorSession
 {
-    private Computer? _computer;
+    // HardwareMonitorSensors serializes these leases across all monitor instances.
+    private static Computer? _computer;
+    private static int _leases;
+    private bool _attached;
     public bool HasLowLevelAccess => PawnIo.IsInstalled;
 
     public IEnumerable<IHardware> GetHardware()
@@ -112,17 +125,33 @@ internal sealed class LibreHardwareMonitorSession(bool graphicsOnly = false) : I
         {
             var computer = new Computer
             {
-                IsCpuEnabled = !graphicsOnly, IsGpuEnabled = true, IsMotherboardEnabled = !graphicsOnly,
-                IsControllerEnabled = !graphicsOnly, IsStorageEnabled = !graphicsOnly
+                IsCpuEnabled = includeSystemSensors, IsGpuEnabled = true, IsMotherboardEnabled = includeSystemSensors,
+                IsControllerEnabled = includeSystemSensors, IsStorageEnabled = includeStorage
             };
             try { computer.Open(); _computer = computer; }
             catch { computer.Close(); throw; }
         }
-        return _computer.Hardware;
+        if (!_attached)
+        {
+            if (includeStorage) _computer.IsStorageEnabled = true;
+            if (includeSystemSensors)
+            {
+                _computer.IsCpuEnabled = true;
+                _computer.IsMotherboardEnabled = true;
+                _computer.IsControllerEnabled = true;
+            }
+            _leases++;
+            _attached = true;
+        }
+        return _computer.Hardware.Where(device => device.HardwareType == HardwareType.Storage
+            ? includeStorage : includeSystemSensors || ComputerHardware.IsGraphicsAdapter(device.HardwareType));
     }
 
     public void Dispose()
     {
+        if (!_attached) return;
+        _attached = false;
+        if (--_leases != 0) return;
         var computer = _computer;
         _computer = null;
         computer?.Close();

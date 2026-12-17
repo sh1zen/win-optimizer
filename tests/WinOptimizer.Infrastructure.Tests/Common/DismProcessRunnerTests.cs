@@ -42,7 +42,11 @@ public class DismProcessRunnerTests
                     onOutput?.Invoke("50.0% complete");
                     onOutput?.Invoke("100.0% complete");
                 })
-            .ReturnsAsync(new ProcessExecutionResult { ExitCode = 0, StandardOutput = "" });
+            .ReturnsAsync(new ProcessExecutionResult
+            {
+                ExitCode = 0,
+                StandardOutput = string.Join(Environment.NewLine, "Processing...", "50.0% complete", "100.0% complete", "")
+            });
 
         var reportedProgress = new List<TaskProgressDetail>();
         var progress = new Progress<TaskProgressDetail>(detail => reportedProgress.Add(detail));
@@ -104,7 +108,12 @@ public class DismProcessRunnerTests
                 {
                     onError?.Invoke("Error: something went wrong");
                 })
-            .ReturnsAsync(new ProcessExecutionResult { ExitCode = 1 });
+            .ReturnsAsync(new ProcessExecutionResult
+            {
+                ExitCode = 1,
+                StandardOutput = "Checking image" + Environment.NewLine,
+                StandardError = "Error: something went wrong" + Environment.NewLine
+            });
 
         // Act
         var (exitCode, output) = await _runner.RunProcessWithProgressAsync(
@@ -112,7 +121,7 @@ public class DismProcessRunnerTests
 
         // Assert
         exitCode.Should().Be(1);
-        output.Should().Contain("Error: something went wrong");
+        output.Should().Be($"Checking image{Environment.NewLine}Error: something went wrong{Environment.NewLine}");
     }
 
     [Fact]

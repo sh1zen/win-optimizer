@@ -200,8 +200,8 @@ public class WimStep3DriversViewModelTests : IDisposable
             .Returns(true);
 
         _mockFileSystemService
-            .Setup(f => f.GetFiles("C:\\DriverDir", "*", SearchOption.AllDirectories))
-            .Returns(Array.Empty<string>());
+            .Setup(f => f.HasEntries("C:\\DriverDir"))
+            .Returns(false);
 
         _mockFileSystemService
             .Setup(f => f.GetDirectories("C:\\DriverDir", "*", SearchOption.AllDirectories))
@@ -225,8 +225,8 @@ public class WimStep3DriversViewModelTests : IDisposable
             .Returns(true);
 
         _mockFileSystemService
-            .Setup(f => f.GetFiles("C:\\DriverDir", "*", SearchOption.AllDirectories))
-            .Returns(new[] { "C:\\DriverDir\\driver.inf" });
+            .Setup(f => f.HasEntries("C:\\DriverDir"))
+            .Returns(true);
 
         _mockWimCustomizationService
             .Setup(s => s.AddDriversAsync(
@@ -252,8 +252,8 @@ public class WimStep3DriversViewModelTests : IDisposable
             .Returns(true);
 
         _mockFileSystemService
-            .Setup(f => f.GetFiles("C:\\DriverDir", "*", SearchOption.AllDirectories))
-            .Returns(new[] { "C:\\DriverDir\\driver.inf" });
+            .Setup(f => f.HasEntries("C:\\DriverDir"))
+            .Returns(true);
 
         _mockWimCustomizationService
             .Setup(s => s.AddDriversAsync(

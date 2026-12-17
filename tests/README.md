@@ -45,7 +45,8 @@ widths. Fake installation dates cover the 20-day boundary, unknown dates,
 and the combination with search and hidden apps in the inventory views.
 The application owns Windows App SDK runtime initialization for these hosts.
 The Startup host opens Optimize, Control, and Customize from title-bar search.
-It checks the heading-to-card spacing at desktop and compact widths.
+It checks the heading-to-card spacing in those pages and Advanced Tools at
+desktop and compact widths.
 The Startup host checks Dashboard drive readings on navigation and Refresh.
 It also checks the temperature card at three widths and uses fake sensors to
 verify the highest reading, missing samples, and recovery.
@@ -84,8 +85,8 @@ child setting rows. It checks the Windows Settings prompt for a rejected Widgets
 change. It checks that the expanded Notch toolbar and idle Media player are
 centered and that the timeline appears for a track with a duration. It also
 checks Notch module switch alignment with and without a navigation column. The
-Sys info scenario checks the ring row, Windows volume sampling, network rates,
-and retained GPU curves. The
+Sys info scenario checks the four rings, Windows volume sampling, and the
+single network row below the rings. The
 context-menu host uses an embedded executable icon to
 check local extraction and the fallback for an unavailable icon.
 
@@ -112,7 +113,8 @@ Native UI hosts:
 | Context menus | `./tests/run-context-menu-tests.ps1` |
 | Software & Apps, inventory updates and post-uninstall reconciliation | `./tests/run-software-apps-tests.ps1` |
 | Autoruns inventory, inline registration details, startup controls and deletion, state indicators, app icons, and responsive layout | `./tests/run-autoruns-tests.ps1` |
-| Process monitor, including tree icons, sort controls, and responsive inspector | `./tests/run-process-monitor-tests.ps1` |
+| Task Manager live performance, hardware inventory, process search, sorting and responsive inspector, native file drops and confirmed process actions | `./tests/run-process-monitor-tests.ps1`. Add `-Cycles 24` to measure private bytes, managed memory, handles and cumulative CPU seconds during repeated tab changes. |
+| Live navigation between Overview and File usage in the built x64 app | Close the app. In elevated Windows PowerShell, run `./tests/task-usage-smoke.ps1 -Cycles 24`. Use the English or Italian UI. Check private bytes, handle count and cumulative CPU seconds in `build/logs/task-usage-smoke.txt`. |
 | SysMonitor preferences and widget scaling | `./tests/run-system-monitor-tests.ps1` |
 | Windows servicing | `./tests/run-windows-status-tests.ps1` |
 | Popups, technical details, Extensions tile layout, Preview and Notch | `./tests/run-popup-tests.ps1` |
@@ -167,7 +169,10 @@ that only have setup guidance and devices with no matching rule.
 Driver fixtures check adapter selection and publisher URL boundaries. The Startup
 host checks that catalog-defined channel choices retain their saved values.
 `SystemInfoProviderTests` and `HardwareMonitorSensorsTests` use synthetic inventory
-and sensors to check classifications supplied by the hardware layer.
+and sensors to check classifications supplied by the hardware layer. The sensor
+fixtures also check that one monitor cannot close during another monitor’s update.
+The Task Manager host exercises live Dashboard shutdown and Overview sampling
+before it checks simulated sensor failures and file operations.
 `HardwareIdentityTests` uses synthetic CPUID signatures and Windows system type
 codes. For apphost property changes, evaluate `CETCompat` with MSBuild for x64
 and x86, then verify the affected build outputs.
@@ -242,6 +247,7 @@ Quote combined filters containing `|` in PowerShell.
 | Driver inventory, provider response fixtures, cache and package acquisition, and fake Windows Update scripts | `FullyQualifiedName~Drivers` |
 | Autoruns | `FullyQualifiedName~Autorun` |
 | Disk tools, deleted-file scanning, and selected recovery | `FullyQualifiedName~DiskToolsTests\|FullyQualifiedName~DiskRecoveryTests` |
+| Process identity, native open files and folders, and exit of an owned process | `FullyQualifiedName~ProcessMonitorServiceTests\|FullyQualifiedName~ProcessPortsAndFilesTests` |
 | Shared task ownership, queue progress and terminal output | `FullyQualifiedName~TaskProgressServiceTests` |
 | Widgets writes, verification, restart and legacy policy cleanup | `FullyQualifiedName~SettingOperationExecutorTests\|FullyQualifiedName~PolicyCleanupServiceTests` |
 

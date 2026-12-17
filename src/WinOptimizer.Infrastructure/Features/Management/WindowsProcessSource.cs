@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Management;
 using System.Runtime.InteropServices;
-using System.Text;
 using Microsoft.Win32.SafeHandles;
 using WinOptimizer.Core.Features.Management;
 using WinOptimizer.Core.Features.Utilities;
@@ -18,6 +17,7 @@ internal sealed class WindowsProcessSource(WindowsProcessPorts ports) : IProcess
         var readings = new List<ProcessReading>();
         var processors = GetActiveProcessorCount(ushort.MaxValue);
         if (processors == 0) throw new Win32Exception(Marshal.GetLastWin32Error());
+        var imagePath = new ushort[32768];
         foreach (var process in Process.GetProcesses())
         {
             using (process)
@@ -43,8 +43,9 @@ internal sealed class WindowsProcessSource(WindowsProcessPorts ports) : IProcess
                     else diagnostics.Add(new Win32Exception(Marshal.GetLastWin32Error()).Message);
                     if (GetProcessIoCounters(handle, out var io)) { read = io.ReadBytes; write = io.WriteBytes; }
                     else diagnostics.Add(new Win32Exception(Marshal.GetLastWin32Error()).Message);
-                    var buffer = new StringBuilder(32768); var length = buffer.Capacity;
-                    if (QueryFullProcessImageName(handle, 0, buffer, ref length)) path = buffer.ToString();
+                    var length = imagePath.Length;
+                    if (QueryFullProcessImageName(handle, 0, ref imagePath[0], ref length))
+                        path = new string(MemoryMarshal.Cast<ushort, char>(imagePath.AsSpan(0, length)));
                 }
                 else diagnostics.Add(new Win32Exception(Marshal.GetLastWin32Error()).Message);
                 readings.Add(new(new(pid, start), parents.GetValueOrDefault(pid), name, path, cpu,
@@ -125,17 +126,17 @@ internal sealed class WindowsProcessSource(WindowsProcessPorts ports) : IProcess
         public uint Size, Usage, Pid; public UIntPtr Heap; public uint Module, Threads, ParentPid; public int Priority; public uint Flags;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Exe;
     }
-    [StructLayout(LayoutKind.Sequential)] private struct FileTime
+    [StructLayout(LayoutKind.Sequential)] internal struct FileTime
     { public uint Low, High; public readonly long Ticks => ((long)High << 32) | Low; }
     [StructLayout(LayoutKind.Sequential)] private struct IoCounters
     { public ulong ReadOperations, WriteOperations, OtherOperations, ReadBytes, WriteBytes, OtherBytes; }
-    [DllImport("kernel32.dll", SetLastError = true)] private static extern SafeProcessHandle OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, int pid);
+    [DllImport("kernel32.dll", SetLastError = true)] internal static extern SafeProcessHandle OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, int pid);
     [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetProcessTimes(SafeProcessHandle process, out FileTime created, out FileTime exited, out FileTime kernel, out FileTime user);
+    internal static extern bool GetProcessTimes(SafeProcessHandle process, out FileTime created, out FileTime exited, out FileTime kernel, out FileTime user);
     [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetProcessIoCounters(SafeProcessHandle process, out IoCounters counters);
     [DllImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", CharSet = CharSet.Unicode, SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool QueryFullProcessImageName(SafeProcessHandle process, int flags, StringBuilder path, ref int size);
+    private static extern bool QueryFullProcessImageName(SafeProcessHandle process, int flags, ref ushort path, ref int size);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern uint GetActiveProcessorCount(ushort group);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern SafeFileHandle CreateToolhelp32Snapshot(uint flags, uint pid);
     [DllImport("kernel32.dll", EntryPoint = "Process32FirstW", CharSet = CharSet.Unicode, SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]

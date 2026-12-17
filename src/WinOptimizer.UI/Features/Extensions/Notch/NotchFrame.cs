@@ -12,6 +12,7 @@ internal sealed class NotchFrame(nint handle)
     private const uint NoActivate = 0x0010;
     private const uint NoSendChanging = 0x0400;
     private SizeInt32 _shape;
+    private RectInt32 _windowBounds;
     private int _cornerRadius;
     private int _flare;
     private bool _rounded;
@@ -24,11 +25,14 @@ internal sealed class NotchFrame(nint handle)
         RefreshDisplay();
     }
 
-    internal void RefreshDisplay() =>
+    internal void RefreshDisplay()
+    {
+        _windowBounds = default;
         _display = _placement.DisplayDevice is { } preferred
             ? DisplayDevices().FirstOrDefault(item => string.Equals(item.Device, preferred, StringComparison.OrdinalIgnoreCase)).Area
                 ?? DisplayArea.Primary
             : DisplayArea.Primary;
+    }
 
     /// <summary>Uses a monitor interface ID when available, including across display renumbering.</summary>
     internal static IEnumerable<(DisplayArea Area, string Device)> DisplayDevices()
@@ -72,7 +76,7 @@ internal sealed class NotchFrame(nint handle)
         }
     }
 
-    public void Update(double width, double height, double radius, double flare)
+    public void Update(double width, double height, double radius, double flare, bool deferOutline)
     {
         var display = _display ??= DisplayArea.Primary;
         var scale = GetDpiForWindow(handle) / 96d;
@@ -82,8 +86,8 @@ internal sealed class NotchFrame(nint handle)
         var limit = floating ? Math.Min(bounds.Width, bounds.Height) / 2 :
             Math.Min(bounds.Width / 2 - shoulder, bounds.Height - shoulder);
         var cornerRadius = Math.Min((int)Math.Round(radius * scale), limit);
-        if (_shape.Width != bounds.Width || _shape.Height != bounds.Height || _cornerRadius != cornerRadius ||
-            _flare != shoulder || _rounded != floating)
+        if (!deferOutline && (_shape.Width != bounds.Width || _shape.Height != bounds.Height || _cornerRadius != cornerRadius ||
+            _flare != shoulder || _rounded != floating))
         {
             nint region;
             if (floating)
@@ -106,10 +110,15 @@ internal sealed class NotchFrame(nint handle)
             _rounded = floating;
         }
         var screen = display.OuterBounds;
+        var target = new RectInt32(screen.X + bounds.X, screen.Y + bounds.Y, bounds.Width, bounds.Height);
+        if (_windowBounds.X == target.X && _windowBounds.Y == target.Y &&
+            _windowBounds.Width == target.Width && _windowBounds.Height == target.Height) return;
+
         // Keep the compact overlay below the minimum size of a standard overlapped window.
-        if (!SetWindowPos(handle, 0, screen.X + bounds.X, screen.Y + bounds.Y, bounds.Width, bounds.Height,
+        if (!SetWindowPos(handle, 0, target.X, target.Y, target.Width, target.Height,
             NoZOrder | NoActivate | NoSendChanging))
             throw new Win32Exception(Marshal.GetLastWin32Error());
+        _windowBounds = target;
     }
 
     /// <summary>Joins the screen edge through inward shoulders and rounds the bottom corners.</summary>

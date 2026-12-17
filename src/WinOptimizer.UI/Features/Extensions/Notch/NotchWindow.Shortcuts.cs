@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -210,17 +211,18 @@ public sealed partial class NotchWindow
         RenderShortcutsStatus();
     }
 
-    /// <summary>Keeps the empty hint and add tile together below the dedicated toolbar.</summary>
+    /// <summary>Centers the add action in an empty Quick access view and keeps errors above the grid.</summary>
     private void RenderShortcutsStatus()
     {
-        var key = _shortcutErrorKey ?? (_content.Shortcuts.Length == 0 ? "Notch_ShortcutsEmpty" : null);
-        var message = !string.IsNullOrEmpty(_shortcutSaveError) ? _shortcutSaveError : key is null ? "" : Text(key);
-        ShortcutsStatus.Visibility = VisibilityFor(message.Length > 0 && AppPicker.Visibility != Visibility.Visible);
+        var message = !string.IsNullOrEmpty(_shortcutSaveError) ? _shortcutSaveError
+            : _shortcutErrorKey is { } key ? Text(key) : "";
+        bool pickerOpen = AppPicker.Visibility == Visibility.Visible;
+        bool empty = _content.Shortcuts.Length == 0 && !pickerOpen && message.Length == 0;
+        ShortcutsStatus.Visibility = VisibilityFor(message.Length > 0 && !pickerOpen);
         ShortcutsStatus.Text = message;
-        bool centerEmpty = !_overviewLayout && ShortcutsStatus.Visibility == Visibility.Visible &&
-            key == "Notch_ShortcutsEmpty" && string.IsNullOrEmpty(_shortcutSaveError);
+        AutomationProperties.SetHelpText(ShortcutItems, empty ? Text("Notch_ShortcutsEmpty") : "");
+        bool centerEmpty = !_overviewLayout && empty;
         ShortcutsBody.VerticalAlignment = centerEmpty ? VerticalAlignment.Center : VerticalAlignment.Top;
-        ShortcutsStatus.TextAlignment = centerEmpty ? TextAlignment.Center : TextAlignment.Left;
         ShortcutItems.HorizontalAlignment = centerEmpty ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         ShortcutItems.MaxWidth = centerEmpty ? 156 : double.PositiveInfinity;
     }

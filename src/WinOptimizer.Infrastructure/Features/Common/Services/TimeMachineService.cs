@@ -90,8 +90,9 @@ public sealed class TimeMachineService(TimeMachineStore store, IChangeHistorySer
         try
         {
             var days = await RetentionDaysAsync().ConfigureAwait(false);
+            if (listSnapshots) return store.PruneAndListSnapshots(days);
             PruneStore(days);
-            return listSnapshots ? store.ListSnapshots(days) : [];
+            return [];
         }
         finally { _retentionGate.Release(); }
     });

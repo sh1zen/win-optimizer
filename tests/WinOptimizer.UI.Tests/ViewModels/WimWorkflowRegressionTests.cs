@@ -34,7 +34,7 @@ public sealed class WimWorkflowRegressionTests : IDisposable
         files.Setup(service => service.GetTempPath()).Returns(@"C:\Example\Temp");
         files.Setup(service => service.GetFileName(It.IsAny<string>())).Returns((string path) => Path.GetFileName(path));
         files.Setup(service => service.DirectoryExists(It.IsAny<string>())).Returns(true);
-        files.Setup(service => service.GetFiles(It.IsAny<string>(), "*", SearchOption.AllDirectories)).Returns([@"C:\Example\Drivers\device.inf"]);
+        files.Setup(service => service.HasEntries(@"C:\Example\Drivers")).Returns(true);
         var dispatcher = new Mock<IDispatcherService>();
         dispatcher.Setup(service => service.RunOnUIThread(It.IsAny<Action>())).Callback<Action>(action => action());
         _dialogs.Setup(service => service.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>()))
@@ -198,13 +198,16 @@ public sealed class WimWorkflowRegressionTests : IDisposable
         var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var pendingXml = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         _xml.Setup(service => service.GenerateFromCurrentSelectionsAsync(Path.Combine(directory, "autounattend.xml"), It.IsAny<IReadOnlyList<ConfigurationItem>?>())).Returns(pendingXml.Task);
-        _customization.Setup(service => service.AddDriversAsync(directory, It.IsAny<string?>(), It.IsAny<IProgress<TaskProgressDetail>>(), It.IsAny<CancellationToken>())).Returns(pending.Task);
+        var copying = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _customization.Setup(service => service.AddDriversAsync(directory, It.IsAny<string?>(), It.IsAny<IProgress<TaskProgressDetail>>(), It.IsAny<CancellationToken>()))
+            .Callback(() => copying.TrySetResult()).Returns(pending.Task);
         _iso.Setup(service => service.CreateIsoAsync(directory, It.IsAny<string>(), It.IsAny<IProgress<TaskProgressDetail>>(), It.IsAny<CancellationToken>())).Returns(pending.Task);
         _picker.Setup(service => service.PickFolder(It.IsAny<string>())).Returns(@"C:\Example\Drivers");
         var command = kind == "xml" ? _vm.Step2.GenerateWinOptimizerXmlCommand : kind == "iso" ? _vm.Step4.CreateIsoCommand : DriverCommand(kind);
         var operation = command.ExecuteAsync(null);
         try
         {
+            if (kind == "custom") await copying.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.False(operation.IsCompleted);
             if (changeDirectory) _vm.Step1.WorkingDirectory = @"C:\Example\OtherMedia";
             else _vm.Step1.SelectedIsoPath = @"C:\Example\OtherWindows.iso";
@@ -268,13 +271,16 @@ public sealed class WimWorkflowRegressionTests : IDisposable
     {
         await PrepareMediaAsync();
         var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _customization.Setup(service => service.AddDriversAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<IProgress<TaskProgressDetail>>(), It.IsAny<CancellationToken>())).Returns(pending.Task);
+        var copying = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _customization.Setup(service => service.AddDriversAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<IProgress<TaskProgressDetail>>(), It.IsAny<CancellationToken>()))
+            .Callback(() => copying.TrySetResult()).Returns(pending.Task);
         _iso.Setup(service => service.ExtractIsoAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IProgress<TaskProgressDetail>>(), It.IsAny<CancellationToken>())).Returns(pending.Task);
         _images.Setup(service => service.ConvertImageAsync(It.IsAny<string>(), It.IsAny<ImageFormat>(), It.IsAny<IProgress<TaskProgressDetail>>(), It.IsAny<CancellationToken>())).Returns(pending.Task);
         _picker.Setup(service => service.PickFolder(It.IsAny<string>())).Returns(@"C:\Example\Drivers");
         var operation = DriverCommand(kind).ExecuteAsync(null);
         try
         {
+            if (kind == "custom") await copying.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.False(operation.IsCompleted);
             var replacement = _tasks.StartTask("Other operation");
             pending.SetResult(false);

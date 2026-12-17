@@ -14,6 +14,8 @@ public class FileSystemService : IFileSystemService
 {
     // File operations
     public bool FileExists(string path) => File.Exists(path);
+    public Stream OpenRead(string path) =>
+        new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
     public Stream OpenReadShared(string path) => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
     public async Task<Stream> OpenExclusiveFileAsync(string path)
     {
@@ -44,6 +46,38 @@ public class FileSystemService : IFileSystemService
 
     // Directory operations
     public bool DirectoryExists(string path) => Directory.Exists(path);
+    public bool HasEntries(string path) => Directory.EnumerateFileSystemEntries(path).Any();
+
+    public void MoveDirectory(string source, string destination) => Directory.Move(source, destination);
+
+    public IEnumerable<string> EnumerateFiles(string path, string pattern, string? excludedDirectory, CancellationToken token)
+    {
+        var excluded = string.IsNullOrEmpty(excludedDirectory) ? null :
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(excludedDirectory));
+        var pending = new Stack<string>();
+        pending.Push(Path.GetFullPath(path));
+        while (pending.TryPop(out var folder))
+        {
+            token.ThrowIfCancellationRequested();
+            if (excluded is not null)
+            {
+                var relative = Path.GetRelativePath(excluded, folder);
+                if (!Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(@"..\", StringComparison.Ordinal))
+                    continue;
+            }
+            foreach (var file in Directory.EnumerateFiles(folder, pattern))
+            {
+                token.ThrowIfCancellationRequested();
+                yield return file;
+            }
+            foreach (var child in Directory.EnumerateDirectories(folder))
+            {
+                token.ThrowIfCancellationRequested();
+                if (!File.GetAttributes(child).HasFlag(FileAttributes.ReparsePoint)) pending.Push(child);
+            }
+        }
+    }
+
     public void CreateDirectory(string path) => Directory.CreateDirectory(path);
     public void DeleteDirectory(string path, bool recursive = false) => Directory.Delete(path, recursive);
     public string[] GetFiles(string path, string searchPattern = "*", SearchOption searchOption = SearchOption.TopDirectoryOnly)

@@ -89,7 +89,6 @@ internal static class ProgramSearchCatalog
         Add<HostsEditorPage>("Utilities_Hosts", "Nav_Management", "Utilities_HostsDescription");
         Add<BatteryChargePage>("Utilities_Battery", "Nav_Management", "Utilities_BatteryDescription");
         Add<AutorunsPage>("Autoruns_Title", "Nav_Management", "Autoruns_TitleDescription");
-        Add<ProcessMonitorPage>("ProcessMonitor_Title", "Nav_Management", "ProcessMonitor_TitleDescription");
 
         Add<UtilitiesPage>("Nav_Functionalities", description: "Utilities_Description");
         Add<SystemMonitorSettingsPage>("SysMonitor_Title", "Nav_Functionalities", "SysMonitor_Description",
@@ -110,6 +109,8 @@ internal static class ProgramSearchCatalog
         Add<RestorePage>("Nav_Restore", "Nav_AdvancedTools", "Restore_Description", normalModeOnly: true,
             keywords: ["Restore_PointsTitle", "Settings_CreateRestorePoint_Button", "Settings_BackupRestore_Title"]);
         Add<TimeMachinePage>("TimeMachine_Title");
+        Add<TaskManagerPage>("Nav_TaskManager", keywords: ["TaskManager_FileUsage"]);
+        Add<TaskManagerPage>("ProcessMonitor_Title", "Nav_TaskManager", "ProcessMonitor_TitleDescription", TaskManagerTab.Processes);
 
         Add<SettingsPage>("Nav_Settings");
         foreach (var category in SettingsViewModel.CategoryDefinitions)

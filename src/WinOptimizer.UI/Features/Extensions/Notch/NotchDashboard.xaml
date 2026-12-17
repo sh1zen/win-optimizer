@@ -2,10 +2,8 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:WinOptimizer.UI.Features.Extensions.Notch"
-             xmlns:extensions="using:WinOptimizer.UI.Features.Extensions"
              xmlns:common="using:WinOptimizer.UI.Features.Common.Controls">
     <UserControl.Resources>
-        <x:Int32 x:Key="ReadingColumns">2</x:Int32>
         <DataTemplate x:Key="RingMetric" x:DataType="local:NotchMetricReading">
             <StackPanel Spacing="6" HorizontalAlignment="Stretch">
                 <Grid Width="{x:Bind Diameter}" Height="{x:Bind Diameter}" HorizontalAlignment="Center">
@@ -20,73 +18,56 @@
                            Visibility="{x:Bind DetailVisibility, Mode=OneWay}"/>
             </StackPanel>
         </DataTemplate>
-        <DataTemplate x:Key="NetworkMetric" x:DataType="local:NotchMetricReading">
-            <StackPanel Spacing="5" HorizontalAlignment="Center" VerticalAlignment="Center"
-                        ToolTipService.ToolTip="{x:Bind Detail, Mode=OneWay}">
-                <TextBlock Text="{x:Bind Title, Mode=OneWay}" Foreground="#B6B7BC" FontSize="13" TextWrapping="Wrap"/>
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">
-                    <TextBlock Text="↓" Foreground="#35E3CA" AutomationProperties.AccessibilityView="Raw"/>
-                    <TextBlock Grid.Column="1" Text="{x:Bind Value, Mode=OneWay}" Foreground="#F6F6F7" FontSize="13"
-                               AutomationProperties.Name="{x:Bind DownloadLabel, Mode=OneWay}" TextWrapping="Wrap"/>
-                </Grid>
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">
-                    <TextBlock Text="↑" Foreground="#5EA4FE" AutomationProperties.AccessibilityView="Raw"/>
-                    <TextBlock Grid.Column="1" Text="{x:Bind Upload, Mode=OneWay}" Foreground="#F6F6F7" FontSize="13"
-                               AutomationProperties.Name="{x:Bind UploadLabel, Mode=OneWay}" TextWrapping="Wrap"/>
-                </Grid>
-            </StackPanel>
-        </DataTemplate>
-        <Style x:Key="ReadingCard" TargetType="Border">
-            <Setter Property="Background" Value="#1B1C20"/>
-            <Setter Property="CornerRadius" Value="12"/>
-            <Setter Property="Padding" Value="12,8"/>
-            <Setter Property="MinHeight" Value="60"/>
+        <Style x:Key="UptimeUnit" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="9"/>
+            <Setter Property="Foreground" Value="#B6B7BC"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="AutomationProperties.AccessibilityView" Value="Raw"/>
         </Style>
-        <DataTemplate x:Key="TextReading" x:DataType="local:NotchReadingRow">
-            <Border Style="{StaticResource ReadingCard}">
-                <StackPanel Spacing="3">
-                    <TextBlock Text="{x:Bind Title, Mode=OneWay}" Foreground="#B6B7BC" FontSize="11" TextWrapping="Wrap"/>
-                    <TextBlock Text="{x:Bind Value, Mode=OneWay}" Foreground="#F6F6F7" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                </StackPanel>
-            </Border>
-        </DataTemplate>
-        <DataTemplate x:Key="GraphReading" x:DataType="local:NotchReadingRow">
-            <Border Style="{StaticResource ReadingCard}">
-                <StackPanel Spacing="3">
-                    <Grid ColumnSpacing="6">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <TextBlock Text="{x:Bind Title, Mode=OneWay}" Foreground="#B6B7BC" FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{x:Bind Value, Mode=OneWay}" Foreground="#F6F6F7" FontSize="12" FontWeight="SemiBold"/>
-                    </Grid>
-                    <extensions:SystemMonitorMetricChart Section="{x:Bind Graph}" PlotOnly="True" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-                </StackPanel>
-            </Border>
-        </DataTemplate>
     </UserControl.Resources>
     <ScrollViewer x:Name="ReadingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
-        <StackPanel x:Name="ReadingLayout" VerticalAlignment="Top" Spacing="12" SizeChanged="OnReadingsSizeChanged">
-            <ItemsControl x:Name="PrimaryReadings" Visibility="Collapsed">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <common:UniformWrapPanel ItemWidth="92" MaxColumns="4" StretchItems="True" CenterRows="True"
-                                                 RowSpacing="10" ColumnSpacing="7"/>
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplateSelector>
-                    <local:NotchMetricTemplateSelector RingTemplate="{StaticResource RingMetric}" NetworkTemplate="{StaticResource NetworkMetric}"/>
-                </ItemsControl.ItemTemplateSelector>
-            </ItemsControl>
-            <ItemsControl x:Name="Readings" Visibility="Collapsed">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <common:UniformWrapPanel ItemWidth="168" MaxColumns="{StaticResource ReadingColumns}" StretchItems="True"
-                                                 RowSpacing="7" ColumnSpacing="7"/>
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplateSelector>
-                    <local:NotchReadingTemplateSelector TextTemplate="{StaticResource TextReading}" GraphTemplate="{StaticResource GraphReading}"/>
-                </ItemsControl.ItemTemplateSelector>
-            </ItemsControl>
+        <StackPanel x:Name="ReadingLayout" VerticalAlignment="Top" Padding="0,14,0,0" Spacing="12" SizeChanged="OnReadingsSizeChanged">
+            <Grid x:Name="PrimaryStrip" ColumnDefinitions="*,Auto" ColumnSpacing="8" Visibility="Collapsed">
+                <ItemsControl x:Name="PrimaryReadings" ItemTemplate="{StaticResource RingMetric}" Visibility="Collapsed">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <common:UniformWrapPanel ItemWidth="78" MaxColumns="4" StretchItems="True" CenterRows="True"
+                                                     RowSpacing="10" ColumnSpacing="7"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+                <StackPanel x:Name="UptimeReadout" Grid.Column="1" Width="62" Spacing="2"
+                            VerticalAlignment="Top" Visibility="Collapsed">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                        <TextBlock x:Name="UptimeDays" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right"
+                                   AutomationProperties.AccessibilityView="Raw"/>
+                        <TextBlock Grid.Column="1" Text="DD" Style="{StaticResource UptimeUnit}"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                        <TextBlock x:Name="UptimeHours" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Right"
+                                   AutomationProperties.AccessibilityView="Raw"/>
+                        <TextBlock Grid.Column="1" Text="HH" Style="{StaticResource UptimeUnit}"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                        <TextBlock x:Name="UptimeMinutes" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Right"
+                                   AutomationProperties.AccessibilityView="Raw"/>
+                        <TextBlock Grid.Column="1" Text="MM" Style="{StaticResource UptimeUnit}"/>
+                    </Grid>
+                </StackPanel>
+            </Grid>
+            <Grid x:Name="NetworkRow" ColumnDefinitions="*,*,*" ColumnSpacing="12" Visibility="Collapsed">
+                <TextBlock x:Name="NetworkTitle" Foreground="#B6B7BC" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="5">
+                    <TextBlock Text="↓" Foreground="#35E3CA" FontSize="13" AutomationProperties.AccessibilityView="Raw"/>
+                    <TextBlock x:Name="DownloadRate" Grid.Column="1" Foreground="#F6F6F7" FontSize="13"
+                               TextTrimming="CharacterEllipsis"/>
+                </Grid>
+                <Grid Grid.Column="2" ColumnDefinitions="Auto,*" ColumnSpacing="5">
+                    <TextBlock Text="↑" Foreground="#5EA4FE" FontSize="13" AutomationProperties.AccessibilityView="Raw"/>
+                    <TextBlock x:Name="UploadRate" Grid.Column="1" Foreground="#F6F6F7" FontSize="13"
+                               TextTrimming="CharacterEllipsis"/>
+                </Grid>
+            </Grid>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

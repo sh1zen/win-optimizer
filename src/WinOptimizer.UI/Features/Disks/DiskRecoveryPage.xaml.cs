@@ -269,25 +269,32 @@ public sealed partial class DiskRecoveryPage : Page
             var signature = T("Recovery_FoundBySignature");
             var restored = T("Recovery_RestoredItem");
             var culture = CultureInfo.CurrentCulture;
-            _visible = matches.Select(item =>
+            var rows = new RecoveryFileRow[matches.Count];
+            int selectableCount = 0, selectedCount = 0;
+            for (int index = 0; index < matches.Count; index++)
             {
+                var item = matches[index];
                 var path = item.Folder is null ? unknown : Path.Join(browser.Scan.Source, item.Folder);
                 var complete = _completed.Contains(item.Id);
                 var selectable = item.CanRestore && !complete;
+                var selected = _selected.Contains(item.Id);
+                if (selectable) selectableCount++;
+                if (selected) selectedCount++;
                 var qualityLabel = QualityLabel(item.Quality);
                 var details = Path.Join(path, item.Name);
                 if (complete) details += Environment.NewLine + restored;
                 var estimateLabel = item.FoundBySignature ? signature : estimated;
                 if (item.IsEstimated) details += Environment.NewLine + estimateLabel;
-                return new RecoveryFileRow(item, path, details, estimateLabel, qualityLabel, selectable,
-                    _selected.Contains(item.Id), SelectionChanged, culture);
-            }).ToArray();
+                rows[index] = new RecoveryFileRow(item, path, details, estimateLabel, qualityLabel, selectable,
+                    selected, SelectionChanged, culture);
+            }
+            _visible = rows;
             FileList.ItemsSource = _visible;
-            _visibleSelectable = _visible.Count(row => row.IsSelectable);
-            _visibleSelected = _visible.Count(row => row.IsSelected == true);
+            _visibleSelectable = selectableCount;
+            _visibleSelected = selectedCount;
             EmptyResults.Text = T(browser.Scan.Files.Count == 0 ? "Recovery_NoFiles" : "Recovery_NoMatches");
-            EmptyResults.Visibility = Visible(matches.Length == 0);
-            ResultsCount.Text = T("Recovery_ResultsCount", matches.Length, browser.Scan.Files.Count);
+            EmptyResults.Visibility = Visible(matches.Count == 0);
+            ResultsCount.Text = T("Recovery_ResultsCount", matches.Count, browser.Scan.Files.Count);
             UpdateSelection();
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }

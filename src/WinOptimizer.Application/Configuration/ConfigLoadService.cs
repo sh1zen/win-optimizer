@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Helpers;
@@ -63,8 +64,7 @@ public class ConfigLoadService : IConfigLoadService
 
             _configImportState.SourceName = Path.GetFileName(filePath);
 
-            var json = await _fileSystemService.ReadAllTextAsync(filePath);
-            var loadedConfig = await DeserializeConfigurationAsync(json);
+            var loadedConfig = await DeserializeConfigurationAsync(_fileSystemService.OpenRead(filePath));
             if (loadedConfig is null) return null;
 
             _logService.Log(LogLevel.Info, $"Loaded config v{loadedConfig.Version}");
@@ -100,9 +100,7 @@ public class ConfigLoadService : IConfigLoadService
 
             _configImportState.SourceName = _localizationService.GetString("Dialog_ImportConfig_Option_Recommended_Title");
 
-            using var reader = new StreamReader(stream);
-            var json = await reader.ReadToEndAsync();
-            var config = await DeserializeConfigurationAsync(json);
+            var config = await DeserializeConfigurationAsync(stream);
             if (config is null) return null;
 
             _logService.Log(LogLevel.Info, "Successfully loaded embedded recommended configuration");
@@ -141,9 +139,7 @@ public class ConfigLoadService : IConfigLoadService
 
             _configImportState.SourceName = _localizationService.GetString("Dialog_ImportConfig_Option_Defaults_Title");
 
-            using var reader = new StreamReader(stream);
-            var json = await reader.ReadToEndAsync();
-            var config = await DeserializeConfigurationAsync(json);
+            var config = await DeserializeConfigurationAsync(stream);
             if (config is null) return null;
 
             _logService.Log(LogLevel.Info, "Successfully loaded embedded Windows defaults configuration");
@@ -212,8 +208,7 @@ public class ConfigLoadService : IConfigLoadService
             _logService.Log(LogLevel.Info, $"Loading user backup configuration from {filePath}");
             _configImportState.SourceName = _localizationService.GetString("Dialog_ImportConfig_Option_Backup_Title");
 
-            var json = await _fileSystemService.ReadAllTextAsync(filePath);
-            var config = await DeserializeConfigurationAsync(json);
+            var config = await DeserializeConfigurationAsync(_fileSystemService.OpenRead(filePath));
             if (config is null) return null;
 
             _logService.Log(LogLevel.Info, "Successfully loaded user backup configuration");
@@ -228,10 +223,11 @@ public class ConfigLoadService : IConfigLoadService
     }
 
     /// <summary>Requires the current schema for file, backup and embedded configuration sources.</summary>
-    private async Task<UnifiedConfigurationFile?> DeserializeConfigurationAsync(string json)
+    private async Task<UnifiedConfigurationFile?> DeserializeConfigurationAsync(Stream stream)
     {
-        var config = JsonSerializer.Deserialize<UnifiedConfigurationFile>(json, ConfigFileConstants.JsonOptions)
-            ?? throw new JsonException("A configuration object is required.");
+        UnifiedConfigurationFile config;
+        using (stream)
+            config = await Task.Run(() => ReadConfigurationAsync(stream));
         if (config.Version == ConfigFileConstants.CurrentVersion) return config;
 
         var versionText = config.Version ?? "unknown";
@@ -241,6 +237,25 @@ public class ConfigLoadService : IConfigLoadService
             _localizationService.GetString("Config_Unsupported_Title") ?? "Incompatible Configuration");
         _logService.Log(LogLevel.Warning, $"Rejected incompatible config version: {config.Version}");
         return null;
+    }
+
+    private static async Task<UnifiedConfigurationFile> ReadConfigurationAsync(Stream stream)
+    {
+        var prefix = new byte[4];
+        var read = await stream.ReadAtLeastAsync(prefix, prefix.Length, throwOnEndOfStream: false);
+        var (encoding, preambleLength) = prefix.AsSpan(0, read) switch
+        {
+            [0xff, 0xfe, 0, 0] => (Encoding.UTF32, 4),
+            [0, 0, 0xfe, 0xff] => (new UTF32Encoding(bigEndian: true, byteOrderMark: true), 4),
+            [0xff, 0xfe, ..] => (Encoding.Unicode, 2),
+            [0xfe, 0xff, ..] => (Encoding.BigEndianUnicode, 2),
+            [0xef, 0xbb, 0xbf, ..] => (Encoding.UTF8, 3),
+            _ => (Encoding.UTF8, 0)
+        };
+        stream.Position = preambleLength;
+        using var utf8 = Encoding.CreateTranscodingStream(stream, encoding, Encoding.UTF8, leaveOpen: true);
+        return await JsonSerializer.DeserializeAsync<UnifiedConfigurationFile>(utf8, ConfigFileConstants.JsonOptions)
+            ?? throw new JsonException("A configuration object is required.");
     }
 
     public List<string> DetectIncompatibleSettings(UnifiedConfigurationFile config)

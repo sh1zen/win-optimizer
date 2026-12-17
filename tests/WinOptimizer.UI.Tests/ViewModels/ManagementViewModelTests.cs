@@ -26,8 +26,6 @@ public sealed class ManagementViewModelTests
         Assert.Equal("en:Utilities_BatteryDescription", vm.BatteryDescription);
         Assert.Equal("en:Autoruns_Title", vm.AutorunsDisplayName);
         Assert.Equal("en:Autoruns_TitleDescription", vm.AutorunsDescription);
-        Assert.Equal("en:ProcessMonitor_Title", vm.ProcessMonitorDisplayName);
-        Assert.Equal("en:ProcessMonitor_TitleDescription", vm.ProcessMonitorDescription);
         var notifications = new List<string?>();
         vm.PropertyChanged += (_, e) => notifications.Add(e.PropertyName);
         language = "it";
@@ -42,8 +40,6 @@ public sealed class ManagementViewModelTests
         Assert.Equal("it:Utilities_BatteryDescription", vm.BatteryDescription);
         Assert.Equal("it:Autoruns_Title", vm.AutorunsDisplayName);
         Assert.Equal("it:Autoruns_TitleDescription", vm.AutorunsDescription);
-        Assert.Equal("it:ProcessMonitor_Title", vm.ProcessMonitorDisplayName);
-        Assert.Equal("it:ProcessMonitor_TitleDescription", vm.ProcessMonitorDescription);
         Assert.Equal(new[] { string.Empty }, notifications);
         vm.Dispose();
         localization.Raise(service => service.LanguageChanged += null, EventArgs.Empty);

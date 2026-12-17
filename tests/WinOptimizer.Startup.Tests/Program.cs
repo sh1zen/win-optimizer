@@ -35,6 +35,7 @@ using WinOptimizer.UI.Features.Extensions;
 using WinOptimizer.UI.Features.Extensions.Notch;
 using WinOptimizer.UI.Features.Extensions.Preview;
 using WinOptimizer.UI.Features.Extensions.ViewModels;
+using WinOptimizer.UI.Features.Management;
 using WinOptimizer.UI.Features.Management.ViewModels;
 using WinOptimizer.UI.Features.Optimize.Interfaces;
 using WinOptimizer.UI.Features.Optimize.ViewModels;
@@ -131,6 +132,19 @@ public sealed partial class StartupTestApplication(string resultPath) : WinOptim
         services.AddTransient<FeatureOptimizationViewModel>();
         services.AddTransient<ContextMenuViewModel>();
         services.AddTransient<ManagementViewModel>();
+        services.AddSingleton(Mock.Of<IFileUsageService>());
+        var processMonitor = new Mock<IProcessMonitorService>();
+        processMonitor.Setup(service => service.SampleAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProcessSnapshot(DateTimeOffset.UnixEpoch, []));
+        services.AddSingleton(processMonitor.Object);
+        services.AddSingleton<ProcessMonitorViewModel>();
+        services.AddKeyedTransient<ISystemMonitorService>(typeof(TaskManagerPage), (_, _) =>
+        {
+            var monitor = new Mock<ISystemMonitorService>();
+            monitor.Setup(service => service.ReadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(
+                new SystemMonitorSnapshot(DateTimeOffset.UnixEpoch, null, null, null, null, null, [], [], []));
+            return monitor.Object;
+        });
         services.AddSingleton(Mock.Of<IWindowsVersionService>());
         services.AddSingleton(Mock.Of<IContextMenuService>());
         services.AddSingleton(Mock.Of<IProgramIconSource>());
@@ -189,6 +203,7 @@ public sealed partial class StartupTestApplication(string resultPath) : WinOptim
             .ReturnsAsync((IReadOnlyCollection<SystemInformationCategory> requested, CancellationToken _) =>
                 dashboardSections.Where(section => requested.Contains(section.Category)).ToArray());
         services.AddSingleton(inventory);
+        services.AddSingleton(inventory.Object);
         var dashboardClock = new Mock<TimeProvider> { CallBase = true };
         dashboardClock.SetupGet(clock => clock.TimestampFrequency).Returns(TimeSpan.TicksPerSecond);
         dashboardClock.Setup(clock => clock.GetTimestamp()).Returns(0L);

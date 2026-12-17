@@ -1,4 +1,4 @@
-# Shared acquisition and resource lifetime for the two explicitly requested Microsoft tools.
+# Acquisition and resource lifetime for the explicitly requested Microsoft Autoruns tool.
 function Assert-MicrosoftSignature([string]$path) {
     $signature=Get-AuthenticodeSignature -LiteralPath $path -ErrorAction Stop
     if ($signature.Status -ne 'Valid' -or $null -eq $signature.SignerCertificate -or
@@ -13,9 +13,9 @@ function Assert-PlainDirectory([string]$path) {
         $current=$current.Parent
     }
 }
-function Open-VerifiedSysinternalsTool([ValidateSet('Autoruns','Handle')][string]$Tool, [bool]$AcceptLicense, [string]$Directory) {
+function Open-VerifiedSysinternalsTool([ValidateSet('Autoruns')][string]$Tool, [bool]$AcceptLicense, [string]$Directory) {
     if (-not $AcceptLicense) { throw 'Accept the Sysinternals license before requesting this tool.' }
-    $executable=if ($Tool -eq 'Autoruns') { 'autorunsc64.exe' } else { 'handle64.exe' }
+    $executable='autorunsc64.exe'
     $expected=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) ('win-optimizer\Tools\' + $Tool.ToLowerInvariant())
     $directory=[IO.Path]::GetFullPath($Directory)
     if ($directory -ine $expected) { throw 'Invalid Sysinternals cache directory.' }

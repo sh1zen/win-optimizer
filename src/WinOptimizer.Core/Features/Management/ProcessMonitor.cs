@@ -27,13 +27,13 @@ public sealed record ProcessNetworkSnapshot(ProcessIdentity Identity, DateTimeOf
     ProcessNetworkState State, IReadOnlyList<ProcessIpTraffic> Hosts, long? LostEvents,
     long UnattributedEvents, bool CapacityReached, string Diagnostic);
 
-/// <summary>Read-only process observation; ETW capture and optional Handle acquisition are explicit actions.</summary>
+/// <summary>Read-only process observation with explicit file snapshots and ETW capture.</summary>
 public interface IProcessMonitorService
 {
     Task<ProcessSnapshot> SampleAsync(CancellationToken cancellationToken);
     Task<ProcessInspection> InspectAsync(ProcessIdentity identity, CancellationToken cancellationToken);
     Task<ProcessPortSnapshot> ReadPortsAsync(ProcessIdentity identity, CancellationToken cancellationToken);
-    Task<ProcessFileSnapshot> ReadOpenFilesAsync(ProcessIdentity identity, bool acceptSysinternalsLicense, CancellationToken cancellationToken);
+    Task<ProcessFileSnapshot> ReadOpenFilesAsync(ProcessIdentity identity, CancellationToken cancellationToken);
     Task StartNetworkAsync(ProcessIdentity identity, CancellationToken cancellationToken);
     Task<ProcessNetworkSnapshot?> ReadNetworkAsync(CancellationToken cancellationToken);
     Task<ProcessNetworkSnapshot?> StopNetworkAsync();
