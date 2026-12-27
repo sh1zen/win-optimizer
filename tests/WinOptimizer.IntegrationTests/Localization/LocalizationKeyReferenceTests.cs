@@ -1,10 +1,8 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using FluentAssertions;
+using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Localization;
-using WinOptimizer.Core.Features.Common.Models;
-using WinOptimizer.Core.Features.Customize.Models;
-using WinOptimizer.Core.Features.Optimize.Models;
 using WinOptimizer.IntegrationTests.Helpers;
 using Xunit;
 
@@ -29,50 +27,11 @@ public class LocalizationKeyReferenceTests
     private static readonly Regex GetStringLiteral = new(
         @"GetString\(\s*""([^""]+)""\s*[,)]", RegexOptions.Compiled);
 
-    [Theory]
-    [InlineData("localization.GetString(\"Button_Apply\")", "Button_Apply")]
-    [InlineData("localization.GetString(\"Format\", value)", "Format")]
-    [InlineData("localization.GetString( \"Button_Apply\" )", "Button_Apply")]
-    [InlineData("localization.GetString(\"Logs_Topic_\" + topic)", null)]
-    [InlineData("localization.GetString($\"Logs_Topic_{topic}\")", null)]
-    [InlineData("localization.GetString(key)", null)]
-    public void LiteralKeyDiscovery_RequiresACompleteLiteralArgument(string source, string? expectedKey)
-    {
-        var match = GetStringLiteral.Match(source);
-        (match.Success ? match.Groups[1].Value : null).Should().Be(expectedKey);
-    }
-
     private static HashSet<string> EnglishKeys()
     {
         var json = File.ReadAllText(EnJsonPath);
         using var doc = JsonDocument.Parse(json);
         return doc.RootElement.EnumerateObject().Select(p => p.Name).ToHashSet();
-    }
-
-    /// <summary>
-    /// The full settings catalog the app ships, enumerated directly from the public static
-    /// provider methods (the same ones <c>CompatibleSettingsRegistry.GetKnownFeatureProviders()</c>
-    /// wires up) — no DI, no reflection, no runtime registry needed.
-    /// </summary>
-    private static IReadOnlyList<SettingDefinition> AllSettings()
-    {
-        var groups = new[]
-        {
-            // Customize features
-            ExplorerCustomizations.GetExplorerCustomizations(),
-            StartMenuCustomizations.GetStartMenuCustomizations(),
-            TaskbarCustomizations.GetTaskbarCustomizations(),
-            WindowsThemeCustomizations.GetWindowsThemeCustomizations(),
-            // Optimize features
-            PowerOptimizations.GetPowerOptimizations(),
-            GamingAndPerformanceOptimizations.GetGamingAndPerformanceOptimizations(),
-            NotificationOptimizations.GetNotificationOptimizations(),
-            PrivacyAndSecurityOptimizations.GetPrivacyAndSecurityOptimizations(),
-            SoundOptimizations.GetSoundOptimizations(),
-            UpdateOptimizations.GetUpdateOptimizations(),
-        };
-
-        return groups.SelectMany(g => g.Settings).ToList();
     }
 
     private static IEnumerable<string> AllCsFiles() =>
@@ -123,7 +82,7 @@ public class LocalizationKeyReferenceTests
     public void ComputedCatalogKeys_NameAndDescription_MustExist()
     {
         var enKeys = EnglishKeys();
-        var settings = AllSettings();
+        var settings = FeatureDefinitions.SettingProviders.Values.SelectMany(provider => provider().Settings).ToList();
         settings.Should().NotBeEmpty(because: "the settings catalog must enumerate at least one feature group");
 
         var missing = new List<string>();

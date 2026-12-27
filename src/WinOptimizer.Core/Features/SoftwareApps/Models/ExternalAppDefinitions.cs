@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-using System.Linq;
 using WinOptimizer.Core.Features.Common.Constants;
 
 namespace WinOptimizer.Core.Features.SoftwareApps.Models;

@@ -1,8 +1,3 @@
-using System;
-using System.IO;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using WinOptimizer.Core.Features.AdvancedTools.Interfaces;
@@ -10,7 +5,6 @@ using WinOptimizer.Core.Features.AdvancedTools;
 using WinOptimizer.Core.Features.Common.Exceptions;
 using WinOptimizer.Core.Features.Common.Extensions;
 using WinOptimizer.Core.Features.Common.Interfaces;
-using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.UI.Features.AdvancedTools.Models;
 using WinOptimizer.UI.Features.Common.Interfaces;
 

@@ -1,4 +1,3 @@
-using System;
 using WinOptimizer.Core.Features.Common.Models;
 
 namespace WinOptimizer.Core.Features.Common.Events.UI;

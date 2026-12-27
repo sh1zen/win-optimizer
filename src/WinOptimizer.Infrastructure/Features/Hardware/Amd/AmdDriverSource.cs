@@ -61,7 +61,7 @@ internal sealed class AmdDriverSource(OfficialDriverHttp http) : OfficialDriverS
             else query.Unsupported($"{chipset}: AMD's directory did not identify a unique chipset support page.");
         }
         if (selected.Count == 0) { query.Unsupported("No AMD download page could be mapped to the detected products."); return; }
-        foreach (var (page, product) in selected.Take(6))
+        foreach (var (page, product) in selected)
         {
             try
             {

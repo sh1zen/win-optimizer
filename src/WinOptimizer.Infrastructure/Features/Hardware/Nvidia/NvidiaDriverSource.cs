@@ -38,7 +38,7 @@ internal sealed class NvidiaDriverSource(OfficialDriverHttp http) : OfficialDriv
         var os = operatingSystems.FirstOrDefault(item => item.Name.Equals(osName, StringComparison.OrdinalIgnoreCase));
         if (os is null) { query.Unsupported("NVIDIA's driver matrix does not list this Windows platform."); return; }
 
-        foreach (var device in devices.Take(4))
+        foreach (var device in devices)
         {
             try
             {
@@ -47,7 +47,7 @@ internal sealed class NvidiaDriverSource(OfficialDriverHttp http) : OfficialDriv
                     : Contains(device.Name, "RTX") || Contains(device.Name, "Quadro") ? Contains(item.Name, "Quadro") : false);
                 if (type is null) { query.Unsupported($"{device.Name}: no supported NVIDIA product type was identified."); continue; }
                 var availableSeries = await OptionsAsync(query, 2, type.Id, ct).ConfigureAwait(false);
-                var candidates = SelectSeries(device.Name, availableSeries).Take(8);
+                var candidates = SelectSeries(device.Name, availableSeries);
                 Option? series = null;
                 Option? product = null;
                 foreach (var candidate in candidates)
@@ -80,7 +80,6 @@ internal sealed class NvidiaDriverSource(OfficialDriverHttp http) : OfficialDriv
             }
             catch (Exception ex) when (IsSourceError(ex)) { query.Failure($"{device.Name}: {ex.Message}"); }
         }
-        if (devices.Length > 4) query.Partial("Only the first four distinct NVIDIA models were checked.");
     }
 
     internal static IEnumerable<(string Studio, string Branch)> Channels(NvidiaChannels preference)

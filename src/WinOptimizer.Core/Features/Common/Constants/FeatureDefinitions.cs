@@ -1,6 +1,6 @@
-using System.Collections.Generic;
-using System.Linq;
 using WinOptimizer.Core.Features.Common.Models;
+using WinOptimizer.Core.Features.Customize.Models;
+using WinOptimizer.Core.Features.Optimize.Models;
 
 namespace WinOptimizer.Core.Features.Common.Constants;
 
@@ -38,4 +38,23 @@ public static class FeatureDefinitions
         .ToHashSet();
 
     public static FeatureDefinition? Get(string id) => All.FirstOrDefault(f => f.Id == id);
+
+    /// <summary>Lists the setting factories in registration order. Each call to a factory builds a fresh group.</summary>
+    public static IReadOnlyDictionary<string, Func<SettingGroup>> SettingProviders { get; } =
+        new Dictionary<string, Func<SettingGroup>>
+        {
+            // Customize features
+            [FeatureIds.ExplorerCustomization] = ExplorerCustomizations.GetExplorerCustomizations,
+            [FeatureIds.StartMenu] = StartMenuCustomizations.GetStartMenuCustomizations,
+            [FeatureIds.Taskbar] = TaskbarCustomizations.GetTaskbarCustomizations,
+            [FeatureIds.WindowsTheme] = WindowsThemeCustomizations.GetWindowsThemeCustomizations,
+
+            // Optimize features
+            [FeatureIds.Power] = PowerOptimizations.GetPowerOptimizations,
+            [FeatureIds.GamingPerformance] = GamingAndPerformanceOptimizations.GetGamingAndPerformanceOptimizations,
+            [FeatureIds.Notifications] = NotificationOptimizations.GetNotificationOptimizations,
+            [FeatureIds.Privacy] = PrivacyAndSecurityOptimizations.GetPrivacyAndSecurityOptimizations,
+            [FeatureIds.Sound] = SoundOptimizations.GetSoundOptimizations,
+            [FeatureIds.Update] = UpdateOptimizations.GetUpdateOptimizations,
+        }.AsReadOnly();
 }

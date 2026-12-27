@@ -8,59 +8,15 @@ namespace WinOptimizer.UI.Tests.Services;
 
 public class RegeditLauncherTests
 {
-    private readonly Mock<IInteractiveUserService> _mockInteractiveUserService = new();
-    private readonly Mock<IProcessExecutor> _mockProcessExecutor = new();
-    private readonly Mock<ILogService> _mockLogService = new();
-
-    private RegeditLauncher CreateSut()
+    [Theory]
+    [InlineData("HKLM")]
+    [InlineData("")]
+    [InlineData(@"HKEY_INVALID\SOFTWARE\Test")]
+    [InlineData(@"HKLM\SOFTWARE\NonExistentKeyThatShouldNeverExist_12345")]
+    public void KeyExists_RejectsInvalidOrMissingKeys(string path)
     {
-        return new RegeditLauncher(
-            _mockInteractiveUserService.Object,
-            _mockProcessExecutor.Object,
-            _mockLogService.Object);
-    }
+        var launcher = new RegeditLauncher(Mock.Of<IInteractiveUserService>(), Mock.Of<IProcessExecutor>(), Mock.Of<ILogService>());
 
-    // -------------------------------------------------------
-    // KeyExists - basic parsing
-    // -------------------------------------------------------
-
-    [Fact]
-    public void KeyExists_WithPathWithoutBackslash_ReturnsFalse()
-    {
-        var sut = CreateSut();
-
-        var result = sut.KeyExists("HKLM");
-
-        result.Should().BeFalse();
-    }
-
-    [Fact]
-    public void KeyExists_WithEmptyString_ReturnsFalse()
-    {
-        var sut = CreateSut();
-
-        var result = sut.KeyExists("");
-
-        result.Should().BeFalse();
-    }
-
-    [Fact]
-    public void KeyExists_WithUnknownHive_ReturnsFalse()
-    {
-        var sut = CreateSut();
-
-        var result = sut.KeyExists(@"HKEY_INVALID\SOFTWARE\Test");
-
-        result.Should().BeFalse();
-    }
-
-    [Fact]
-    public void KeyExists_WithNonExistentPath_ReturnsFalse()
-    {
-        var sut = CreateSut();
-
-        var result = sut.KeyExists(@"HKLM\SOFTWARE\NonExistentKeyThatShouldNeverExist_12345");
-
-        result.Should().BeFalse();
+        launcher.KeyExists(path).Should().BeFalse();
     }
 }

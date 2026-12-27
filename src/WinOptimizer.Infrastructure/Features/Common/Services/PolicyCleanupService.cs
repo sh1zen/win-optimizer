@@ -1,4 +1,3 @@
-using System.IO;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
 

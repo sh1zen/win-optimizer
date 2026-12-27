@@ -32,6 +32,12 @@
                 <ComboBox x:Name="ShapeChoice" MinWidth="170" SelectionChanged="OnPlacementChanged"
                           IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"/>
             </controls:SettingsCard>
+            <controls:SettingsCard Header="{x:Bind ViewModel.BlurLabel, Mode=OneWay}" Style="{StaticResource PageSettingsCardStyle}">
+                <controls:SettingsCard.HeaderIcon><fluent:FluentIcon Icon="Layer" IconVariant="Regular" IconSize="Size20"/></controls:SettingsCard.HeaderIcon>
+                <ToggleSwitch x:Name="BlurToggle" IsOn="{x:Bind ViewModel.BlurBackground, Mode=OneWay}"
+                              IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"
+                              AutomationProperties.Name="{x:Bind ViewModel.BlurLabel, Mode=OneWay}" Toggled="OnBlurToggled"/>
+            </controls:SettingsCard>
             <controls:SettingsCard x:Name="DisplaySetting" Style="{StaticResource PageSettingsCardStyle}">
                 <controls:SettingsCard.HeaderIcon><fluent:FluentIcon Icon="Desktop" IconVariant="Regular" IconSize="Size20"/></controls:SettingsCard.HeaderIcon>
                 <ComboBox x:Name="DisplayChoice" MinWidth="170" SelectionChanged="OnPlacementChanged"

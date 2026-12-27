@@ -4,9 +4,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.Core.Features.Disks;
+using WinOptimizer.UI.Features.Common.Helpers;
 using WinOptimizer.UI.Features.Common.Interfaces;
 using WinOptimizer.UI.Features.Common.Utilities;
 using Windows.Storage;
@@ -43,6 +45,7 @@ public sealed partial class DiskRecoveryPage : Page
     public DiskRecoveryPage()
     {
         InitializeComponent();
+        PopupHandler.AttachMenu(FolderLocations, ["RootLocation", "DesktopLocation", "UnknownLocation"], FlyoutPlacementMode.Bottom);
         _searchTimer = DispatcherQueue.CreateTimer();
         _searchTimer.Interval = TimeSpan.FromMilliseconds(200);
         _searchTimer.IsRepeating = false;

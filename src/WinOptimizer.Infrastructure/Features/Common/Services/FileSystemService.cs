@@ -1,8 +1,4 @@
 using WinOptimizer.Core.Features.Common.Constants;
-using System.IO;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using WinOptimizer.Core.Features.Common.Interfaces;
 
 namespace WinOptimizer.Infrastructure.Features.Common.Services;

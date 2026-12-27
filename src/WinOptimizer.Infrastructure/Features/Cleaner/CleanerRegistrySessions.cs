@@ -29,7 +29,10 @@ public interface ICleanerRegistrySessions
 
 public sealed record CleanerRegistryProfile(string Sid, string DisplayName, string Directory);
 /// <summary>The currently opened native hive and its registered backing file; its lifetime belongs to its session.</summary>
-public sealed record CleanerRegistryHive(string KeyPath, string FilePath);
+public sealed record CleanerRegistryHive(string KeyPath, string FilePath)
+{
+    public bool MountedBySession { get; init; }
+}
 
 /// <summary>Boundary for Windows' authoritative profile registration catalogue.</summary>
 public interface ICleanerRegistryProfiles
@@ -275,15 +278,21 @@ public sealed class WindowsCleanerRegistrySessions(IInteractiveUserService user,
         }
 
         /// <summary>Opens the registered user hive only on demand and retains ownership of any temporary mount.</summary>
-        public CleanerRegistryHive GetUserHive() => new(_profile is null ? UserPrefix : @"HKEY_USERS\" + GetRoot(false),
-            Path.Combine(GetFolderPath(Environment.SpecialFolder.UserProfile), "NTUSER.DAT"));
+        public CleanerRegistryHive GetUserHive()
+        {
+            var root = _profile is null ? null : GetRoot(false);
+            return new(root is null ? UserPrefix : @"HKEY_USERS\" + root,
+                Path.Combine(GetFolderPath(Environment.SpecialFolder.UserProfile), "NTUSER.DAT"))
+            { MountedBySession = root is not null && _ownedMounts.Contains(root) };
+        }
 
         /// <summary>Resolves the separate per-user classes hive when the profile has one.</summary>
         public CleanerRegistryHive? GetUserClassesHive()
         {
             var file = GetClassesHiveFile();
             if (_profile is not null)
-                return GetRoot(true) is { } root ? new(@"HKEY_USERS\" + root, file) : null;
+                return GetRoot(true) is { } root ? new(@"HKEY_USERS\" + root, file)
+                    { MountedBySession = _ownedMounts.Contains(root) } : null;
             return ClassesHiveExists(file) ? new(UserClassesPath, file) : null;
         }
 

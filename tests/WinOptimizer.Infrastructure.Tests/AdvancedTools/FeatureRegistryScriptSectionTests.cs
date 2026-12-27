@@ -53,7 +53,7 @@ public class FeatureRegistryScriptSectionTests
 
         var allSettings = new Dictionary<string, IEnumerable<SettingDefinition>>();
 
-        _sut.AppendFeatureGroupRegistryEntries(sb, featureGroup, allSettings, "Optimize", isHkcu: false, indent: "    ");
+        _sut.AppendFeatureGroupRegistryEntries(sb, featureGroup, allSettings, isHkcu: false, indent: "    ");
 
         _logService.Verify(l => l.Log(
             LogLevel.Warning,
@@ -108,7 +108,7 @@ public class FeatureRegistryScriptSectionTests
             { "TestFeature", new[] { settingDef } }
         };
 
-        _sut.AppendFeatureGroupRegistryEntries(sb, featureGroup, allSettings, "Optimize", isHkcu: false, indent: "    ");
+        _sut.AppendFeatureGroupRegistryEntries(sb, featureGroup, allSettings, isHkcu: false, indent: "    ");
 
         var output = sb.ToString();
         output.Should().Contain("$scheduledTasks");
@@ -159,7 +159,7 @@ public class FeatureRegistryScriptSectionTests
             { "TestFeature", new[] { settingDef } }
         };
 
-        _sut.AppendFeatureGroupRegistryEntries(sb, featureGroup, allSettings, "Optimize", isHkcu: false, indent: "    ");
+        _sut.AppendFeatureGroupRegistryEntries(sb, featureGroup, allSettings, isHkcu: false, indent: "    ");
 
         var output = sb.ToString();
         output.Should().Contain("powercfg /hibernate on");
@@ -198,7 +198,7 @@ public class FeatureRegistryScriptSectionTests
             { "TestFeature", new[] { settingDef } }
         };
 
-        _sut.AppendFeatureGroupRegistryEntries(sb, featureGroup, allSettings, "Optimize", isHkcu: false, indent: "");
+        _sut.AppendFeatureGroupRegistryEntries(sb, featureGroup, allSettings, isHkcu: false, indent: "");
 
         // No registry commands emitted because this setting has no registry settings matching the hive
         sb.ToString().Should().NotContain("Set-RegistryValue");

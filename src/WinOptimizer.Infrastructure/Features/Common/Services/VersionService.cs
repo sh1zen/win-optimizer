@@ -1,14 +1,10 @@
 using WinOptimizer.Core.Features.Common.Constants;
-using System;
 using System.Buffers;
 using System.Diagnostics;
-using System.IO;
-using System.Net.Http;
 using System.Reflection;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Threading.Tasks;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
@@ -153,16 +149,8 @@ public class VersionService : IVersionService
         }
     }
 
-    private static bool IsTransientError(Exception ex)
-    {
-        // DNS resolution failures, timeouts, and connection refused are transient
-        if (ex is HttpRequestException)
-            return true;
-        // Only retry on HTTP timeout, not on user-initiated cancellation
-        if (ex is TaskCanceledException tce && tce.InnerException is TimeoutException)
-            return true;
-        return false;
-    }
+    private static bool IsTransientError(Exception ex) =>
+        ex is HttpRequestException or TaskCanceledException { InnerException: TimeoutException };
 
     // Use the same release endpoint for version checks and installer metadata.
     private async Task<JsonDocument> GetLatestReleaseAsync(CancellationToken cancellationToken)
@@ -190,8 +178,6 @@ public class VersionService : IVersionService
             _logService.Log(LogLevel.Warning,
                 $"[DEV MODE] {LocalInstallerEnvVar} set to {localPath}. Skipping HTTP download and using the local file as the staged installer.");
             _downloadedInstallerPath = localPath;
-            // Match the async signature without doing real I/O.
-            await Task.CompletedTask.ConfigureAwait(false);
             return;
         }
 
@@ -379,15 +365,12 @@ public class VersionService : IVersionService
             : $"/SILENT /SUPPRESSMSGBOXES {dirArg} /MERGETASKS=\"regularinstall\\desktopicon,regularinstall\\startmenuicon\"";
     }
 
-    private VersionInfo CreateDefaultVersion()
+    private static VersionInfo CreateDefaultVersion()
     {
-        // Create a default version based on the current date
         DateTime now = DateTime.Now;
-        string versionTag = $"v{now.Year - 2000:D2}.{now.Month:D2}.{now.Day:D2}";
-
         return new VersionInfo
         {
-            Version = versionTag,
+            Version = $"v{now.Year - 2000:D2}.{now.Month:D2}.{now.Day:D2}",
             ReleaseDate = now
         };
     }

@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.UI.Features.Optimize.ViewModels;
 
 namespace WinOptimizer.UI.Features.Common.Interfaces;

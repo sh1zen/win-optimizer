@@ -104,26 +104,6 @@ public class ConfigurationServiceTests
     }
 
     [Fact]
-    public async Task ImportConfigurationAsync_WithImportOwn_LoadsFromFile()
-    {
-        var config = new UnifiedConfigurationFile { Version = "2.0" };
-        var options = new ImportOptions();
-
-        _mockDialogService
-            .Setup(d => d.ShowConfigImportOptionsDialogAsync())
-            .ReturnsAsync((ImportOption.ImportOwn, options));
-
-        _mockConfigLoadService
-            .Setup(l => l.LoadAndValidateConfigurationFromFileAsync())
-            .ReturnsAsync(config);
-
-        var service = CreateService();
-        await service.ImportConfigurationAsync();
-
-        _mockConfigLoadService.Verify(l => l.LoadAndValidateConfigurationFromFileAsync(), Times.Once);
-    }
-
-    [Fact]
     public async Task ImportConfigurationAsync_WithImportRecommended_LoadsRecommended()
     {
         var config = new UnifiedConfigurationFile();
@@ -208,7 +188,7 @@ public class ConfigurationServiceTests
     }
 
     [Fact]
-    public async Task ImportConfigurationAsync_ExecutesDirectly()
+    public async Task ImportConfigurationAsync_ImportOwnLoadsFileAndExecutesDirectly()
     {
         var config = new UnifiedConfigurationFile();
         var options = new ImportOptions();
@@ -224,6 +204,7 @@ public class ConfigurationServiceTests
         var service = CreateService();
         await service.ImportConfigurationAsync();
 
+        _mockConfigLoadService.Verify(l => l.LoadAndValidateConfigurationFromFileAsync(), Times.Once);
         _mockConfigExecutionService.Verify(
             e => e.ExecuteConfigImportAsync(config, options),
             Times.Once);

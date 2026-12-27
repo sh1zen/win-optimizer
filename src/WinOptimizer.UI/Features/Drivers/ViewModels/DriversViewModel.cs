@@ -478,24 +478,24 @@ public partial class DriversViewModel : ObservableObject, IDisposable
             var failures = new List<string>();
             foreach (var row in rows)
             {
-                owner.Token.ThrowIfCancellationRequested();
+                if (owner.IsCancellationRequested) break;
                 if (row.Candidate is not { } candidate) continue;
                 try
                 {
                     var acquired = await _packages.AcquireAsync(candidate.Update, report.Inventory, report.Options, CreateProgress(owner),
                         owner.Token, licenseAccepted: gated.Contains(row));
-                    owner.Token.ThrowIfCancellationRequested();
                     if (_operation != owner || _disposed) return;
                     changed[candidate] = acquired.Update;
                     if (acquired.OutputPath is { } path) paths.Add(path);
                 }
+                catch (OperationCanceledException) when (owner.IsCancellationRequested) { break; }
                 catch (DriverScanException ex)
                 {
                     failures.Add($"{row.Name}: {ex.Message}");
                 }
             }
-            owner.Token.ThrowIfCancellationRequested();
             if (_operation != owner || _disposed) return;
+            // Each successful acquisition already published its files. Reconcile those commits even on cancellation.
             var removalSelection = ResultGroups.SelectMany(group => group.Items).OfType<DriverResultItem>()
                 .Where(row => row.IsSelected).Select(row => row.Target).ToHashSet();
             var selectedDownloads = ResultGroups.SelectMany(group => group.Items).OfType<DriverResultItem>()
@@ -504,7 +504,7 @@ public partial class DriversViewModel : ObservableObject, IDisposable
             var category = SelectedGroup?.LabelKey;
             var reviewed = report.Updates.Select(match => changed.GetValueOrDefault(match, match.Update))
                 .Concat(report.PendingUpdates.Where(changed.ContainsKey).Select(match => changed[match]));
-            var (updates, excluded) = DriverCatalogMatching.ClassifyCandidates(reviewed, report.Inventory, report.Options, owner.Token);
+            var (updates, excluded) = DriverCatalogMatching.ClassifyCandidates(reviewed, report.Inventory, report.Options, CancellationToken.None);
             _report = report with
             {
                 Updates = updates,
@@ -522,7 +522,9 @@ public partial class DriversViewModel : ObservableObject, IDisposable
                     update.Id == candidate.Update.Id && update.Catalog?.References[0].Revision == candidate.Update.Catalog?.References[0].Revision);
             }
             Notices = string.Join(Environment.NewLine, StandaloneScanNotices(report).Concat(failures));
-            Status = string.Join(Environment.NewLine, failures.Concat(paths));
+            var messages = failures.Concat(paths);
+            if (owner.IsCancellationRequested) messages = messages.Append(Text("Cleaner_Cancelled"));
+            Status = string.Join(Environment.NewLine, messages);
             NotifyReport();
         }
         catch (OperationCanceledException) { if (!_disposed) Status = Text("Cleaner_Cancelled"); }

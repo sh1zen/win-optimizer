@@ -233,13 +233,11 @@
                                             AutomationProperties.Name="{x:Bind T('Recovery_Folders')}"
                                             ToolTipService.ToolTip="{x:Bind T('Recovery_Folders')}">
                                 <fluent:FluentIcon Icon="Folder" FontSize="16"/>
-                                <DropDownButton.Flyout>
-                                    <MenuFlyout>
-                                        <MenuFlyoutItem x:Name="RootLocation" Click="FolderLocation_Click"/>
-                                        <MenuFlyoutItem x:Name="DesktopLocation" Text="{x:Bind T('Recovery_Desktop')}" Click="FolderLocation_Click"/>
-                                        <MenuFlyoutItem x:Name="UnknownLocation" Text="{x:Bind T('Recovery_UnknownFolder')}" Click="FolderLocation_Click"/>
-                                    </MenuFlyout>
-                                </DropDownButton.Flyout>
+                                <DropDownButton.Resources>
+                                    <MenuFlyoutItem x:Key="RootLocation" x:Name="RootLocation" Click="FolderLocation_Click"/>
+                                    <MenuFlyoutItem x:Key="DesktopLocation" x:Name="DesktopLocation" Text="{x:Bind T('Recovery_Desktop')}" Click="FolderLocation_Click"/>
+                                    <MenuFlyoutItem x:Key="UnknownLocation" x:Name="UnknownLocation" Text="{x:Bind T('Recovery_UnknownFolder')}" Click="FolderLocation_Click"/>
+                                </DropDownButton.Resources>
                             </DropDownButton>
                         </Grid>
                         <Grid Grid.Row="1" Margin="10,0,20,0" ColumnSpacing="8" MinHeight="34">

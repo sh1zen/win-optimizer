@@ -1,6 +1,3 @@
-using System;
-using System.Threading.Tasks;
-
 namespace WinOptimizer.Core.Features.Common.Events;
 
 /// <summary>

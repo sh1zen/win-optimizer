@@ -230,23 +230,36 @@ public class CleanerServiceTests
         _backend.Verify(x => x.CleanAsync(item, It.Is<CleanerOptions>(o => !o.BackupBeforeCleaning), It.IsAny<CancellationToken>()), Times.Once);
     }
     [Fact]
-    public async Task SelectedHivesAreScheduledTogetherAndReportedAsPending()
+    public async Task PendingReplacementDoesNotCountAsCompleted()
+    {
+        var item = Finding() with { Area = CleanerArea.RegistryDefrag,
+            Target = new CleanerHiveTarget(@"HKEY_LOCAL_MACHINE\SOFTWARE") { RequiresRestart = true } };
+        var service = SetupScan(item);
+        await service.ScanAsync(new(), [CleanerArea.RegistryDefrag], null, default);
+        _backend.Setup(x => x.CleanAsync(item, It.IsAny<CleanerOptions>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        var result = await service.ApplyAsync([item.Id], null, default);
+        Assert.Equal(0, result.Completed);
+        Assert.True(Assert.Single(result.Items).PendingRestart);
+        Assert.Empty(result.Errors);
+    }
+
+    [Fact]
+    public async Task SelectedHivesReportIndependentNativeOutcomes()
     {
         var first = Finding() with { Area = CleanerArea.RegistryDefrag, Target = new CleanerHiveTarget(@"HKEY_LOCAL_MACHINE\SYSTEM") };
         var second = Finding() with { Area = CleanerArea.RegistryDefrag, Target = new CleanerHiveTarget("HKEY_CURRENT_USER") };
         var service = SetupScan(first, second);
         await service.ScanAsync(new(), [CleanerArea.RegistryDefrag], null, default);
-        var targets = new[] { (CleanerHiveTarget)first.Target, (CleanerHiveTarget)second.Target };
-        _backend.Setup(x => x.ScheduleRegistryDefragAsync(targets, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _backend.Setup(x => x.CleanAsync(first, It.IsAny<CleanerOptions>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _backend.Setup(x => x.CleanAsync(second, It.IsAny<CleanerOptions>(), It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("No savings"));
 
         var result = await service.ApplyAsync([first.Id, second.Id], null, default);
 
-        Assert.Equal(0, result.Completed);
-        Assert.Equal(2, result.Scheduled);
-        Assert.Empty(result.Errors);
-        _backend.Verify(x => x.ScheduleRegistryDefragAsync(
-            It.Is<IReadOnlyList<CleanerHiveTarget>>(items => items.SequenceEqual(targets)), It.IsAny<CancellationToken>()), Times.Once);
-        _backend.Verify(x => x.CleanAsync(It.IsAny<CleanerFinding>(), It.IsAny<CleanerOptions>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.Equal(1, result.Completed);
+        Assert.Single(result.Errors);
+        Assert.True(result.Items[0].Succeeded);
+        Assert.False(result.Items[1].Succeeded);
+        Assert.Contains("No savings", result.Items[1].Error);
     }
     [Fact]
     public async Task BackupCompletesBeforeAnySelectedResourceIsCleaned()
@@ -273,7 +286,7 @@ public class CleanerServiceTests
     }
 
     [Fact]
-    public async Task Apply_PerformsRegistryCorrectionsBeforeSchedulingCompaction()
+    public async Task Apply_PerformsRegistryCorrectionsBeforeCompaction()
     {
         var registry = Finding() with { Area = CleanerArea.Registry,
             Target = new CleanerRegistryTarget(@"HKEY_CURRENT_USER\Software\Example", "value", "data", 1, false, "missing") };
@@ -283,8 +296,6 @@ public class CleanerServiceTests
         _backend.Setup(x => x.ScanAsync(CleanerArea.RegistryDefrag, It.IsAny<CleanerOptions>(), It.IsAny<IProgress<CleanerProgress>>(), It.IsAny<CancellationToken>())).ReturnsAsync(new CleanerScanResult([defrag], []));
         List<CleanerArea> order = [];
         _backend.Setup(x => x.CleanAsync(It.IsAny<CleanerFinding>(), It.IsAny<CleanerOptions>(), It.IsAny<CancellationToken>())).Callback<CleanerFinding, CleanerOptions, CancellationToken>((item, options, token) => order.Add(item.Area)).Returns(Task.CompletedTask);
-        _backend.Setup(x => x.ScheduleRegistryDefragAsync(It.IsAny<IReadOnlyList<CleanerHiveTarget>>(), It.IsAny<CancellationToken>()))
-            .Callback(() => order.Add(CleanerArea.RegistryDefrag)).Returns(Task.CompletedTask);
         await service.ScanAsync(new(), [CleanerArea.RegistryDefrag, CleanerArea.Registry], null, default);
         await service.ApplyAsync([defrag.Id, registry.Id], null, default);
         order.Should().Equal(CleanerArea.Registry, CleanerArea.RegistryDefrag);

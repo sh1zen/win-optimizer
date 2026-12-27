@@ -6,17 +6,21 @@
 
 1. Open **Drivers**.
 2. Select **Scan**. Follow device detection, source checks, and results preparation
-   in the progress card. The scan reads catalog metadata and package descriptors.
+   in the progress card. Each PC queries its enabled sources directly.
+   The scan reads metadata and package descriptors.
    Select **View details**
    to show the installed driver versions for connected devices in the progress
    card. Select **Cancel scan** to stop at any time.
-3. Open **Sources** to see which driver sources the scan could check. Open a row
-   for that source's notices.
+3. Open **Sources** to see which driver sources the scan could check. Open the
+   Microsoft Update Catalog row for the number of completed hardware searches.
+   A timeout or a partial result means that coverage is incomplete. If the
+   service limits requests, wait for the indicated pause and scan again.
+   The next scan reuses recent responses and retries missing searches.
 4. Open **Driver candidates** to review offers from official sources. The clock
    beside a driver name marks an offer that still needs package verification.
    Compare the listed release, package size, and available device information.
-   Microsoft Catalog listings for the same download and matched devices appear
-   in one row. Open the row details to see its source references.
+   For each driver name, device set and NVIDIA channel, the scan keeps the
+   latest numeric version. Open the row details to see its source references.
 
 Verified candidates appear first. Their signed INF matches a connected device
 and the running version of Windows. The app compares the driver date and
@@ -27,7 +31,23 @@ The app enables **Only show WHQL-tested driver updates** by default in
 **Settings → Drivers**. The app enables Windows Update and selects other
 sources based on the detected PC, motherboard, and connected devices.
 For example, it enables ASUS for a supported ASUS model and NVIDIA for a
-connected NVIDIA GPU. Acer is available for supported Windows PCs.
+connected NVIDIA GPU. On a custom PC or an unrecognized model, Windows Update
+and supported component sources remain available. Microsoft Update Catalog also
+checks specific PCI and USB product IDs from the Windows compatible ID list.
+When a package specifies both a manufacturer and a model, both must match
+the same PC or the same motherboard.
+Microsoft Update Catalog searches only for devices that Windows reports as
+present. Connect external devices before scanning. A driver candidate must
+match a present device ID. This can hide packages when the manufacturer
+lists several hardware variants without device IDs. Use the official support
+page to review those packages. A BIOS notice can match the exact model alone.
+
+The scan shows the installed BIOS version when Windows provides it. It searches
+Microsoft Update Catalog for UEFI firmware and checks enabled manufacturer
+listings for BIOS and firmware. A listing can describe the installed release
+or a component variant. Check the exact model and revision on the official
+support page. A scan does not install drivers or flash firmware.
+
 Use a source switch to save your own selection. Reset **Settings → Drivers**
 to restore automatic selection. Use **Filter settings** to edit scan
 preferences from the results page, then select **Scan again** to apply them.

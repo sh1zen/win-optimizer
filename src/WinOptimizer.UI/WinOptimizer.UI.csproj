@@ -12,6 +12,8 @@
     <RuntimeIdentifier Condition="'$(Platform)' == 'x86'">win-x86</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
     <UseWinUI>true</UseWinUI>
+    <!-- WinUI already includes the Assets directory. Avoid a second SDK image glob. -->
+    <EnableDefaultWindowsAppSdkContentItems>false</EnableDefaultWindowsAppSdkContentItems>
     <!-- Unpackaged deployment (no MSIX) -->
     <WindowsPackageType>None</WindowsPackageType>
     <!-- Self-contained: bundles .NET runtime and App SDK runtime with the app (no separate runtime install needed) -->
@@ -107,7 +109,8 @@
 
   <!-- Content files (localization) - uses local UI project files -->
   <ItemGroup>
-    <Content Include="Assets\Scan\*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Remove="Assets\AppIcons\logo-source.png" />
+    <Content Update="Assets\Scan\*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Features\Common\Localization\*.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Link>Localization\%(Filename)%(Extension)</Link>

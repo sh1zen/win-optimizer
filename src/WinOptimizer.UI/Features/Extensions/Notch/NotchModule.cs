@@ -23,7 +23,8 @@ public enum NotchModule
     AudioVisualizer = 16384,
     StatusAlerts = 32768,
     FrameRate = 131072,
-    QuickSettings = 262144
+    QuickSettings = 262144,
+    ScreenTime = 524288
 }
 
 /// <summary>Projects one module from the extension's confirmed preferences.</summary>
@@ -55,6 +56,7 @@ public sealed class NotchModuleOption(NotchExtension extension, ILocalizationSer
         NotchModule.StatusAlerts => Symbol.Alert,
         NotchModule.FrameRate => Symbol.TopSpeed,
         NotchModule.QuickSettings => Symbol.Settings,
+        NotchModule.ScreenTime => Symbol.DesktopPulse,
         _ => throw new ArgumentOutOfRangeException(nameof(Module))
     };
 
@@ -87,6 +89,7 @@ public sealed class NotchModuleOption(NotchExtension extension, ILocalizationSer
         NotchModule.StatusAlerts => "Notch_StatusAlerts",
         NotchModule.FrameRate => "Notch_FrameRate",
         NotchModule.QuickSettings => "Notch_QuickSettings",
+        NotchModule.ScreenTime => "Notch_ScreenTime",
         _ => throw new ArgumentOutOfRangeException(nameof(module))
     };
 }

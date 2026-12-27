@@ -22,10 +22,14 @@ internal abstract class OfficialDriverSource(OfficialDriverHttp http, DriverSour
         CancellationToken ct)
     {
         var query = new Query(http, Source, SupportPage, temporaryDirectory);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromMinutes(8));
         try
         {
-            await CollectAsync(query, context.Inventory, context.Options, ct).ConfigureAwait(false);
+            await CollectAsync(query, context.Inventory, context.Options, deadline.Token).ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !ct.IsCancellationRequested)
+        { query.Failure($"{Source}: search timed out. Scan again to resume with cached metadata."); }
         catch (Exception ex) when (IsSourceError(ex))
         { query.Failure(ex.Message); }
         ct.ThrowIfCancellationRequested();
@@ -147,6 +151,8 @@ internal abstract class OfficialDriverSource(OfficialDriverHttp http, DriverSour
                 descriptor is not null && !DriverDistributionPolicy.Approved(source, descriptor) ||
                 licensePage is not null && !DriverDistributionPolicy.Approved(source, licensePage))
                 throw new DriverScanException($"{source} returned an unapproved support or descriptor URL.");
+            // Firmware packages require the publisher's platform checks and flashing workflow.
+            if (FirmwareLabel.IsMatch(family) || FirmwareLabel.IsMatch(title)) payloads = [];
             var approved = payloads.Where(payload => DriverDistributionPolicy.Approved(source, payload.Url)).ToArray();
             if (payloads.Length != approved.Length)
             {
@@ -173,6 +179,7 @@ internal abstract class OfficialDriverSource(OfficialDriverHttp http, DriverSour
         }
     }
 
+    protected static readonly Regex FirmwareLabel = Rx(@"\b(?:UEFI|BIOS|firmware)\b");
     protected static Regex Rx(string pattern) => new(pattern, RegexOptions.IgnoreCase | RegexOptions.Singleline |
         RegexOptions.CultureInvariant, TimeSpan.FromSeconds(2));
     protected static string Plain(string html) => Rx(@"\s+").Replace(WebUtility.HtmlDecode(Rx("<[^>]+>").Replace(html, " ")), " ").Trim();

@@ -5,7 +5,7 @@ ownership and licensing terms apply.
 
 | Asset under `AppIcons/` | Purpose |
 | --- | --- |
-| `logo-source.png` | Original artwork |
+| `logo-source.png` | Original artwork for editing. The build excludes this file from the app. |
 | `win-optimizer.png` | Interface tile; rounded neutral perimeter, original colored pixels |
 | `win-optimizer.ico` | Executable, window and installer icon; 16, 20, 24, 32, 40, 48, 64, 128 and 256 pixel frames |
 

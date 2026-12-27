@@ -1,9 +1,6 @@
-using System;
-using System.Collections.Generic;
 using Microsoft.Extensions.DependencyInjection;
 using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Interfaces;
-using WinOptimizer.Core.Features.Common.Services;
 using WinOptimizer.Core.Features.Customize.Interfaces;
 using WinOptimizer.Core.Features.Optimize.Interfaces;
 using WinOptimizer.Core.Features.SoftwareApps.Interfaces;

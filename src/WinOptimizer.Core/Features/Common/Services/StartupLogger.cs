@@ -1,6 +1,4 @@
 using WinOptimizer.Core.Features.Common.Constants;
-using System;
-using System.IO;
 
 namespace WinOptimizer.Core.Features.Common.Services;
 

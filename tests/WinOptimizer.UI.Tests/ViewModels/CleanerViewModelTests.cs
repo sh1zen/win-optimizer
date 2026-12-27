@@ -3,9 +3,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Moq;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
 using WinOptimizer.Core.Features.Cleaner.Interfaces;
 using WinOptimizer.Core.Features.Cleaner.Models;
 using WinOptimizer.Core.Features.Cleaner.Services;
@@ -16,7 +13,6 @@ using WinOptimizer.UI.Features.Cleaner;
 using WinOptimizer.UI.Features.Common.Services;
 using WinOptimizer.UI.Features.Common.Controls;
 using WinOptimizer.UI.Features.Common.Interfaces;
-using WinOptimizer.UI.Features.Common.Helpers;
 using WinOptimizer.UI.Features.Common.Models;
 using WinOptimizer.UI.Helpers;
 using Xunit;
@@ -260,6 +256,13 @@ public sealed class CleanerViewModelTests : IDisposable
         Assert.Equal(0, junk.EstimatedFreedFileBytes);
         Assert.Equal("—", vm.CategoryReports.Single(report => report.Area == CleanerArea.Registry).FreedSize);
         Assert.False(vm.ShowReviewItems);
+        Assert.Same(junk, vm.SelectedCategory);
+        var leftovers = Assert.Single(vm.ResultGroups);
+        Assert.Same(leftovers, Assert.Single(junk.ReviewGroups));
+        Assert.False(leftovers.ShowSelection);
+        Assert.Equal(new[] { denied, omitted }, leftovers.Items.Cast<CleanerResultItem>().Select(item => item.Finding));
+        Assert.All(leftovers.Items, item => Assert.False(item.ShowSelection));
+        Assert.Equal($"{2.5:N1} KB", leftovers.Size);
 
         var page = new CleanerResultsPage(vm) { RequestedTheme = ElementTheme.Dark };
         var surface = new Grid { Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 32, 32, 32)), Padding = new Thickness(16) };
@@ -278,59 +281,30 @@ public sealed class CleanerViewModelTests : IDisposable
                 page.UpdateLayout();
                 Assert.Equal("3", Assert.IsType<TextBlock>(page.FindName("OutcomeCount")).Text);
                 Assert.Equal(Visibility.Collapsed, Assert.IsType<Border>(page.FindName("ActionBar")).Visibility);
-                var categories = Assert.IsType<ItemsControl>(page.FindName("CategoryReportList"));
-                var cards = Descendants<Button>(categories).ToArray();
-                Assert.Equal(vm.CategoryReports.Count, cards.Length);
-                var firstCard = cards[0].TransformToVisual(categories).TransformPoint(new Windows.Foundation.Point());
-                var secondCard = cards[1].TransformToVisual(categories).TransformPoint(new Windows.Foundation.Point());
-                Assert.Equal(width == 620, secondCard.Y > firstCard.Y);
-                var viewport = Assert.IsType<ScrollViewer>(page.FindName("CategoryReportViewport"));
-                var cardOffset = cards[0].TransformToVisual(viewport).TransformPoint(new Windows.Foundation.Point());
-                Assert.InRange(cardOffset.Y, 0, 2);
-                await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(5));
-
-                var category = width == 620 ? empty : vm.CategoryReports.Single(report => report.Area == CleanerArea.Privacy);
-                var card = Assert.Single(cards, button => ReferenceEquals(button.CommandParameter, category));
-                Assert.Equal(category.Title, AutomationProperties.GetName(card));
-                Assert.True(card.IsLoaded);
-                Assert.True(card.IsEnabled);
-                var clicked = new TaskCompletionSource();
-                card.Click += (_, _) => clicked.TrySetResult();
-                Invoke(card);
-                await clicked.Task.WaitAsync(TimeSpan.FromSeconds(5));
-                await WaitForReportPopupAsync(page, expectedOpen: true);
-                var popup = Assert.Single(ReportPopups(page));
-                Assert.Equal(category.Overview, Assert.Single(Descendants<TextBlock>(popup), text => text.Name == "CategoryDetailsOverview").Text);
-                Assert.Equal(category.HasFileSelection ? Visibility.Visible : Visibility.Collapsed,
-                    Assert.Single(Descendants<Border>(popup), border => border.Name == "CategoryFileSpace").Visibility);
-                Assert.Equal(category.HasRegistrySelection ? Visibility.Visible : Visibility.Collapsed,
-                    Assert.Single(Descendants<Border>(popup), border => border.Name == "CategoryRegistryData").Visibility);
-                Invoke(Assert.Single(Descendants<Button>(popup), button => button.Name == "CloseButton"));
-                await WaitForReportPopupAsync(page, expectedOpen: false);
-                // The popup can leave the visual tree before the shared modal queue releases it.
-                await PopupHandler.RunModalAsync(() => Task.FromResult(ContentDialogResult.None)).WaitAsync(TimeSpan.FromSeconds(5));
+                var selector = Assert.IsType<ListView>(page.FindName("CategorySelector"));
+                var results = Assert.IsType<GroupedResultsList>(page.FindName("ResultsList"));
+                Assert.Same(vm.CategoryReports, selector.ItemsSource);
+                selector.SelectedItem = junk;
+                page.UpdateLayout();
+                Assert.Same(junk.ReviewGroups, results.ItemsSource);
+                Assert.True(results.IsEnabled);
+                Assert.Equal(Visibility.Visible, results.Visibility);
+                Assert.True(results.ActualHeight > 0);
+                Assert.Equal("1", Assert.IsType<TextBlock>(page.FindName("CategoryFailedCount")).Text);
+                Assert.Equal("0 B", Assert.IsType<TextBlock>(page.FindName("CategoryFreedSize")).Text);
+                Assert.Equal(Visibility.Collapsed, Assert.IsType<StackPanel>(page.FindName("CategoryRegistry")).Visibility);
+                selector.SelectedItem = vm.CategoryReports.Single(report => report.Area == CleanerArea.Privacy);
+                page.UpdateLayout();
+                Assert.Equal("2", Assert.IsType<TextBlock>(page.FindName("CategoryRemovedCount")).Text);
+                Assert.Equal(Visibility.Visible, Assert.IsType<StackPanel>(page.FindName("CategoryFreed")).Visibility);
+                Assert.Equal(Visibility.Visible, Assert.IsType<StackPanel>(page.FindName("CategoryRegistry")).Visibility);
+                Assert.Equal("128 B", Assert.IsType<TextBlock>(page.FindName("CategoryRegistrySize")).Text);
+                Assert.Equal(Visibility.Visible, Assert.IsType<Border>(page.FindName("EmptyResults")).Visibility);
+                selector.SelectedItem = empty;
+                Assert.Equal(Visibility.Collapsed, results.Visibility);
             }
         }
         finally { window.Close(); }
-    }
-
-    private static void Invoke(Button button) =>
-        ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
-
-    private static IEnumerable<UIElement> ReportPopups(FrameworkElement page) =>
-        VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot).Select(popup => popup.Child).OfType<UIElement>()
-            .Where(child => Descendants<ScrollViewer>(child).Any(scroll => scroll.Name == "CategoryDetailsScroll"));
-
-    /// <summary>Waits for the native modal transition to reach the visual tree.</summary>
-    private static async Task WaitForReportPopupAsync(FrameworkElement page, bool expectedOpen)
-    {
-        var deadline = System.Diagnostics.Stopwatch.StartNew();
-        while (ReportPopups(page).Any() != expectedOpen && deadline.Elapsed < TimeSpan.FromSeconds(5))
-        {
-            await Task.Delay(20);
-            page.UpdateLayout();
-        }
-        Assert.True(ReportPopups(page).Any() == expectedOpen, $"Expected the category popup to be {(expectedOpen ? "open" : "closed")}.");
     }
 
     [Fact]
@@ -1425,8 +1399,9 @@ public sealed class CleanerViewModelTests : IDisposable
             Bytes = 16,
             Target = new CleanerRegistryTarget(@"HKEY_LOCAL_MACHINE\Software\Example", index.ToString(), "\"missing\"", 1, false, @"C:\missing")
         }).ToList();
+        const string notice = @"HKEY_LOCAL_MACHINE\Software\Example: diagnostic details";
         _backend.Setup(service => service.ScanAsync(CleanerArea.Registry, It.IsAny<CleanerOptions>(), It.IsAny<IProgress<CleanerProgress>>(), It.IsAny<CancellationToken>()))
-            .Returns(() => Task.FromResult(new CleanerScanResult(remaining.ToArray(), [@"HKEY_LOCAL_MACHINE\Software\Example: diagnostic details"])));
+            .Returns(() => Task.FromResult(new CleanerScanResult(remaining.ToArray(), [notice])));
         var fail = true;
         var cleaned = 0;
         var protectedId = remaining[0].Id;
@@ -1467,19 +1442,24 @@ public sealed class CleanerViewModelTests : IDisposable
             page.Loaded += (_, _) => loaded.TrySetResult();
             window.Activate();
             await loaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            var details = Assert.IsType<Expander>(page.FindName("NoticeDetails"));
-            Assert.False(details.IsExpanded);
-            Assert.Equal(Visibility.Visible, details.Visibility);
-            var categories = Assert.IsType<ScrollViewer>(page.FindName("CategoryReportViewport"));
-            Assert.Equal(Visibility.Collapsed, categories.Visibility);
+            var actions = Assert.IsType<Border>(page.FindName("ActionBar"));
+            Assert.Equal(Visibility.Visible, actions.Visibility);
+            Assert.Contains(notice, tasks.GetTerminalOutputLines());
+            var categories = Assert.IsType<Grid>(page.FindName("ResultsRegion"));
+            Assert.Equal(Visibility.Visible, categories.Visibility);
             await vm.ApplyCommand.ExecuteAsync(null);
             page.UpdateLayout();
             Assert.Equal(Visibility.Visible, categories.Visibility);
 
+            var results = Assert.IsType<GroupedResultsList>(page.FindName("ResultsList"));
+            Assert.Same(vm.SelectedCategoryGroups, results.ItemsSource);
+            Assert.Equal(remaining, vm.SelectedCategoryGroups.SelectMany(group => group.Items).Cast<CleanerResultItem>().Select(item => item.Finding));
+            Assert.Equal(remainingCount == 0 ? Visibility.Collapsed : Visibility.Visible, results.Visibility);
+            Assert.Equal(completed.ToString(), Assert.IsType<TextBlock>(page.FindName("CategoryCompletedCount")).Text);
             Assert.Equal(completed, cleaned);
             Assert.Equal(remainingCount, remaining.Count);
             Assert.True(vm.RequiresRescan);
-            Assert.Equal(Visibility.Collapsed, details.Visibility);
+            Assert.Equal(Visibility.Collapsed, actions.Visibility);
             Assert.False(vm.CanSelectResults);
             Assert.False(Assert.IsType<Button>(page.FindName("ApplyAction")).IsEnabled);
             var rescan = Assert.IsType<Button>(page.FindName("RescanAction"));
@@ -1507,7 +1487,6 @@ public sealed class CleanerViewModelTests : IDisposable
             };
             Assert.Equal(expectedState, Assert.IsType<PageHeader>(page.FindName("ResultsHeader")).Description);
             Assert.Equal(completed.ToString(), Assert.IsType<TextBlock>(page.FindName("OutcomeCount")).Text);
-            Assert.Equal(Visibility.Collapsed, Assert.IsType<Border>(page.FindName("ActionBar")).Visibility);
             if (outcome == "backup") Assert.Contains("Backup verification failed. Nothing was deleted.", status.Text);
             if (outcome == "cancelled") Assert.Equal("Cleaner_Cancelled", status.Text);
             if (outcome is "partial" or "complete" or "security") Assert.StartsWith($"{completed} operations completed", status.Text);
@@ -1519,7 +1498,7 @@ public sealed class CleanerViewModelTests : IDisposable
             await vm.ScanCommand.ExecuteAsync(null);
             Assert.Equal(remainingCount, vm.ResultCount);
             Assert.False(vm.RequiresRescan);
-            Assert.False(details.IsExpanded);
+            Assert.Contains(notice, tasks.GetTerminalOutputLines());
             if (remainingCount > 0)
             {
                 vm.SelectAllCommand.Execute(null);

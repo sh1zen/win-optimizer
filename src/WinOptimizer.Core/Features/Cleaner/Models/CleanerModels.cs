@@ -89,6 +89,7 @@ public sealed record CleanerHiveTarget(string KeyPath) : CleanerTarget
 {
     /// <summary>Prevents a changed profile registration from redirecting an existing compaction plan.</summary>
     public string? SourcePath { get; init; }
+    public bool RequiresRestart { get; init; }
 }
 
 public sealed record CleanerFinding(Guid Id, CleanerArea Area, string LabelKey, string Detail,
@@ -105,7 +106,7 @@ public sealed record CleanerScanResult(IReadOnlyList<CleanerFinding> Findings, I
 public sealed record CleanerItemResult(CleanerFinding Finding, string? Error)
 {
     public bool Succeeded => Error is null;
-    public bool Scheduled => Succeeded && Finding.Target is CleanerHiveTarget;
+    public bool PendingRestart => Succeeded && Finding.Target is CleanerHiveTarget { RequiresRestart: true };
     public bool Removed => Succeeded && Finding.Target is CleanerFileTarget or CleanerRegistryTarget;
     public long EstimatedFreedFileBytes => Succeeded && Finding.Target is CleanerFileTarget file ? file.Length : 0;
     public long RemovedRegistryBytes => Succeeded && Finding.Target is CleanerRegistryTarget ? Finding.Bytes : 0;
@@ -115,7 +116,6 @@ public sealed record CleanerItemResult(CleanerFinding Finding, string? Error)
 public sealed record CleanerApplyResult(int Completed, IReadOnlyList<string> Errors)
 {
     public IReadOnlyList<CleanerItemResult> Items { get; init; } = [];
-    public int Scheduled => Items.Count(item => item.Scheduled);
     public bool IsCancelled { get; init; }
 }
 public sealed record CleanerApplication(string Id, string DisplayName);

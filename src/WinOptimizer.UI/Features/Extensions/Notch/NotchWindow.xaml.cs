@@ -40,7 +40,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
     private const double ExpandedWidth = 536;
     private const double ExpandedHeight = 220;
     private const double WeatherHeight = 312;
-    private const double CalendarHeight = 424;
+    private const double CalendarHeight = 462;
     private const double OverviewHeight = 426;
     private const double AnimationMilliseconds = 180;
     private const int WheelStep = 120;
@@ -56,7 +56,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
     private readonly Action<string> _openShortcut;
     private readonly Func<Window, string, string?> _pickShortcutFile;
     private readonly double[] _peaks = new double[12];
-    private readonly (NotchView View, RadioButton Tab, RadioButton Dot, FrameworkElement? Page)[] _views;
+    private readonly (NotchView View, RadioButton Tab, FrameworkElement? Page)[] _views;
     private DisplayAreaWatcher? _displays;
     private XamlRoot? _xamlRoot;
     private double _scale;
@@ -84,7 +84,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
     private bool _commandPending;
     private bool _mediaUnavailable;
     private long? _commandRejected;
-    private IRandomAccessStreamReference? _thumbnail;
+    private (IRandomAccessStreamReference? Thumbnail, string? AppId) _artworkKey;
     private NotchContent _content = NotchContent.Empty;
     private NotchReadingSnapshot _lastReadings = new();
     private (NotchWeatherIconKind Kind, bool IsDay)? _weatherIcon;
@@ -100,12 +100,14 @@ public sealed partial class NotchWindow : Window, INotchWindow
     internal NotchWindow(NotchExtension extension, ILocalizationService localization, ILogService log, IDesktopMediaSession media,
         NotchReadings? readings = null, DesktopWeather? weather = null, Action<string>? openShortcut = null,
         Func<Window, string, string?>? pickShortcutFile = null, Func<string, Task>? shareFile = null,
-        IDesktopApplications? applications = null, IDesktopQuickSettings? quickSettings = null, IConnectionTrafficService? traffic = null)
+        IDesktopApplications? applications = null, IDesktopQuickSettings? quickSettings = null, IConnectionTrafficService? traffic = null,
+        IDesktopScreenTime? screenTime = null, IDesktopCalendar? calendar = null)
     {
         _extension = extension;
         _localization = localization;
         _log = log;
         _media = media;
+        _calendar = calendar ?? new DesktopCalendar(log);
         _openShortcut = openShortcut ?? DesktopExtensionProcess.OpenDesktopShortcut;
         _applications = applications ?? new WindowsDesktopApplications();
         _pickShortcutFile = pickShortcutFile ?? ((owner, label) => Win32FileDialogHelper.ShowOpenFilePicker(owner, label, label, "*.*"));
@@ -121,7 +123,8 @@ public sealed partial class NotchWindow : Window, INotchWindow
         {
             if (!_closed && ShowsDashboard && _xamlRoot is not null && _heightTarget != ViewHeight()) StartFrameTransition();
         };
-        QuickSettingsPanel.Configure(quickSettings ?? new WindowsDesktopQuickSettings(log), localization, log);
+        QuickSettingsPanel.Configure(quickSettings ?? new WindowsDesktopQuickSettings(log), localization, log, MediaVolume);
+        ScreenTimePanel.Configure(screenTime ?? new DesktopScreenTime(log), localization, log, ReadAppIconAsync);
         _compactSlots = new()
         {
             [NotchModule.Cpu] = CompactCpu,
@@ -171,15 +174,16 @@ public sealed partial class NotchWindow : Window, INotchWindow
         Panel.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler(OnPageWheel), handledEventsToo: true);
         _views =
         [
-            (NotchView.Overview, OverviewTab, OverviewDot, null),
-            (NotchView.Media, MediaTab, MediaDot, MediaPanel),
-            (NotchView.Focus, FocusTab, FocusDot, FocusPanel),
-            (NotchView.Calendar, CalendarTab, CalendarDot, CalendarPage),
-            (NotchView.Shortcuts, ShortcutsTab, ShortcutsDot, ShortcutsCard),
-            (NotchView.Weather, WeatherTab, WeatherDot, WeatherPage),
-            (NotchView.Dashboard, DashboardTab, DashboardDot, DashboardPanel),
-            (NotchView.Batteries, BatteriesTab, BatteriesDot, BatteriesPanel),
-            (NotchView.QuickSettings, QuickSettingsTab, QuickSettingsDot, QuickSettingsPanel)
+            (NotchView.Overview, OverviewTab, null),
+            (NotchView.Media, MediaTab, MediaPanel),
+            (NotchView.Focus, FocusTab, FocusPanel),
+            (NotchView.Calendar, CalendarTab, CalendarPage),
+            (NotchView.Shortcuts, ShortcutsTab, ShortcutsCard),
+            (NotchView.Weather, WeatherTab, WeatherPage),
+            (NotchView.Dashboard, DashboardTab, DashboardPanel),
+            (NotchView.Batteries, BatteriesTab, BatteriesPanel),
+            (NotchView.QuickSettings, QuickSettingsTab, QuickSettingsPanel),
+            (NotchView.ScreenTime, ScreenTimeTab, ScreenTimePanel)
         ];
         _overviewDropTargets = CreateOverviewDropTargets();
         RegisterOverviewDrag();
@@ -279,11 +283,11 @@ public sealed partial class NotchWindow : Window, INotchWindow
             RenderShortcutsStatus();
         }
         RenderWeather();
-        if (_expanded && (overviewChanged || _view == NotchView.Shortcuts) && _heightTarget != ViewHeight()) StartFrameTransition();
+        if (_expanded && overviewChanged && _heightTarget != ViewHeight()) StartFrameTransition();
         if (overviewChanged || locationChanged) UpdateReadings();
     }
 
-    Task INotchWindow.StopReadingsAsync() => _readings.StopAsync();
+    Task INotchWindow.StopReadingsAsync() => Task.WhenAll(ScreenTimePanel.StopAsync(), _readings.StopAsync());
 
     void INotchWindow.ApplyPlacement(NotchPlacement placement)
     {
@@ -335,8 +339,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
             CloseAppPicker();
             SetEditingShortcuts(false);
         }
-        Root.Background = (Brush)Root.Resources["NotchExpandedFallback"];
-        SystemBackdrop = null;
+        ApplySolidBackdrop();
         _pageAnimation?.Stop();
         _wheelDelta = 0;
         Grip.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
@@ -391,25 +394,34 @@ public sealed partial class NotchWindow : Window, INotchWindow
         _expansion = _expanded ? 1 : 0;
         _height = _heightTarget;
         RefreshFrame();
-        if (_closed) return;
-        if (!_expanded)
-        {
-            Root.Background = (Brush)Root.Resources["NotchCompactBackdrop"];
-            return;
-        }
+        if (_closed || !_expanded) return;
         if (Panel.Visibility != Visibility.Visible)
         {
             Panel.Visibility = Visibility.Visible;
             (_views.FirstOrDefault(page => page.View == _view).Tab as Control ?? SettingsButton).Focus(FocusState.Programmatic);
             // Let WinUI lay out the resized client area before connecting the compositor backdrop.
-            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, ApplyExpandedBackdrop);
+            if (_extension.BlurBackground)
+                DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, ApplyExpandedBackdrop);
         }
         UpdateMediaAsync();
     }
 
+    void INotchWindow.RefreshBackdrop()
+    {
+        if (_closed || !_expanded || Panel.Visibility != Visibility.Visible) return;
+        if (_extension.BlurBackground) ApplyExpandedBackdrop();
+        else ApplySolidBackdrop();
+    }
+
+    private void ApplySolidBackdrop()
+    {
+        Root.Background = (Brush)Root.Resources["NotchSolidBackdrop"];
+        SystemBackdrop = null;
+    }
+
     private void ApplyExpandedBackdrop()
     {
-        if (_closed || !_expanded || Panel.Visibility != Visibility.Visible || SystemBackdrop is not null ||
+        if (_closed || !_expanded || !_extension.BlurBackground || Panel.Visibility != Visibility.Visible || SystemBackdrop is not null ||
             !DesktopAcrylicController.IsSupported()) return;
 
         SystemBackdrop = new TintedDesktopBackdrop(0.48f, _ => Windows.UI.Color.FromArgb(255, 35, 29, 33),
@@ -436,25 +448,20 @@ public sealed partial class NotchWindow : Window, INotchWindow
     private double ViewHeight() => _view switch
     {
         NotchView.Overview => OverviewHeight,
-        NotchView.Calendar => CalendarHeight,
-        NotchView.Shortcuts => _content.Shortcuts.Length > 5 ? 348 : 250,
+        NotchView.Calendar => MonthMode.IsChecked == true ? CalendarHeight : 278,
+        NotchView.Shortcuts => 250,
         NotchView.Weather when HasWeatherForecast => WeatherHeight,
         NotchView.Dashboard => ReadingViewHeight(DashboardPanel.PreferredHeight),
         NotchView.Batteries => ReadingViewHeight(BatteriesPanel.PreferredHeight),
-        NotchView.QuickSettings => 232,
+        NotchView.QuickSettings => 190,
+        NotchView.ScreenTime => 264,
         _ => ExpandedHeight
     };
 
-    /// <summary>Fits the reading rows and the visible navigation dots below the header.</summary>
     private double ReadingViewHeight(double contentHeight)
     {
-        var railHeight = PageRail.Visibility == Visibility.Visible
-            ? PageRail.Children.OfType<RadioButton>().Where(dot => dot.Visibility == Visibility.Visible)
-                .Sum(dot => dot.Height + PageRail.Spacing) - PageRail.Spacing
-            : 0;
         var margin = ViewPanelMargin;
-        return margin.Top + NavigationHeader.Height + Panel.RowSpacing +
-            Math.Max(contentHeight, railHeight) + margin.Bottom;
+        return margin.Top + NavigationHeader.Height + Panel.RowSpacing + contentHeight + margin.Bottom;
     }
 
     private void ApplyFrame()
@@ -524,7 +531,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
     private void OnViewChecked(object sender, RoutedEventArgs args)
     {
         if (_changingView || sender is not RadioButton radio) return;
-        SelectView(_views.FirstOrDefault(page => page.Tab == radio || page.Dot == radio).View);
+        SelectView(_views.FirstOrDefault(page => page.Tab == radio).View);
     }
 
     private void SelectView(NotchView view)
@@ -560,8 +567,10 @@ public sealed partial class NotchWindow : Window, INotchWindow
     {
         var pointer = args.GetCurrentPoint(Panel).Properties;
         if (pointer.IsHorizontalMouseWheel || IsWithin(args.OriginalSource, CalendarPanel) ||
+            (AgendaScroll.ScrollableHeight > 0 && IsWithin(args.OriginalSource, AgendaScroll)) ||
             IsWithin(args.OriginalSource, Phase) || IsWithin(args.OriginalSource, TimerMinutes) || IsWithin(args.OriginalSource, AppPicker) ||
-            IsWithin(args.OriginalSource, QuickSettingsPanel) ||
+            IsWithin(args.OriginalSource, QuickSettingsPanel) || IsWithin(args.OriginalSource, MediaVolume) ||
+            IsWithin(args.OriginalSource, ScreenTimePanel) ||
             (DashboardPanel.CanScroll && IsWithin(args.OriginalSource, DashboardPanel)) ||
             (BatteriesPanel.CanScroll && IsWithin(args.OriginalSource, BatteriesPanel)) ||
             (ShortcutsPage.ScrollableHeight > 0 && IsWithin(args.OriginalSource, ShortcutsPage)))
@@ -579,7 +588,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
     /// <summary>Combine small touchpad deltas and limit each burst to one page change.</summary>
     internal bool HandlePageWheel(int delta)
     {
-        if (!_expanded || delta == 0 || PageRail.Visibility != Visibility.Visible) return false;
+        if (!_expanded || delta == 0 || !_views.Any(page => page.View != _view && HasView(page.View))) return false;
         if (_lastWheelChange is long last && TimeProvider.System.GetElapsedTime(last).TotalMilliseconds < 220) return true;
         if (Math.Sign(delta) != Math.Sign(_wheelDelta)) _wheelDelta = 0;
         _wheelDelta += delta;
@@ -633,18 +642,12 @@ public sealed partial class NotchWindow : Window, INotchWindow
         _changingView = true;
         try
         {
-            int count = 0;
             foreach (var page in _views)
             {
-                bool visible = HasView(page.View);
-                bool selected = page.View == _view;
-                page.Tab.Visibility = page.Dot.Visibility = VisibilityFor(visible);
-                page.Tab.IsChecked = page.Dot.IsChecked = selected;
+                page.Tab.Visibility = VisibilityFor(HasView(page.View));
+                page.Tab.IsChecked = page.View == _view;
                 if (page.Page is { } content) content.Visibility = VisibilityFor(IsModuleVisible(page.View));
-                if (visible) count++;
             }
-            PageRail.Visibility = VisibilityFor(count > 1);
-            CenteredPageRailBalance.Visibility = VisibilityFor(count > 1 && _view is NotchView.Media or NotchView.Dashboard);
             EmptyPanel.Visibility = VisibilityFor(_view == NotchView.None);
             ArrangeOverview();
             UpdatePanelMargin();
@@ -704,9 +707,11 @@ public sealed partial class NotchWindow : Window, INotchWindow
             TimerMinutes.ClearValue(FrameworkElement.MinWidthProperty);
         }
         QuickSettingsPanel.SetOverviewLayout(overview);
+        ScreenTimePanel.Background = tileBrush;
+        ScreenTimePanel.SetOverviewLayout(overview);
         WeatherPage.Background = CalendarPanel.Background = ArtworkFrame.Background = ShortcutsCard.Background = tileBrush ?? normalBrush;
         MediaPanel.VerticalAlignment = overview ? VerticalAlignment.Stretch : VerticalAlignment.Center;
-        MediaPanel.MaxWidth = overview ? double.PositiveInfinity : (double)Root.Resources["NotchMediaWidth"];
+        MediaPanel.CornerRadius = new CornerRadius(overview ? 14 : 0);
         MediaPanel.Padding = overview ? new Thickness(14, 10, 14, 12) : new Thickness(0);
         MediaPanel.RowDefinitions[0].Height = overview ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
         MediaPanel.ColumnSpacing = overview ? 10 : 17;
@@ -714,21 +719,16 @@ public sealed partial class NotchWindow : Window, INotchWindow
         ArtworkFrame.Width = ArtworkFrame.Height = overview ? 58 : 91;
         TrackTitle.FontSize = overview ? 15 : 21;
         TrackArtist.FontSize = overview ? 11 : 13;
-        TrackTitle.TextAlignment = TrackArtist.TextAlignment = overview ? TextAlignment.Left : TextAlignment.Center;
+        TrackTitle.MaxLines = overview ? 1 : 2;
+        Grid.SetColumn(MediaControls, overview ? 0 : 1);
+        Grid.SetRow(MediaControls, overview ? 1 : 0);
+        MediaControls.Margin = overview ? new Thickness(0) : new Thickness(12, 0, 0, 0);
+        MediaVolumeRow.Visibility = VisibilityFor(!overview);
         MediaTransport.HorizontalAlignment = overview ? HorizontalAlignment.Left : HorizontalAlignment.Center;
         MediaTransport.Spacing = overview ? 5 : 10;
         PreviousButton.Width = NextButton.Width = overview ? 27 : 32;
         PlaybackButton.Width = overview ? 34 : 41;
-        if (overview)
-        {
-            PlaybackButton.Background = (Brush)Root.Resources["NotchTransparent"];
-            PlaybackButton.Foreground = (Brush)Root.Resources["NotchInk"];
-        }
-        else
-        {
-            PlaybackButton.ClearValue(Control.BackgroundProperty);
-            PlaybackButton.ClearValue(Control.ForegroundProperty);
-        }
+        MusicBadge.Visibility = VisibilityFor(!overview && Artwork.Source is not null);
 
         ShortcutsCard.Padding = overview ? new Thickness(12, 6, 12, 8) : (Thickness)Root.Resources["FullShortcutsPadding"];
         ShortcutsHeading.FontSize = overview ? 13 : 16;
@@ -748,8 +748,9 @@ public sealed partial class NotchWindow : Window, INotchWindow
     private void ArrangeCalendar(bool overview)
     {
         CalendarDateColumn.Width = new GridLength(overview ? 0 : 110);
-        CalendarPage.ColumnSpacing = overview ? 0 : 12;
+        MonthBody.ColumnSpacing = overview ? 0 : 12;
         TodayButton.Visibility = VisibilityFor(!overview);
+        ArrangeCalendarMode();
     }
 
     private static Visibility VisibilityFor(bool show) => show ? Visibility.Visible : Visibility.Collapsed;
@@ -802,6 +803,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
         }
         else UpdateCompactTime();
         if (ShowsCalendar && _calendarDate != DateTime.Today) RefreshCalendarDate();
+        if (ShowsCalendar) UpdateAgenda();
         if (ShowsDashboard) DashboardPanel.RefreshUptime(_localization);
         UpdateMediaAsync();
         ScheduleUpdates();
@@ -825,8 +827,11 @@ public sealed partial class NotchWindow : Window, INotchWindow
     {
         if (_closed || _xamlRoot is null) return;
         DashboardPanel.SetActive(ShowsDashboard, _localization);
+        UpdateAgenda();
+        ScreenTimePanel.SetActive(_modules.HasFlag(NotchModule.ScreenTime), _expanded && IsModuleVisible(NotchView.ScreenTime));
         if (ShowsBatteries) RenderBatteries();
-        QuickSettingsPanel.SetActive(_expanded && IsModuleVisible(NotchView.QuickSettings));
+        QuickSettingsPanel.SetActive(_expanded && IsModuleVisible(NotchView.QuickSettings),
+            volumeOnly: _expanded && _view == NotchView.Media);
         var active = (_modules & NotchReadings.BackgroundModules) | (CompactModules & NotchModule.FrameRate);
         if (!_expanded) active |= CompactModules & NotchModule.AudioVisualizer;
         if (ShowsWeather) active |= NotchModule.Weather;
@@ -837,7 +842,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
             _content.WeatherLocation, PublishViewReadings, PublishSystemReadings,
             PublishBatteryReadings, PublishAudioPeak,
             usage => DashboardPanel.PublishToday(usage, _localization),
-            capacity => DashboardPanel.PublishDisk(capacity, _localization));
+            DashboardPanel.PublishDisk);
     }
 
     /// <summary>Merges the current view readings into the separately sampled background telemetry.</summary>
@@ -967,7 +972,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
         WeatherCondition.Text = Text(key);
         if (_weatherIcon != (kind, weather.IsDay))
         {
-            WeatherSymbol.Content = NotchWeatherIcon.Create(kind, weather.IsDay, StatusIcon.Foreground);
+            WeatherSymbol.Content = NotchWeatherIcon.Create(kind, weather.IsDay);
             _weatherIcon = (kind, weather.IsDay);
         }
     }
@@ -1021,7 +1026,7 @@ public sealed partial class NotchWindow : Window, INotchWindow
         {
             var (key, kind) = WeatherConditionFor(condition);
             AutomationProperties.SetName(time, $"{label}, {Text(key)}");
-            if (isDay is bool daylight) symbol.Content = NotchWeatherIcon.Create(kind, daylight, StatusIcon.Foreground, 22);
+            if (isDay is bool daylight) symbol.Content = NotchWeatherIcon.Create(kind, daylight, 22);
         }
         var temperatures = new TextBlock { FontSize = 12, TextAlignment = TextAlignment.Center };
         temperatures.Inlines.Add(new Run { Text = temperature });
@@ -1131,10 +1136,10 @@ public sealed partial class NotchWindow : Window, INotchWindow
         PreviousButton.IsEnabled = state?.CanGoPrevious == true;
         PlaybackButton.IsEnabled = state?.CanPlayPause == true;
         NextButton.IsEnabled = state?.CanGoNext == true;
-        PlaybackIcon.Symbol = playing ? Symbol.Pause : Symbol.Play;
+        PlaybackIcon.Icon = playing ? FluentIcons.Common.Icon.Pause : FluentIcons.Common.Icon.Play;
         MediaWaveFrame.Visibility = VisibilityFor(playing);
         AutomationProperties.SetName(PlaybackButton, Text(playing ? "Notch_Pause" : "Notch_Play"));
-        UpdateArtwork(state?.Thumbnail);
+        UpdateArtwork(state?.Thumbnail, state?.SourceAppUserModelId);
         if (wasPlaying != playing && ShowsMedia)
         {
             Array.Clear(_peaks);
@@ -1142,22 +1147,39 @@ public sealed partial class NotchWindow : Window, INotchWindow
         }
     }
 
-    private async void UpdateArtwork(IRandomAccessStreamReference? thumbnail)
+    private async void UpdateArtwork(IRandomAccessStreamReference? thumbnail, string? appId)
     {
-        if (thumbnail == _thumbnail) return;
-        _thumbnail = thumbnail;
+        var key = (thumbnail, appId);
+        if (key == _artworkKey) return;
+        _artworkKey = key;
         Artwork.Source = null;
-        if (thumbnail is null) return;
-        try
+        MediaAppIcon.Source = null;
+        ArtworkPlaceholder.Visibility = Visibility.Visible;
+        MusicBadge.Visibility = Visibility.Collapsed;
+        if (thumbnail is not null)
         {
-            using var stream = await thumbnail.OpenReadAsync();
-            if (_closed || thumbnail != _thumbnail) return;
-            var image = new BitmapImage { DecodePixelWidth = 128 };
-            await image.SetSourceAsync(stream);
-            if (!_closed && thumbnail == _thumbnail) Artwork.Source = image;
+            try
+            {
+                using var stream = await thumbnail.OpenReadAsync();
+                if (_closed || key != _artworkKey) return;
+                var image = new BitmapImage { DecodePixelWidth = 128 };
+                await image.SetSourceAsync(stream);
+                if (_closed || key != _artworkKey) return;
+                ArtworkPlaceholder.Visibility = Visibility.Collapsed;
+                Artwork.Source = image;
+                MusicBadge.Visibility = VisibilityFor(!_overviewLayout);
+                return;
+            }
+            catch (Exception ex) when (ex is COMException or IOException or ArgumentException or InvalidOperationException or UnauthorizedAccessException)
+            { _log.LogDebug($"Could not display Notch media artwork: {ex.Message}"); }
         }
-        catch (Exception ex) when (ex is COMException or IOException or ArgumentException or InvalidOperationException or UnauthorizedAccessException)
-        { _log.LogDebug($"Could not display Notch media artwork: {ex.Message}"); }
+        if (_closed || key != _artworkKey || WindowsDesktopApplications.TargetFor(appId) is not { } target) return;
+        var icon = await ReadAppIconAsync(target, _appIconLifetime.Token);
+        if (!_closed && key == _artworkKey && icon is not null)
+        {
+            ArtworkPlaceholder.Visibility = Visibility.Collapsed;
+            MediaAppIcon.Source = icon;
+        }
     }
 
     private async void OnPrevious(object sender, RoutedEventArgs args) => await SendMediaCommandAsync(DesktopMediaCommand.Previous);
@@ -1198,16 +1220,18 @@ public sealed partial class NotchWindow : Window, INotchWindow
 
     private void RefreshLabels()
     {
-        LabelNavigation(OverviewTab, OverviewDot, "Notch_Overview");
-        LabelNavigation(MediaTab, MediaDot, "Notch_MediaTab");
-        LabelNavigation(FocusTab, FocusDot, "Notch_FocusTab");
-        LabelNavigation(CalendarTab, CalendarDot, "Notch_Calendar");
-        LabelNavigation(ShortcutsTab, ShortcutsDot, "Notch_Shortcuts");
-        LabelNavigation(WeatherTab, WeatherDot, "Notch_Weather");
-        LabelNavigation(DashboardTab, DashboardDot, "Notch_SysInfo");
-        LabelNavigation(BatteriesTab, BatteriesDot, "Notch_Batteries");
-        LabelNavigation(QuickSettingsTab, QuickSettingsDot, "Notch_QuickSettings");
+        AutomationProperties.SetName(OverviewTab, Text("Notch_Overview"));
+        AutomationProperties.SetName(MediaTab, Text("Notch_MediaTab"));
+        AutomationProperties.SetName(FocusTab, Text("Notch_FocusTab"));
+        AutomationProperties.SetName(CalendarTab, Text("Notch_Calendar"));
+        AutomationProperties.SetName(ShortcutsTab, Text("Notch_Shortcuts"));
+        AutomationProperties.SetName(WeatherTab, Text("Notch_Weather"));
+        AutomationProperties.SetName(DashboardTab, Text("Notch_SysInfo"));
+        AutomationProperties.SetName(BatteriesTab, Text("Notch_Batteries"));
+        AutomationProperties.SetName(QuickSettingsTab, Text("Notch_QuickSettings"));
         QuickSettingsPanel.ApplyLanguage();
+        AutomationProperties.SetName(ScreenTimeTab, Text("Notch_ScreenTime"));
+        ScreenTimePanel.ApplyLanguage();
         EmptyPanel.Text = Text("Notch_Empty");
         OverviewHint.Text = Text("Notch_OverviewDescription");
         if (_localization.CurrentLanguage is { Length: > 0 } language) CalendarPanel.Language = language;
@@ -1240,14 +1264,6 @@ public sealed partial class NotchWindow : Window, INotchWindow
         RenderTimer();
     }
 
-    /// <summary>Gives both selectors for a view the same accessible name.</summary>
-    private void LabelNavigation(RadioButton tab, RadioButton dot, string key)
-    {
-        var name = Text(key);
-        AutomationProperties.SetName(tab, name);
-        AutomationProperties.SetName(dot, name);
-    }
-
     private void LabelAction(FrameworkElement element, string key)
     {
         var label = Text(key);
@@ -1257,13 +1273,17 @@ public sealed partial class NotchWindow : Window, INotchWindow
 
     private void OnCalendarToday(object sender, RoutedEventArgs args)
     {
+        _selectedDay = DateTime.Today;
         CalendarPanel.DisplayMode = CalendarViewDisplayMode.Month;
         CalendarPanel.SetDisplayDate(DateTimeOffset.Now);
+        UpdateAgenda(force: true);
     }
 
     private void RefreshCalendarDate()
     {
+        if (_selectedDay == _calendarDate) _selectedDay = DateTime.Today;
         _calendarDate = DateTime.Today;
+        RefreshAgendaLabels();
         var culture = _localization.CurrentLanguage is { Length: > 0 } language
             ? CultureInfo.GetCultureInfo(language) : CultureInfo.CurrentUICulture;
         TodayLabel.Text = Text("Notch_Today");
@@ -1284,11 +1304,13 @@ public sealed partial class NotchWindow : Window, INotchWindow
     private void OnClosed(object sender, WindowEventArgs args)
     {
         _closed = true;
+        StopAgenda();
         EndOverviewDrag();
         QuickSettingsPanel.Dispose();
+        ScreenTimePanel.Dispose();
         CloseAppPicker();
-        _shortcutLifetime.Cancel();
-        _shortcutLifetime.Dispose();
+        _appIconLifetime.Cancel();
+        _appIconLifetime.Dispose();
         EndCompactDrag(restoreOrder: false);
         CancelOutlineReveal();
         _animation.Stop();

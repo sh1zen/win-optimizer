@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FluentIcons.Common;
 using WinOptimizer.Core.Features.Benchmark;

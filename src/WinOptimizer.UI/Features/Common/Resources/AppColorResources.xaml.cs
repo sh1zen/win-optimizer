@@ -20,19 +20,21 @@ public sealed partial class AppColorResources : ResourceDictionary
             Source = new Uri("ms-appx:///Features/Common/Resources/InteractiveSurfaceResources.xaml")
         };
         // WinUI control templates look up these aliases rather than the base accent brushes.
-        foreach (var theme in new[] { "Light", "Default" })
+        foreach (var theme in new[] { "Light", "Default", "HighContrast" })
         {
             var dictionary = (ResourceDictionary)ThemeDictionaries[theme];
-            dictionary["AccentSelectionForegroundBrush"] = dictionary["AccentTextFillColorPrimaryBrush"];
-            dictionary["ScanArtworkAccentBrush"] = dictionary["AccentFillColorDefaultBrush"];
-
-            // Give native transitions opaque endpoints to avoid flashing as both color and opacity change.
             var interactionTheme = (ResourceDictionary)interactionPalette.ThemeDictionaries[theme];
-            var surface = dictionary["AppSurfaceBrush"];
             var hoveredSurface = interactionTheme["SettingsCardBackgroundPointerOver"];
             var pressedSurface = interactionTheme["SettingsCardBackgroundPressed"];
             dictionary["AppSurfacePointerOverBrush"] = hoveredSurface;
             dictionary["AppSurfacePressedBrush"] = pressedSurface;
+            if (theme == "HighContrast") continue;
+
+            dictionary["AccentSelectionForegroundBrush"] = dictionary["AccentTextFillColorPrimaryBrush"];
+            dictionary["ScanArtworkAccentBrush"] = dictionary["AccentFillColorDefaultBrush"];
+
+            // Give native transitions opaque endpoints to avoid flashing as both color and opacity change.
+            var surface = dictionary["AppSurfaceBrush"];
             foreach (var key in new[] { "ButtonBackground", "ComboBoxBackground" })
             {
                 dictionary[key] = surface;

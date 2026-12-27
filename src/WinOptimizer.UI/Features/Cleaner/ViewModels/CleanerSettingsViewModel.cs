@@ -5,7 +5,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using WinOptimizer.Core.Features.Cleaner.Interfaces;
 using WinOptimizer.Core.Features.Cleaner.Models;
 using WinOptimizer.Core.Features.Common.Interfaces;
-using WinOptimizer.UI.Features.Common.Services;
 
 namespace WinOptimizer.UI.Features.Cleaner.ViewModels;
 

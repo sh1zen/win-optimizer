@@ -17,6 +17,24 @@ public sealed class DiskRecoveryTests : IDisposable
     private readonly DirectoryInfo _destination = Directory.CreateTempSubdirectory("win-optimizer-recovery-");
     private readonly ProgressRecorder _progress = new();
 
+    [Theory]
+    [InlineData(0, 2048)]
+    [InlineData(3, 2042)]
+    [InlineData(7, 3)]
+    public void AllocationMapMatchesFreeClusterCountAndBitOrder(int start, int count)
+    {
+        var bitmap = Enumerable.Range(0, 256).Select(value => (byte)value).ToArray();
+        var expected = Enumerable.Range(start, count)
+            .Select(bit => (bitmap[bit / 8] & (1 << (bit % 8))) == 0).ToArray();
+        var map = expected.Select(clear => !clear).ToArray();
+
+        var free = RecoveryBinary.CountClearBits(bitmap, start, count, map);
+
+        Assert.Equal(expected, map);
+        Assert.Equal(expected.LongCount(clear => clear), free);
+        Assert.Equal(RecoveryBinary.CountClearBits(bitmap, start, count), free);
+    }
+
     [Fact]
     public void NtfsScanListsOnlyDeletedFilesAndResolvesOriginalFolders()
     {

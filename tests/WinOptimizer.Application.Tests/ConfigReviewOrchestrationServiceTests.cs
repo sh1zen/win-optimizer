@@ -384,6 +384,7 @@ public class ConfigReviewOrchestrationServiceTests : IDisposable
     [Fact]
     public async Task ApplyReviewedConfigAsync_WithApprovedDiffs_ExitsReviewAndCallsExecutor()
     {
+        _mockConfigImportState.SetupGet(state => state.SourceName).Returns("Example");
         var config = new UnifiedConfigurationFile
         {
             Optimize = new FeatureGroupSection
@@ -394,15 +395,25 @@ public class ConfigReviewOrchestrationServiceTests : IDisposable
                     {
                         Items = new List<ConfigurationItem>
                         {
-                            new ConfigurationItem { Id = "setting1", Name = "S1" }
+                            new ConfigurationItem { Id = "setting1", Name = "S1" },
+                            new ConfigurationItem { Id = "rejected", Name = "S2" }
                         }
-                    }
+                    },
+                    ["Power"] = new() { Items = [new() { Id = "unselected", Name = "S3" }] }
+                }
+            },
+            Customize = new FeatureGroupSection
+            {
+                Features = new Dictionary<string, ConfigSection>
+                {
+                    ["Desktop"] = new() { Items = [new() { Id = "desktop", Name = "S4" }] }
                 }
             }
         };
 
         var approvedDiffs = new List<ConfigReviewDiff>
         {
+            new() { SettingId = "desktop", FeatureModuleId = "Desktop", IsApproved = true, IsReviewed = true },
             new ConfigReviewDiff
             {
                 SettingId = "setting1",
@@ -424,10 +435,16 @@ public class ConfigReviewOrchestrationServiceTests : IDisposable
         var service = CreateService();
         await service.ApplyReviewedConfigAsync();
 
+        _mockChangeHistoryService.Verify(h => h.BeginBatch("ChangeHistory_ConfigImport (Example)"), Times.Once);
+        _mockConfigExecutionService.Verify(e => e.ApplyConfigurationWithOptionsAsync(
+            It.IsAny<UnifiedConfigurationFile>(), It.IsAny<List<string>>(), It.IsAny<ImportOptions>()), Times.Once);
         _mockConfigExecutionService.Verify(
             e => e.ApplyConfigurationWithOptionsAsync(
-                It.IsAny<UnifiedConfigurationFile>(),
-                It.IsAny<List<string>>(),
+                It.Is<UnifiedConfigurationFile>(result => result.Optimize.Features.Count == 1
+                    && result.Optimize.Features["Privacy"].Items.Single().Id == "setting1"
+                    && result.Customize.Features["Desktop"].Items.Single().Id == "desktop"),
+                It.Is<List<string>>(sections => sections.SequenceEqual(
+                    new[] { "Optimize", "Optimize_Privacy", "Customize", "Customize_Desktop" })),
                 It.IsAny<ImportOptions>()),
             Times.Once);
         _mockConfigReviewModeService.Verify(r => r.ExitReviewMode(), Times.Once);

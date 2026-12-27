@@ -7,6 +7,7 @@ using WinOptimizer.Infrastructure.Features.Common.EventHandlers;
 using WinOptimizer.Infrastructure.Features.Common.Services;
 using WinOptimizer.Core.Features.Utilities;
 using WinOptimizer.Infrastructure.Features.Utilities;
+using WinOptimizer.Infrastructure.Features.Extensions;
 using WinOptimizer.Infrastructure.Features.Hardware;
 using WinOptimizer.Core.Features.Drivers.Interfaces;
 using WinOptimizer.Core.Features.Optimize.Interfaces;
@@ -85,7 +86,6 @@ public static class InfrastructureServicesExtensions
         services.AddSingleton<WinOptimizer.Infrastructure.Features.Cleaner.ICleanerRegistryRecovery>(sp => sp.GetRequiredService<WinOptimizer.Infrastructure.Features.Cleaner.CleanerRegistryScanner>());
         services.AddSingleton<WinOptimizer.Infrastructure.Features.Cleaner.IRegistryHiveOperations, WinOptimizer.Infrastructure.Features.Cleaner.WindowsRegistryHiveOperations>();
         services.AddSingleton<WinOptimizer.Infrastructure.Features.Cleaner.RegistryHiveCompactor>();
-        services.AddSingleton<WinOptimizer.Infrastructure.Features.Cleaner.IRegistryDefragBoot, WinOptimizer.Infrastructure.Features.Cleaner.WindowsRegistryDefragBoot>();
         services.AddSingleton<WinOptimizer.Core.Features.Cleaner.Interfaces.ICleanerBackend, WinOptimizer.Infrastructure.Features.Cleaner.WindowsCleanerBackend>();
         services.AddSingleton<WinOptimizer.Core.Features.Cleaner.Interfaces.ICleanerService, WinOptimizer.Core.Features.Cleaner.Services.CleanerService>();
         services.AddSingleton<ILogService, WinOptimizer.Core.Features.Common.Services.LogService>();
@@ -120,6 +120,7 @@ public static class InfrastructureServicesExtensions
         services.AddSingleton<IEnvironmentEditorService, EnvironmentEditorService>();
         services.AddSingleton<IHostsEditorService, HostsEditorService>();
         services.AddSingleton<IBatteryWmi, BatteryWmi>();
+        services.AddSingleton<BatteryPercentageReader>(WindowsDesktopStatus.ReadBatteryPercentage);
         services.AddSingleton<IBatteryChargeService, BatteryChargeService>();
         services.AddSingleton<IConnectionAdapterSource, WindowsConnectionAdapters>();
         services.AddSingleton<IConnectionService, ConnectionService>();

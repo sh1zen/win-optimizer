@@ -31,9 +31,11 @@ public sealed class WindowsDriverUpdateSource(DriverPowerShell shell, IDriverInf
 
     public async Task<DriverUpdateSearchResult> SearchAsync(DriverDiscoveryContext context, IProgress<DriverScanProgress>? progress, CancellationToken ct)
     {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromMinutes(8));
         try
         {
-            var result = await QueryAsync("", ct).ConfigureAwait(false);
+            var result = await QueryAsync("", deadline.Token).ConfigureAwait(false);
             var updates = result.Updates.Select(offer => ToUpdate(Validate(offer))).ToArray();
             List<string> notices = [];
             if (result.Partial) notices.Add("Windows Update reported an incomplete search.");
@@ -46,6 +48,8 @@ public sealed class WindowsDriverUpdateSource(DriverPowerShell shell, IDriverInf
                 SupportPage = SupportPage
             };
         }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !ct.IsCancellationRequested)
+        { return new([], ["Windows Update search timed out."]) { State = DriverSourceState.Unavailable, SupportPage = SupportPage }; }
         catch (Exception ex) when (IsPackageError(ex))
         { return new([], [ex.Message]) { State = DriverSourceState.Unavailable, SupportPage = SupportPage }; }
     }

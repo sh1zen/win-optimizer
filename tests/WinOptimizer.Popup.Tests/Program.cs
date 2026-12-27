@@ -87,9 +87,11 @@ public sealed partial class PreviewApplication : Microsoft.UI.Xaml.Application
                 await CheckPreviewSelectionAsync(shell);
                 await CheckExtensionSettingsAsync(shell);
                 await CheckNotchCalendarLayoutAsync();
+                await CheckNotchNetworkAlignmentAsync(shell);
                 await CheckNotchBatteriesLayoutAsync();
                 await CheckNotchShortcutsAsync();
                 await CheckNotchQuickSettingsAsync();
+                await CheckNotchScreenTimeAsync();
                 await CheckNotchBatteriesAsync();
                 await CheckCompactOrderAsync();
                 await CheckNotchAsync(shell);

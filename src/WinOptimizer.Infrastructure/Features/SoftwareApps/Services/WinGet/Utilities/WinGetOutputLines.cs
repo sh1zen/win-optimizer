@@ -1,4 +1,6 @@
 using System.Text;
+using WinOptimizer.Core.Features.Common.Interfaces;
+using WinOptimizer.Core.Features.Common.Models;
 
 namespace WinOptimizer.Infrastructure.Features.SoftwareApps.Services.WinGet.Utilities;
 
@@ -11,6 +13,23 @@ internal sealed class WinGetOutputLines(
 {
     private readonly StringBuilder _currentLine = new();
     private string? _lastProgressLine;
+
+    internal static void ReportProgress(string line, ITaskProgressService? progress, ILogService? log)
+    {
+        try
+        {
+            var displayLine = WinGetProgressParser.TranslateLine(line);
+            progress?.UpdateDetailedProgress(new TaskProgressDetail
+            {
+                TerminalOutput = displayLine ?? line,
+                IsProgressIndicator = true
+            });
+        }
+        catch (Exception ex)
+        {
+            log?.LogWarning($"Progress reporting error (ignored): {ex.Message}");
+        }
+    }
 
     /// <summary>Publishes CR progress immediately and promotes CRLF progress without duplicating the transcript.</summary>
     public void Append(char value)

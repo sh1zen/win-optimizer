@@ -31,7 +31,8 @@ internal sealed class OfficialDriverPackageService(OfficialDriverHttp http, Wind
     {
         var catalog = update.Catalog ?? throw new DriverScanException("The selected record has no official package identity.");
         var reference = catalog.References.First();
-        if (catalog.LicenseRequired && (!licenseAccepted || reference.Source == DriverSources.WindowsUpdate))
+        if (catalog.LicenseRequired && (!licenseAccepted || reference.Source == DriverSources.WindowsUpdate ||
+            (catalog.LicensePage ?? reference.LandingPage) is null))
             throw new DriverScanException("Review the license on the official support page before acquiring this package.");
         if (!DriverCatalogMatching.Targets(catalog.Target, inventory.System))
             throw new DriverScanException("The package is outside its declared Windows or OEM target.");

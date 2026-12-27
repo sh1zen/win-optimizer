@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Media;
 
 namespace WinOptimizer.UI.Features.Extensions.Notch;
 

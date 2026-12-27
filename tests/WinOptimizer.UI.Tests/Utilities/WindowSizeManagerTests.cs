@@ -217,74 +217,36 @@ public class WindowSizeManagerTests
     // Two displays side-by-side: primary (1920x1080) + secondary to the right (1920x1080).
     private static readonly RectInt32[] DualDisplay = { R(0, 0, 1920, 1032), R(1920, 0, 1920, 1032) };
 
-    [Fact]
-    public void IsWindowRectVisible_FullyOnPrimary_ReturnsTrue()
+    [Theory]
+    [InlineData(100, 100, true)]
+    [InlineData(-1524, 200, false)] // Disconnected monitor to the left.
+    [InlineData(-1270, 100, false)] // Only ten pixels overlap.
+    [InlineData(100, 2000, false)]
+    public void SavedPlacementRequiresVisibleTitleBar(int x, int y, bool visible)
     {
-        WindowSizeManager.IsWindowRectVisible(R(100, 100, 1280, 800), SingleDisplay)
-            .Should().BeTrue();
+        WindowSizeManager.IsWindowRectVisible(R(x, y, 1280, 800), SingleDisplay).Should().Be(visible);
     }
 
     [Fact]
-    public void IsWindowRectVisible_OffScreenNegative_FromDisconnectedMonitor_ReturnsFalse()
+    public void SecondaryPlacementBecomesInvalidAfterDisconnect()
     {
-        // Reproduces issue #585: secondary monitor was to the left, saved Left=-1524.
-        // After disconnect, only primary (0..1920) remains — window is entirely off.
-        WindowSizeManager.IsWindowRectVisible(R(-1524, 200, 1280, 800), SingleDisplay)
-            .Should().BeFalse();
+        var placement = R(2500, 100, 1280, 800);
+        WindowSizeManager.IsWindowRectVisible(placement, DualDisplay).Should().BeTrue();
+        WindowSizeManager.IsWindowRectVisible(placement, SingleDisplay).Should().BeFalse();
     }
 
     [Fact]
-    public void IsWindowRectVisible_OnSecondaryDisplay_ReturnsTrue()
-    {
-        // Window on the secondary monitor (x=2500) — valid when dual-display is active.
-        WindowSizeManager.IsWindowRectVisible(R(2500, 100, 1280, 800), DualDisplay)
-            .Should().BeTrue();
-    }
-
-    [Fact]
-    public void IsWindowRectVisible_OnSecondary_AfterItDisconnects_ReturnsFalse()
-    {
-        // Same rect as above, but the secondary display is no longer in the list.
-        WindowSizeManager.IsWindowRectVisible(R(2500, 100, 1280, 800), SingleDisplay)
-            .Should().BeFalse();
-    }
-
-    [Fact]
-    public void IsWindowRectVisible_TinySliverOverlap_ReturnsFalse()
-    {
-        // Only 10 pixels of the window's right edge are on the primary — below threshold.
-        WindowSizeManager.IsWindowRectVisible(R(-1270, 100, 1280, 800), SingleDisplay)
-            .Should().BeFalse();
-    }
-
-    [Fact]
-    public void IsWindowRectVisible_OverlapMeetsMinimumExactly_ReturnsTrue()
+    public void TitleBarOverlapRequiresAtLeastTheMinimumWidth()
     {
         int x = 1920 - WindowSizeManager.MinVisibleWidth;
-        WindowSizeManager.IsWindowRectVisible(R(x, 100, 1280, 800), SingleDisplay)
-            .Should().BeTrue();
-    }
-
-    [Fact]
-    public void IsWindowRectVisible_OverlapOnePixelShy_ReturnsFalse()
-    {
-        int x = 1920 - WindowSizeManager.MinVisibleWidth + 1;
-        WindowSizeManager.IsWindowRectVisible(R(x, 100, 1280, 800), SingleDisplay)
-            .Should().BeFalse();
+        WindowSizeManager.IsWindowRectVisible(R(x, 100, 1280, 800), SingleDisplay).Should().BeTrue();
+        WindowSizeManager.IsWindowRectVisible(R(x + 1, 100, 1280, 800), SingleDisplay).Should().BeFalse();
     }
 
     [Fact]
     public void IsWindowRectVisible_EmptyDisplayList_ReturnsFalse()
     {
         WindowSizeManager.IsWindowRectVisible(R(0, 0, 1280, 800), System.Array.Empty<RectInt32>())
-            .Should().BeFalse();
-    }
-
-    [Fact]
-    public void IsWindowRectVisible_BelowBottomEdge_ReturnsFalse()
-    {
-        // Window positioned below the work area (e.g. tall monitor removed).
-        WindowSizeManager.IsWindowRectVisible(R(100, 2000, 1280, 800), SingleDisplay)
             .Should().BeFalse();
     }
 }

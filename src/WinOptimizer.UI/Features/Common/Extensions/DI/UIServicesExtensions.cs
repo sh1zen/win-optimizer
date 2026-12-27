@@ -10,7 +10,6 @@ using WinOptimizer.UI.Features.Common.Services;
 using WinOptimizer.UI.Features.Common.ViewModels;
 using WinOptimizer.UI.Features.Customize.Interfaces;
 using WinOptimizer.UI.Features.Customize.ViewModels;
-using WinOptimizer.UI.Features.Optimize;
 using WinOptimizer.UI.Features.Optimize.Interfaces;
 using WinOptimizer.UI.Features.Optimize.ViewModels;
 using WinOptimizer.UI.Features.Settings.ViewModels;

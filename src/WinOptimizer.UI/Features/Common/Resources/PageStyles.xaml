@@ -164,17 +164,17 @@
                                 <VisualState x:Name="Normal"/>
                                 <VisualState x:Name="PointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="Surface.Background" Value="{ThemeResource SettingsCardBackgroundPointerOver}"/>
+                                        <Setter Target="Surface.Background" Value="{ThemeResource AppSurfacePointerOverBrush}"/>
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <VisualState.Setters>
-                                        <Setter Target="Surface.Background" Value="{ThemeResource SettingsCardBackgroundPressed}"/>
+                                        <Setter Target="Surface.Background" Value="{ThemeResource AppSurfacePressedBrush}"/>
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Disabled">
                                     <VisualState.Setters>
-                                        <Setter Target="Surface.Background" Value="{ThemeResource SettingsCardBackgroundDisabled}"/>
+                                        <Setter Target="Surface.Background" Value="{ThemeResource AppSurfaceBrush}"/>
                                         <Setter Target="PART_HeaderPresenter.Foreground" Value="{ThemeResource TextFillColorDisabledBrush}"/>
                                     </VisualState.Setters>
                                 </VisualState>

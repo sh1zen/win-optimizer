@@ -27,8 +27,7 @@ internal sealed class MsiDriverSource(OfficialDriverHttp http) : BoardDriverSour
         foreach (var category in groups.EnumerateObject())
         {
             if (!DriverCategory(category.Name) || category.Value.ValueKind != JsonValueKind.Array) continue;
-            if (category.Value.GetArrayLength() > 6) query.Partial($"{category.Name}: MSI listings are limited to the first six releases.");
-            foreach (var row in category.Value.EnumerateArray().Take(6))
+            foreach (var row in category.Value.EnumerateArray())
             {
                 var id = Text(row, "download_id");
                 var title = Text(row, "download_title");

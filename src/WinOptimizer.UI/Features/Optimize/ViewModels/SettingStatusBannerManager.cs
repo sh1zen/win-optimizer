@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Microsoft.UI.Xaml.Controls;
 using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Interfaces;

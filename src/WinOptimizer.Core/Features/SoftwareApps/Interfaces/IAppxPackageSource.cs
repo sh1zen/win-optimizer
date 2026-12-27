@@ -1,6 +1,3 @@
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
 using WinOptimizer.Core.Features.SoftwareApps.Models;
 
 namespace WinOptimizer.Core.Features.SoftwareApps.Interfaces;

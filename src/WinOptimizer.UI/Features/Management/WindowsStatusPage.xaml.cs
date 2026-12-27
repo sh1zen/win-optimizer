@@ -3,7 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
-using WinOptimizer.Core.Features.Management;
 using WinOptimizer.UI.Features.Management.ViewModels;
 
 namespace WinOptimizer.UI.Features.Management;

@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-using System.Threading.Tasks;
 using WinOptimizer.Core.Features.Common.Models;
 
 namespace WinOptimizer.Core.Features.AdvancedTools.Interfaces;

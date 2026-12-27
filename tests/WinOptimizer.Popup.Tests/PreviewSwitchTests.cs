@@ -95,6 +95,11 @@ public sealed partial class PreviewApplication
             cardsPanel.Width = 940;
             overview.UpdateLayout();
             Require(cards.Length == 3 && cards.All(card => card.IsTile), "Extensions should display three navigation tiles.");
+            var notchTile = (NavigationCard)overview.FindName("NotchCard");
+            var notchCard = (SettingsCard)notchTile.FindName("Card");
+            foreach (var state in new[] { "PointerOver", "Pressed", "Disabled", "Normal" })
+                Require(VisualStateManager.GoToState(notchCard, state, useTransitions: true),
+                    $"The Notch tile could not enter {state}.");
             var nextCard = cards[1].TransformToVisual(cards[0]).TransformPoint(default);
             Require(Math.Abs(nextCard.Y) < 1 && Math.Abs(nextCard.X - cards[0].ActualWidth - 12) < 1,
                 "Extensions tiles should share a row with a 12-DIP gap at a wide width.");
@@ -210,6 +215,9 @@ public sealed partial class PreviewApplication
 
             var notchRows = (StackPanel)((ScrollViewer)notchSettings.Content).Content;
             var notchStartup = (ToggleSwitch)notchSettings.FindName("StartupToggle");
+            var blur = (ToggleSwitch)notchSettings.FindName("BlurToggle");
+            Require(blur.IsEnabled && !blur.IsOn && !notch.BlurBackground,
+                "Notch blur should default to off and be editable before activation.");
             CheckStartupOrder(notchRows, notchStartup, notch.EnableLabel);
             notchSettings.UpdateLayout();
             var cards = notchRows.Children.OfType<SettingsCard>().ToArray();

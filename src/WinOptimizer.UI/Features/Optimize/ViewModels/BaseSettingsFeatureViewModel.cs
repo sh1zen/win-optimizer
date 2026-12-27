@@ -1,6 +1,4 @@
-using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
-using System.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using WinOptimizer.Core.Features.Common.Enums;
@@ -9,7 +7,6 @@ using WinOptimizer.Core.Features.Common.Events.Settings;
 using WinOptimizer.Core.Features.Common.Events.UI;
 using WinOptimizer.Core.Features.Common.Extensions;
 using WinOptimizer.Core.Features.Common.Interfaces;
-using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.UI.Features.Common.Interfaces;
 using WinOptimizer.UI.Features.Common.ViewModels;
 using ISettingsLoadingService = WinOptimizer.UI.Features.Common.Interfaces.ISettingsLoadingService;

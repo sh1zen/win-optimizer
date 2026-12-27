@@ -1,11 +1,6 @@
-using System;
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
 using WinOptimizer.Core.Features.Common.Helpers;
-using WinOptimizer.Core.Features.Common.Native;
 using static WinOptimizer.Core.Features.Common.Native.ConPtyApi;
 
 namespace WinOptimizer.Infrastructure.Features.SoftwareApps.Services.WinGet.Utilities;

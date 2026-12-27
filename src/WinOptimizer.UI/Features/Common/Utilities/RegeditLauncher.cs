@@ -1,5 +1,3 @@
-using System;
-using System.Diagnostics;
 using Microsoft.Win32;
 using WinOptimizer.Core.Features.Common.Extensions;
 using WinOptimizer.Core.Features.Common.Interfaces;

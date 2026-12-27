@@ -1139,12 +1139,6 @@
             "SelectedIndex": 1
           },
           {
-            "Id": "start-show-all-pins-by-default",
-            "Name": "Show all pins by default",
-            "IsSelected": true,
-            "InputType": 0
-          },
-          {
             "Id": "start-show-recently-added-apps",
             "Name": "Show recently added apps",
             "IsSelected": false,

@@ -1,5 +1,4 @@
 // File: src/WinOptimizer.Infrastructure/Features/Common/Services/SpecialSettingHandlerRegistry.cs
-using System.Collections.Generic;
 using WinOptimizer.Core.Features.Common.Interfaces;
 
 namespace WinOptimizer.Infrastructure.Features.Common.Services;

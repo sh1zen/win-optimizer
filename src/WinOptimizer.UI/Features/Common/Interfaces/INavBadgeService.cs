@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-
 namespace WinOptimizer.UI.Features.Common.Interfaces;
 
 /// <summary>

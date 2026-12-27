@@ -14,7 +14,12 @@ results directory use `build/test-results/<suite>/`.
 
 The runner executes Core, Application, Infrastructure and integration suites,
 saving TRX results under `build/test-results/<run ID>/`. It separately **builds**
-UI tests under `build/ui-test-build/`; run those tests in Visual Studio Test Explorer.
+UI tests under `build/ui-test-build/`. To execute the complete WinUI suite on
+an interactive Windows desktop, run `./tests/run-startup-tests.ps1 -All`.
+The native Startup host loads the UI test assembly and runs its facts and
+inline theory rows on the WinUI dispatcher. It writes the result to
+`build/startup-validation/winui-result.txt`. Without `-All`, the host runs
+the focused startup checks and writes `startup-result.txt`.
 Packaging uses `-UseExistingReleaseBuild` to compile UI tests against the Release
 application already built under `build/`, preserving its binaries and reusing its
 project outputs. Standalone runs keep the separate Debug build.
@@ -78,14 +83,29 @@ options and statistics. It also scrolls through the affected component list at
 compact and desktop widths and checks the report when no identities are available.
 The host checks that repair progress hides the diagnosis card. It checks the SFC
 switch and the Windows Update retry label, step count, and native percentage.
+It checks both the model and the rendered progress bar before sending the
+first retry percentage.
 The servicing tests cover DISM-only execution, progress per step, outcomes, and
 cancellation during both DISM and SFC repair with the verification marker retained.
 The Popup host checks the right edge of switches in regular, expandable, and
 child setting rows. It checks the Windows Settings prompt for a rejected Widgets
-change. It checks that the expanded Notch toolbar and idle Media player are
-centered and that the timeline appears for a track with a duration. It also
-checks Notch module switch alignment with and without a navigation column. The
-Sys info scenario checks the four rings, Windows volume sampling, and the
+change. It checks the hover, pressed, disabled, and normal states of the Notch
+tile in Extensions. It checks that background blur defaults to off, changes
+on the open panel, and survives a reload. It checks that the expanded Notch
+toolbar and idle Media player are centered. It checks that a cover replaces
+the player icon when it arrives. It checks track details,
+playback controls, and independent volume slider. It checks that the timeline
+appears for a track with a duration. It also
+checks Notch module switch alignment with and without a navigation column.
+It checks the full viewport width and wheel navigation with one and multiple views.
+The Calendar scenario uses simulated events to check the weekly strip, agenda,
+the 90-day reminder lookup, calendar launch request and the six-row month layout.
+The Screen time scenario checks app totals, the seven-day view, limit edits,
+and a pending save during shutdown. Run the Infrastructure filter `FullyQualifiedName~ScreenTimeTests`
+for local day boundaries, inactivity, case-insensitive reload and retention.
+The Quick Settings scenario checks the single row of eight icons, tooltips,
+accessible names, and links to Windows Settings.
+The Sys info scenario checks the four rings, Windows volume sampling, and the
 single network row below the rings. The
 context-menu host uses an embedded executable icon to
 check local extraction and the fallback for an unavailable icon.
@@ -126,7 +146,6 @@ Windows PowerShell fixtures with fake OS boundaries:
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./tests/security-scripts.tests.ps1
 ./tests/autoruns-storage.tests.ps1
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./tests/registry-defrag.tests.ps1
 ```
 
 ## Test boundaries
@@ -166,11 +185,15 @@ and unconfirmed writes, and access errors.
 Utility composition tests verify that `BatteryModelCatalog` selects the registered
 provider and its setup route from Windows identity data. They also cover devices
 that only have setup guidance and devices with no matching rule.
-Driver fixtures check adapter selection and publisher URL boundaries. The Startup
+Driver fixtures check adapter selection, paired PC and board identities,
+PCI and USB compatible model IDs, present-device filtering, BIOS notices
+and publisher URL boundaries. The Startup
 host checks that catalog-defined channel choices retain their saved values.
 `SystemInfoProviderTests` and `HardwareMonitorSensorsTests` use synthetic inventory
 and sensors to check classifications supplied by the hardware layer. The sensor
 fixtures also check that one monitor cannot close during another monitor’s update.
+Run `SystemMonitorTests` for sensor selection, Acer capability masks, and HP
+numeric units. These checks use synthetic firmware data.
 The Task Manager host exercises live Dashboard shutdown and Overview sampling
 before it checks simulated sensor failures and file operations.
 `HardwareIdentityTests` uses synthetic CPUID signatures and Windows system type
@@ -181,14 +204,21 @@ simulate Windows Update, theme and Explorer failures at the OS boundaries.
 Update and WIM regressions use fake HTTP and ISO executors with disposable
 fixtures for installer staging, answer-file bytes and media validation.
 
-Registry defragmentation tests use fake exports and temporary hive files. They
-check the default scan scope, unavailable hives, and the scheduling allowlist.
-The Startup host checks the visibility and selection of hive results. The
-PowerShell fixture executes WinPE backup, replacement, and rollback against
-NTFS files. It injects export, comparison, and backup failures, interruption
-after a log move or hive replacement, and BCD errors. It checks that stale logs
-block recovery, recovery retries are bounded, and a completed job cannot replay.
-These checks use fake registry and BCD commands.
+Registry defragmentation tests use synthetic exports and temporary hive files.
+They cover approved roots, account mount lifetime, changed paths, damaged
+exports, unchanged file sizes, partial outcomes, and retained backups.
+Restart tests check pending requests and compare data against retained backups.
+
+For an opt-in Windows integration check, build Release x64 under
+`build/isolated`. Run `./tests/registry-hive-private.tests.ps1` in
+PowerShell 7 with .NET 10 or later. Three temporary hives exercise
+size reduction, data, backups and distinct key security descriptors.
+Add `-SimulateRestart` in an elevated session to exercise active exports
+and receipts for synthetic SYSTEM, SOFTWARE, .DEFAULT, NTUSER.DAT and
+UsrClass.dat cases. Check the backup digest, data and permissions after
+the simulated restart. The script simulates
+the replacement request, file switch and boot identity. It does not queue
+a real replacement, modify live hives or restart Windows.
 
 Autounattend checks parse the assembled script with Windows PowerShell and verify
 package and registry output, including byte values and definition-based bit writes.
@@ -270,6 +300,8 @@ dotnet test ./tests/WinOptimizer.Core.Tests/WinOptimizer.Core.Tests.csproj --fil
 dotnet test ./tests/WinOptimizer.Core.Tests/WinOptimizer.Core.Tests.csproj --filter FullyQualifiedName~Drivers
 # Language resources
 dotnet test ./tests/WinOptimizer.IntegrationTests/WinOptimizer.IntegrationTests.csproj --filter FullyQualifiedName~Localization
+# Check preset item types and resolve each setting ID in its feature
+dotnet test ./tests/WinOptimizer.IntegrationTests/WinOptimizer.IntegrationTests.csproj --filter FullyQualifiedName~ConfigSchemaValidationTests
 # Preview file and folder metadata, text, Office packages and path checks
 dotnet test ./tests/WinOptimizer.IntegrationTests/WinOptimizer.IntegrationTests.csproj --filter FullyQualifiedName~FilePreview
 ```
@@ -286,9 +318,12 @@ fixture checks metadata scans and exact-revision acquisition. The inventory
 fixture checks batched PnP reads, incomplete binding evidence, and package
 sizing for result rows and selected removals. The Infrastructure Drivers filter
 also checks that Microsoft Catalog lookups overlap and results keep their order.
-The Core Drivers filter checks that equivalent pending Microsoft Catalog listings
-produce one row. It checks that different files and device matches stay separate,
-and that each row retains its source references.
+It covers inventories with more than 12 IDs, UEFI resources, Acer BIOS rows,
+Intel product pages, Killer variants, throttled Microsoft searches and request timeouts.
+The Core Drivers filter checks automatic and manual selection, BIOS version
+reporting, UEFI version comparisons, stale results,
+numeric version ordering, NVIDIA channels and source references. It checks
+Microsoft file identity when size or version is missing.
 
 ```powershell
 dotnet test $infrastructureTests --filter 'FullyQualifiedName~UpdateScript_SearchesWithoutDownloads|FullyQualifiedName~InventoryScript_MeasuresPackagesNeededForScanResultsOrRemoval'

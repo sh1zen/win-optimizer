@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Enums;
@@ -30,7 +27,6 @@ internal class FeatureRegistryScriptSection
         StringBuilder sb,
         FeatureGroupSection featureGroup,
         IReadOnlyDictionary<string, IEnumerable<SettingDefinition>> allSettings,
-        string groupName,
         bool isHkcu,
         string indent)
     {

@@ -107,7 +107,7 @@ public class SectionPageViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task InitializeAsync_LoadsFeaturesAndClearsLoadingState()
+    public async Task InitializeAsync_LoadsFeaturesOnceAndClearsLoadingState()
     {
         // Arrange
         var vm = CreateViewModel();
@@ -121,16 +121,7 @@ public class SectionPageViewModelTests : IDisposable
         }
         vm.IsLoading.Should().BeFalse();
         vm.IsNotLoading.Should().BeTrue();
-    }
 
-    [Fact]
-    public async Task InitializeAsync_OnSecondCall_DoesNotReload()
-    {
-        // Arrange
-        var vm = CreateViewModel();
-
-        // Act
-        await vm.InitializeAsync();
         await vm.InitializeAsync();
 
         // Assert - LoadSettingsAsync should only be called once per VM

@@ -5,7 +5,6 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using WinOptimizer.Core.Features.Common.Interfaces;
-using WinOptimizer.Core.Features.Extensions;
 using WinOptimizer.Core.Features.Utilities;
 using WinOptimizer.Infrastructure.Features.Extensions;
 using WinOptimizer.UI.Features.Common.Utilities;
@@ -39,7 +38,7 @@ public sealed partial class NotchDashboard : UserControl
     internal double PreferredHeight => ReadingLayout.ActualHeight > 0
         // Leave one DIP for rounding when the native window is sized in physical pixels.
         ? Math.Ceiling(ReadingLayout.ActualHeight) + 1
-        : ReadingLayout.Padding.Top + (PrimaryReadings.Visibility == Visibility.Visible ? 132 : _modules.HasFlag(NotchModule.Uptime) ? 80 : 0) +
+        : ReadingLayout.Padding.Top + (PrimaryReadings.Visibility == Visibility.Visible ? 110 : _modules.HasFlag(NotchModule.Uptime) ? 80 : 0) +
             (_modules.HasFlag(NotchModule.Traffic) ? NetworkRowSpace : 0);
 
     internal event EventHandler? ReadingHeightChanged;
@@ -89,7 +88,7 @@ public sealed partial class NotchDashboard : UserControl
     {
         RefreshUptime(localization);
         Render(localization);
-        RenderDisk(localization);
+        RenderDisk();
     }
 
     /// <summary>Retains the latest sample so the meters can render it when the view opens.</summary>
@@ -106,10 +105,10 @@ public sealed partial class NotchDashboard : UserControl
         if (_active) RenderToday(localization);
     }
 
-    internal void PublishDisk(DesktopDiskCapacity? capacity, ILocalizationService localization)
+    internal void PublishDisk(DesktopDiskCapacity? capacity)
     {
         _capacity = capacity;
-        if (_active) RenderDisk(localization);
+        if (_active) RenderDisk();
     }
 
     internal void RefreshUptime(ILocalizationService localization)
@@ -130,7 +129,6 @@ public sealed partial class NotchDashboard : UserControl
         var system = _snapshot.System;
         _cpu.UpdatePercent(system?.CpuUsagePercent);
         _memory.UpdatePercent(_snapshot.MemoryPercent);
-        _memory.Detail = _snapshot.Memory is { } memory ? Capacity(memory.Total) : Unavailable;
         _gpu.UpdatePercent(_snapshot.GpuPercent);
         if (!_modules.HasFlag(NotchModule.Traffic)) return;
         DownloadRate.Text = SystemMonitorReadingsViewModel.Rate(system?.DownloadBytesPerSecond);
@@ -140,19 +138,15 @@ public sealed partial class NotchDashboard : UserControl
         RenderToday(localization);
     }
 
-    private static string Capacity(decimal bytes) => ByteSizeFormatter.FormatBytes(bytes, CultureInfo.CurrentCulture);
-
-    private void RenderDisk(ILocalizationService localization)
+    private void RenderDisk()
     {
         if (_capacity is { TotalBytes: > 0, FreeBytes: >= 0 } disk && disk.FreeBytes <= disk.TotalBytes)
         {
             _disk.UpdatePercent(100d * (disk.TotalBytes - disk.FreeBytes) / disk.TotalBytes);
-            _disk.Detail = localization.GetString("Notch_DiskFree", Capacity(disk.FreeBytes));
         }
         else
         {
             _disk.UpdatePercent(null);
-            _disk.Detail = Unavailable;
         }
     }
 
@@ -179,9 +173,6 @@ public sealed partial class NotchMetricReading(Brush ringBrush) : ObservableObje
     [ObservableProperty] public partial Geometry? Arc { get; private set; }
     [ObservableProperty] public partial string Title { get; internal set; } = "";
     [ObservableProperty] public partial string Value { get; internal set; } = "—";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(DetailVisibility))]
-    public partial string Detail { get; internal set; } = "";
-    public Visibility DetailVisibility => Detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     internal void UpdatePercent(double? value)
     {

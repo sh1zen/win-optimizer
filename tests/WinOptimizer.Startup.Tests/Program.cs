@@ -2,6 +2,8 @@ using WinOptimizer.UI.Tests.Helpers;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Markup;
+using WinOptimizer.UI.Tests.WinOptimizer_UI_Tests_XamlTypeInfo;
 using WinOptimizer.UI.Tests.Services;
 using WinOptimizer.UI.Tests.Converters;
 using WinOptimizer.UI.Tests.ViewModels;
@@ -58,7 +60,7 @@ internal static class Program
         {
             SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
             var resultPath = Path.GetFullPath(args[0]);
-            try { _ = new StartupTestApplication(resultPath); }
+            try { _ = new StartupTestApplication(resultPath, args.Contains("--all")); }
             catch (Exception error)
             {
                 File.WriteAllText(resultPath, error.ToString());
@@ -69,8 +71,15 @@ internal static class Program
     }
 }
 
-public sealed partial class StartupTestApplication(string resultPath) : WinOptimizer.UI.App(CreateTestHost())
+public sealed partial class StartupTestApplication(string resultPath, bool all) : WinOptimizer.UI.App(CreateTestHost()), IXamlMetadataProvider
 {
+    // The test assembly registers the navigation fixtures and references the production provider.
+    private readonly XamlMetaDataProvider _metadata = new();
+    IXamlType IXamlMetadataProvider.GetXamlType(Type type) => _metadata.GetXamlType(type);
+    IXamlType IXamlMetadataProvider.GetXamlType(string fullName) => _metadata.GetXamlType(fullName);
+    XmlnsDefinition[] IXamlMetadataProvider.GetXmlnsDefinitions() => _metadata.GetXmlnsDefinitions();
+
+
     /// <summary>Supplies synthetic service boundaries to pages activated by the production XAML factory.</summary>
     private static IHost CreateTestHost() => new HostBuilder().ConfigureServices(services =>
     {
@@ -232,17 +241,26 @@ public sealed partial class StartupTestApplication(string resultPath) : WinOptim
     private Window? _window;
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        InitializeComponent();
         InitializeShellResources();
         UnhandledException += (_, error) => Finish(error.Exception.ToString());
         var content = new Grid();
         _window = new Window { Content = content };
-        var deadline = _window.DispatcherQueue.CreateTimer(); deadline.Interval = TimeSpan.FromSeconds(60);
+        var deadline = _window.DispatcherQueue.CreateTimer(); deadline.Interval = TimeSpan.FromSeconds(all ? 300 : 60);
         deadline.Tick += (_, _) => Finish("Startup tests timed out."); deadline.Start();
         content.Loaded += async (_, _) =>
         {
             try
             {
+                if (all)
+                {
+                    var suite = typeof(NativeTestCases).Assembly.GetTypes()
+                        .Where(type => !type.IsAbstract && type.GetMethods().Any(method => method.IsDefined(typeof(Xunit.FactAttribute), true)))
+                        .OrderBy(type => type.FullName, StringComparer.Ordinal).ToArray();
+                    var total = await NativeTestCases.RunAsync(suite);
+                    if (total == 0) throw new InvalidOperationException("No WinUI tests discovered.");
+                    Finish($"PASS: {total} WinUI cases across {suite.Length} test classes.", true);
+                    return;
+                }
                 var count = await NativeTestCases.RunAsync(typeof(PowerOptimizationsViewModelTests), typeof(TaskProgressViewModelTests), typeof(UpdateCheckViewModelTests), typeof(MainWindowViewModelTests), typeof(ApplicationInfoViewModelTests), typeof(SupportEntryPointTests), typeof(EnvironmentEditorViewModelTests), typeof(UninstallBackupsViewModelTests), typeof(ApplicationCloseServiceTests), typeof(CustomIconTests), typeof(SettingViewModelFactoryTests), typeof(TechnicalDetailsManagerTests), typeof(StartupOrchestratorTests), typeof(StartupPresentationTests), typeof(WindowSizeManagerTests), typeof(CleanerProgressReporterTests), typeof(CleanerViewModelTests), typeof(DriversViewModelTests), typeof(WimStep4IsoViewModelTests), typeof(WimWorkflowRegressionTests), typeof(WimStep1ViewModelTests), typeof(WimStep2XmlViewModelTests), typeof(WimStep3DriversViewModelTests), typeof(WimImageFormatViewModelTests), typeof(WimUtilViewModelTests), typeof(SectionNavigationTests), typeof(NavigationRouterTests), typeof(SavedWifiViewModelTests), typeof(SavedWifiPageTests), typeof(SettingsPageTests));
                 count += await NativeTestCases.RunAsync(typeof(SidebarPreferencesViewModelTests), typeof(AppColorPreferencesViewModelTests),
                     typeof(SettingsViewModelTests), typeof(SettingApplicationViewModelTests), typeof(SettingItemViewModelTests),

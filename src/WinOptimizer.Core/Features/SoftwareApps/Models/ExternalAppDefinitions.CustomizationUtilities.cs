@@ -1,5 +1,4 @@
 using WinOptimizer.Core.Features.Common.Constants;
-using WinOptimizer.Core.Features.Common.Models;
 
 namespace WinOptimizer.Core.Features.SoftwareApps.Models;
 

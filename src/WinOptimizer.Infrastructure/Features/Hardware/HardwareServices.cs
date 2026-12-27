@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Drivers.Interfaces;
 using WinOptimizer.Infrastructure.Features.Drivers;
 using WinOptimizer.Infrastructure.Features.Hardware.Acer;
@@ -26,13 +27,13 @@ internal static class HardwareServices
 
         services.AddSingleton<WindowsDriverUpdateSource>();
         services.AddSingleton<IDriverUpdateSource>(sp => sp.GetRequiredService<WindowsDriverUpdateSource>());
-        services.AddSingleton(_ => new OfficialDriverHttp(new HttpClient(new SocketsHttpHandler
+        services.AddSingleton(sp => new OfficialDriverHttp(new HttpClient(new SocketsHttpHandler
         {
             AllowAutoRedirect = false, UseCookies = false,
             AutomaticDecompression = System.Net.DecompressionMethods.All,
             PooledConnectionLifetime = TimeSpan.FromMinutes(10),
             MaxConnectionsPerServer = 3
-        }) { Timeout = Timeout.InfiniteTimeSpan }));
+        }) { Timeout = Timeout.InfiniteTimeSpan }, sp.GetRequiredService<IProcessExecutor>()));
         services.AddSingleton<IDriverUpdateSource, MicrosoftDriverCatalogSource>();
         services.AddSingleton<IDriverUpdateSource, NvidiaDriverSource>();
         services.AddSingleton<IDriverUpdateSource, AmdDriverSource>();

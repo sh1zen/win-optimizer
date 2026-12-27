@@ -1,4 +1,3 @@
-using System;
 using System.Runtime.InteropServices;
 
 namespace WinOptimizer.Core.Features.Common.Native;

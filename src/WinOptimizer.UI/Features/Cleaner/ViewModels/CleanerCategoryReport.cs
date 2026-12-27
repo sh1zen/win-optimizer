@@ -16,7 +16,7 @@ public sealed class CleanerCategoryReport : ObservableObject
     public string Title => _text.GetString($"Cleaner_{Area}");
     public FluentIcons.Common.Icon Icon => CleanerVisuals.IconFor(Area);
     public int FoundCount => _items.Count;
-    public IReadOnlyList<SelectableResultGroup> ReviewGroups { get; }
+    public IReadOnlyList<SelectableResultGroup> ReviewGroups { get; internal set; }
     public int ProtectedCount { get; }
     public bool HasSelectableItems => FoundCount > ProtectedCount;
     public string ProtectedLabel => _text.GetString("Cleaner_ReportProtected");
@@ -24,9 +24,12 @@ public sealed class CleanerCategoryReport : ObservableObject
     private long _selectedBytes;
     public int SelectedCount { get; private set; }
     public int CompletedCount { get; private set; }
+    public int PendingCount { get; private set; }
+    public bool HasPending => PendingCount > 0;
+    public string PendingText => PendingCount == 0 ? "" : $"{_text.GetString("WindowsStatus_RestartRequiredTitle")} ({PendingCount})";
     public int RemovedCount { get; private set; }
     public int FailedCount { get; private set; }
-    public int UnprocessedCount => SelectedCount - CompletedCount - FailedCount;
+    public int UnprocessedCount => SelectedCount - CompletedCount - FailedCount - PendingCount;
     public long EstimatedFreedFileBytes { get; private set; }
     public long RemovedRegistryBytes { get; private set; }
     public bool HasFileSelection => _selectedFiles > 0;
@@ -35,31 +38,12 @@ public sealed class CleanerCategoryReport : ObservableObject
     public string RegistrySize => HasRegistrySelection ? CleanerVisuals.FormatSize(RemovedRegistryBytes) : "—";
     public string FoundLabel => _text.GetString("Cleaner_Found");
     public string SelectedLabel => _text.GetString("Cleaner_Selected");
-    public string CompletedLabel => _text.GetString(Area == CleanerArea.RegistryDefrag
-        ? "Cleaner_RegistryDefragScheduled" : "Logs_Level_Success");
+    public string CompletedLabel => _text.GetString("Logs_Level_Success");
     public string RemovedLabel => _text.GetString("Cleaner_ReportRemoved");
     public string FailedLabel => _text.GetString("Cleaner_ReportErrors");
     public string UnprocessedLabel => _text.GetString("Cleaner_ReportUnprocessed");
     public string FreedLabel => _text.GetString("Cleaner_ReportFreed");
     public string RegistryLabel => _text.GetString("Cleaner_ReportRegistryData");
-
-    /// <summary>Surfaces the most relevant result on the category card.</summary>
-    public string Overview
-    {
-        get
-        {
-            var (label, count) = this switch
-            {
-                { FailedCount: > 0 } => (FailedLabel, FailedCount),
-                { UnprocessedCount: > 0 } => (UnprocessedLabel, UnprocessedCount),
-                { FoundCount: 0 } => (FoundLabel, FoundCount),
-                { SelectedCount: 0 } => (SelectedLabel, SelectedCount),
-                { Area: CleanerArea.Disk or CleanerArea.RegistryDefrag } => (CompletedLabel, CompletedCount),
-                _ => (RemovedLabel, RemovedCount)
-            };
-            return $"{label} · {count:N0}";
-        }
-    }
 
     public CleanerCategoryReport(CleanerArea area, IReadOnlyList<CleanerResultItem> items,
         IReadOnlyList<SelectableResultGroup> reviewGroups, ILocalizationService text)
@@ -98,11 +82,12 @@ public sealed class CleanerCategoryReport : ObservableObject
     /// <summary>Counts only confirmed successes and keeps registry data separate from removed file space.</summary>
     public void SetOutcomes(IEnumerable<CleanerItemResult> outcomes)
     {
-        CompletedCount = RemovedCount = FailedCount = 0;
+        CompletedCount = RemovedCount = FailedCount = PendingCount = 0;
         EstimatedFreedFileBytes = RemovedRegistryBytes = 0;
         foreach (var outcome in outcomes)
         {
-            if (outcome.Succeeded) CompletedCount++;
+            if (outcome.PendingRestart) PendingCount++;
+            else if (outcome.Succeeded) CompletedCount++;
             else FailedCount++;
             if (outcome.Removed) RemovedCount++;
             EstimatedFreedFileBytes += outcome.EstimatedFreedFileBytes;

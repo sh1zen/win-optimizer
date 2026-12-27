@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using Microsoft.Win32;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
 

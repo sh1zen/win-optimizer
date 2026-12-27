@@ -17,6 +17,18 @@ public sealed class BatteryChargeServiceTests
     public BatteryChargeServiceTests() => _mode.Setup(mode => mode.BeginSystemOperation()).Returns(Mock.Of<IDisposable>());
 
     [Theory]
+    [InlineData(80, 80)]
+    [InlineData(null, 72)]
+    [InlineData(255, 72)]
+    public async Task ChargePrefersWindowsAndRetainsInventoryFallback(int? percent, int expected)
+    {
+        var wmi = new FirmwareFake("Dell Inc.");
+        var service = new BatteryChargeService(wmi, new BatteryModelCatalog([]), _mode.Object, () => percent);
+        Assert.Equal(expected, (await service.ReadAsync()).ChargePercent);
+        Assert.Empty(wmi.Writes);
+    }
+
+    [Theory]
     [InlineData(60)]
     [InlineData(70)]
     [InlineData(80)]

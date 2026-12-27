@@ -27,7 +27,7 @@ public class WizardStepStateTests
     }
 
     [Fact]
-    public void TransitionFromLockedToAvailable_UpdatesIsLockedAndShowChevron()
+    public void ChevronIsVisibleOnlyBetweenUnlockAndCompletion()
     {
         var state = CreateState();
         state.IsAvailable = false;
@@ -38,15 +38,6 @@ public class WizardStepStateTests
         state.IsAvailable = true;
 
         state.IsLocked.Should().BeFalse();
-        state.ShowChevron.Should().BeTrue();
-    }
-
-    [Fact]
-    public void TransitionFromAvailableToComplete_HidesChevron()
-    {
-        var state = CreateState();
-        state.IsAvailable = true;
-
         state.ShowChevron.Should().BeTrue();
 
         state.IsComplete = true;

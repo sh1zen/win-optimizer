@@ -1,4 +1,3 @@
-using System.Linq;
 using Microsoft.Win32;
 
 namespace WinOptimizer.Infrastructure.Features.AdvancedTools.Helpers;

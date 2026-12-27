@@ -24,11 +24,12 @@ public sealed partial class NotchQuickSettings : UserControl, IDisposable
     private DesktopQuickSettings _state = new();
     private int? _brightness;
     private int? _volume;
+    private Slider _mediaVolume = null!;
+    private bool _volumeOnly;
     private bool _rendering;
     private bool _actionPending;
     private bool _levelsQueued;
     private bool _disposed;
-    private bool _failed;
 
     public NotchQuickSettings()
     {
@@ -42,31 +43,30 @@ public sealed partial class NotchQuickSettings : UserControl, IDisposable
         _commit.Tick += (_, _) => CommitLevels();
     }
 
-    internal void Configure(IDesktopQuickSettings settings, ILocalizationService localization, ILogService log)
+    internal void Configure(IDesktopQuickSettings settings, ILocalizationService localization, ILogService log, Slider mediaVolume)
     {
         _settings = settings;
         _localization = localization;
         _log = log;
+        _mediaVolume = mediaVolume;
+        _mediaVolume.ValueChanged += OnVolumeChanged;
     }
 
-    /// <summary>Samples Windows while the view is visible. Pending user edits can finish during collapse.</summary>
     /// <summary>Reflows the same controls into a scrollable tile while preserving the full-width page.</summary>
     internal void SetOverviewLayout(bool overview)
     {
         CornerRadius = overview ? new CornerRadius(14) : new CornerRadius(0);
         QuickSettingsScroll.Padding = overview ? new Thickness(8) : new Thickness(0);
-        SetTilePosition(WiFi, 0, 0, 0, 2);
-        SetTilePosition(Bluetooth, 1, 0, 2, 3);
-        SetTilePosition(NightLight, 2, 1, 0, 2);
-        SetTilePosition(DoNotDisturb, 3, 1, 2, 3);
-        SetTilePosition(Mute, 4, 2, 0, 5);
-        SetTilePosition(Battery, 0, 0, 0, 4);
-        SetTilePosition(Efficiency, 1, 1, 0, 4);
-        SetTilePosition(Balanced, 2, 2, 0, 4);
-        SetTilePosition(Performance, 3, 3, 0, 4);
-        SetTilePosition(PowerSettings, 1, 1, 0, 4, 3);
-        BatteryColumn.Width = overview ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
-        RadioSettings.RowSpacing = PowerModes.RowSpacing = overview ? 4 : 0;
+        SetTilePosition(WiFi, 0, 0, 0, 4);
+        SetTilePosition(Bluetooth, 1, 0, 4, 4);
+        SetTilePosition(NightLight, 2, 1, 0, 4);
+        SetTilePosition(DoNotDisturb, 3, 1, 4, 4);
+        SetTilePosition(Mute, 4, 2, 0, 8);
+        SetTilePosition(Efficiency, 5, 3, 0, 8);
+        SetTilePosition(Balanced, 6, 4, 0, 8);
+        SetTilePosition(Performance, 7, 5, 0, 8);
+        SetTilePosition(PowerSettings, 5, 3, 0, 8, 3);
+        QuickActions.RowSpacing = overview ? 4 : 0;
 
         void SetTilePosition(FrameworkElement control, int fullColumn, int row, int column, int span, int fullSpan = 1)
         {
@@ -76,15 +76,18 @@ public sealed partial class NotchQuickSettings : UserControl, IDisposable
         }
     }
 
-    internal void SetActive(bool active)
+    /// <summary>Media shares the volume controls without polling radios, brightness or power settings.</summary>
+    internal void SetActive(bool active, bool volumeOnly)
     {
-        if (active == _poll.IsRunning || _disposed) return;
-        if (active)
+        if (_disposed) return;
+        if (active || volumeOnly)
         {
+            if (_poll.IsRunning && _volumeOnly == volumeOnly) return;
+            _volumeOnly = volumeOnly;
             _poll.Start();
-            Refresh();
+            if (!_commit.IsRunning) _ = RunAsync();
         }
-        else
+        else if (_poll.IsRunning)
         {
             _poll.Stop();
             _commit.Stop();
@@ -96,15 +99,22 @@ public sealed partial class NotchQuickSettings : UserControl, IDisposable
     {
         AutomationProperties.SetName(Brightness, Text("Notch_Brightness"));
         AutomationProperties.SetName(Volume, Text("Notch_Volume"));
-        NightLight.Content = Text("Notch_NightLight");
-        DoNotDisturbLabel.Text = Text("Notch_QuickDoNotDisturb");
-        AutomationProperties.SetName(DoNotDisturb, DoNotDisturbLabel.Text);
-        Mute.Content = Text("Notch_Mute");
-        Efficiency.Content = Text("PowerPlan_PowerSaver_Name");
-        Balanced.Content = Text("PowerPlan_Balanced_Name");
-        Performance.Content = Text("PowerPlan_HighPerformance_Name");
-        PowerSettings.Content = Text("Feature_Power_Name") + " ↗";
+        AutomationProperties.SetName(_mediaVolume, Text("Notch_Volume"));
+        Label(NightLight, Text("Notch_NightLight"));
+        Label(DoNotDisturb, Text("Notch_QuickDoNotDisturb"));
+        Label(Mute, Text("Notch_Mute"));
+        Label(Efficiency, Text("PowerPlan_PowerSaver_Name"));
+        Label(Balanced, Text("PowerPlan_Balanced_Name"));
+        Label(Performance, Text("PowerPlan_HighPerformance_Name"));
+        Label(PowerSettings, Text("Feature_Power_Name") + " ↗");
         Render();
+    }
+
+    private static void Label(FrameworkElement element, string label)
+    {
+        if (AutomationProperties.GetName(element) == label) return;
+        AutomationProperties.SetName(element, label);
+        ToolTipService.SetToolTip(element, label);
     }
 
     private string Text(string key) => _localization.GetString(key);
@@ -206,12 +216,13 @@ public sealed partial class NotchQuickSettings : UserControl, IDisposable
             await _gate.WaitAsync(token);
             try
             {
-                if (change is not null)
+                if (change is not null) await change(token);
+                await ApplyAsync(async ct =>
                 {
-                    _failed = false;
-                    await change(token);
-                }
-                await ApplyAsync(async ct => _state = await _settings.ReadAsync(ct), token);
+                    _state = _volumeOnly
+                        ? _state with { Volume = await _settings.ReadVolumeAsync(ct) }
+                        : await _settings.ReadAsync(ct);
+                }, token);
             }
             finally { _gate.Release(); }
             if (!_disposed) Render();
@@ -225,7 +236,6 @@ public sealed partial class NotchQuickSettings : UserControl, IDisposable
         catch (Exception ex) when (ex is IOException or InvalidDataException or COMException or UnauthorizedAccessException or
             Win32Exception or SecurityException or InvalidOperationException or EntryPointNotFoundException)
         {
-            _failed = true;
             _log.LogDebug($"Windows Quick Settings: {ex.Message}");
         }
     }
@@ -237,8 +247,12 @@ public sealed partial class NotchQuickSettings : UserControl, IDisposable
         {
             SetLevel(Brightness, BrightnessValue, _state.Brightness, _brightness);
             SetLevel(Volume, VolumeValue, _state.Volume?.Percent, _volume);
-            WiFi.Content = _state.WiFi is null ? "Wi-Fi ↗" : "Wi-Fi";
-            Bluetooth.Content = _state.Bluetooth is null ? "Bluetooth ↗" : "Bluetooth";
+            _mediaVolume.IsEnabled = Volume.IsEnabled;
+            _mediaVolume.Value = Volume.Value;
+            WiFiLink.Visibility = _state.WiFi is null ? Visibility.Visible : Visibility.Collapsed;
+            BluetoothLink.Visibility = _state.Bluetooth is null ? Visibility.Visible : Visibility.Collapsed;
+            Label(WiFi, _state.WiFi is null ? "Wi-Fi ↗" : "Wi-Fi");
+            Label(Bluetooth, _state.Bluetooth is null ? "Bluetooth ↗" : "Bluetooth");
             WiFi.IsChecked = _state.WiFi == true;
             Bluetooth.IsChecked = _state.Bluetooth == true;
             Mute.IsChecked = _state.Volume?.IsMuted == true;
@@ -255,11 +269,6 @@ public sealed partial class NotchQuickSettings : UserControl, IDisposable
             Efficiency.IsChecked = mode == DesktopPowerMode.Efficiency;
             Balanced.IsChecked = mode == DesktopPowerMode.Balanced;
             Performance.IsChecked = mode == DesktopPowerMode.Performance;
-            Battery.Visibility = _state.Battery is null ? Visibility.Collapsed : Visibility.Visible;
-            if (_state.Battery is { } battery)
-                BatteryValue.Text = $"{Percent(battery.Percent)}  {Text(battery.OnAc ? "PowerStatus_PluggedIn" : "Notch_OnBattery")}";
-            SettingsError.Text = _failed ? Text("Notch_QuickSettingsError") : "";
-            SettingsError.Visibility = _failed ? Visibility.Visible : Visibility.Collapsed;
         }
         finally { _rendering = false; }
     }
@@ -278,6 +287,7 @@ public sealed partial class NotchQuickSettings : UserControl, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _mediaVolume.ValueChanged -= OnVolumeChanged;
         _poll.Stop();
         _commit.Stop();
         _lifetime.Cancel();

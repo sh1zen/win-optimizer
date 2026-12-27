@@ -6,11 +6,7 @@
         xmlns:common="using:WinOptimizer.UI.Features.Common.Controls" Title="Notch">
     <Grid x:Name="Root" RequestedTheme="Dark" FlowDirection="LeftToRight">
         <Grid.Resources>
-            <SolidColorBrush x:Key="NotchCompactBackdrop" Color="#29232D"/>
-            <LinearGradientBrush x:Key="NotchExpandedFallback" StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#261F28" Offset="0"/>
-                <GradientStop Color="#3B2E32" Offset="1"/>
-            </LinearGradientBrush>
+            <SolidColorBrush x:Key="NotchSolidBackdrop" Color="#0E0F11"/>
             <LinearGradientBrush x:Key="NotchGlassVeil" StartPoint="0,0" EndPoint="1,1">
                 <GradientStop Color="#3D20181E" Offset="0"/>
                 <GradientStop Color="#26291F24" Offset="1"/>
@@ -21,17 +17,14 @@
             <SolidColorBrush x:Key="NotchCardSurface" Color="#29332930"/>
             <SolidColorBrush x:Key="NotchOverviewSurface" Color="#403F3036"/>
             <SolidColorBrush x:Key="NotchCardStroke" Color="#30FFF4EC"/>
-            <SolidColorBrush x:Key="NotchTransparent" Color="Transparent"/>
             <SolidColorBrush x:Key="NotchShortcutSurface" Color="#27282B"/>
             <Thickness x:Key="NotchPanelMargin">23,8,23,17</Thickness>
-            <x:Double x:Key="NotchRailWidth">34</x:Double>
-            <x:Double x:Key="NotchMediaWidth">408</x:Double>
             <Thickness x:Key="FullShortcutsPadding">14,8,14,10</Thickness>
             <ItemsPanelTemplate x:Key="FullShortcutsLayout">
-                <common:UniformWrapPanel ItemWidth="120" ItemHeight="60" ColumnSpacing="7" RowSpacing="7" MaxColumns="3" StretchItems="True"/>
+                <common:UniformWrapPanel ItemWidth="56" ItemHeight="60" ColumnSpacing="7" RowSpacing="7" MaxColumns="7" StretchItems="True"/>
             </ItemsPanelTemplate>
             <ItemsPanelTemplate x:Key="OverviewShortcutsLayout">
-                <common:UniformWrapPanel ItemWidth="75" ItemHeight="46" ColumnSpacing="4" RowSpacing="4" MaxColumns="3" StretchItems="True"/>
+                <common:UniformWrapPanel ItemWidth="46" ItemHeight="46" ColumnSpacing="4" RowSpacing="4" MaxColumns="4" StretchItems="True"/>
             </ItemsPanelTemplate>
             <Style x:Key="NotchIconButton" TargetType="Button">
                 <Setter Property="Width" Value="32"/>
@@ -44,6 +37,10 @@
                 <Setter Property="BorderThickness" Value="0"/>
                 <Setter Property="CornerRadius" Value="9"/>
                 <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            </Style>
+            <Style x:Key="MediaButton" TargetType="Button" BasedOn="{StaticResource NotchIconButton}">
+                <Setter Property="Height" Value="32"/>
+                <Setter Property="Foreground" Value="White"/>
             </Style>
             <Style x:Key="NotchPrimaryButton" TargetType="Button">
                 <Setter Property="Background" Value="{StaticResource NotchInk}"/>
@@ -92,43 +89,6 @@
                     </Setter.Value>
                 </Setter>
             </Style>
-            <Style x:Key="NotchDot" TargetType="RadioButton">
-                <Setter Property="Width" Value="24"/>
-                <Setter Property="Height" Value="12"/>
-                <Setter Property="MinWidth" Value="0"/>
-                <Setter Property="MinHeight" Value="0"/>
-                <Setter Property="UseSystemFocusVisuals" Value="True"/>
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="RadioButton">
-                            <Grid x:Name="DotRoot" Background="Transparent" CornerRadius="6">
-                                <VisualStateManager.VisualStateGroups>
-                                    <VisualStateGroup x:Name="CommonStates">
-                                        <VisualState x:Name="Normal"/>
-                                        <VisualState x:Name="PointerOver">
-                                            <VisualState.Setters><Setter Target="DotRoot.Background" Value="#26272C"/></VisualState.Setters>
-                                        </VisualState>
-                                        <VisualState x:Name="Pressed">
-                                            <VisualState.Setters><Setter Target="DotRoot.Background" Value="#34353A"/></VisualState.Setters>
-                                        </VisualState>
-                                    </VisualStateGroup>
-                                    <VisualStateGroup x:Name="CheckStates">
-                                        <VisualState x:Name="Unchecked"/>
-                                        <VisualState x:Name="Checked">
-                                            <VisualState.Setters>
-                                                <Setter Target="Dot.Background" Value="{ThemeResource AccentFillColorDefaultBrush}"/>
-                                                <Setter Target="Dot.Height" Value="12"/>
-                                            </VisualState.Setters>
-                                        </VisualState>
-                                    </VisualStateGroup>
-                                </VisualStateManager.VisualStateGroups>
-                                <Border x:Name="Dot" Width="5" Height="5" Background="#72737B" CornerRadius="3"
-                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Grid>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
             <Style x:Key="NotchMeter" TargetType="ProgressBar">
                 <Setter Property="Width" Value="32"/>
                 <Setter Property="MinWidth" Value="0"/>
@@ -153,7 +113,7 @@
                 <Setter Property="Foreground" Value="{StaticResource NotchInk}"/>
             </Style>
         </Grid.Resources>
-        <Grid.Background><StaticResource ResourceKey="NotchCompactBackdrop"/></Grid.Background>
+        <Grid.Background><StaticResource ResourceKey="NotchSolidBackdrop"/></Grid.Background>
         <Button x:Name="Grip" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent"
                 BorderThickness="0" Padding="14,0" MinHeight="0" HorizontalContentAlignment="Center"
                 UseSystemFocusVisuals="True" Click="OnExpand">
@@ -260,12 +220,7 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <Viewbox x:Name="NavigationHeader" Grid.ColumnSpan="3" Height="34" Stretch="Uniform" StretchDirection="DownOnly"
+            <Viewbox x:Name="NavigationHeader" Height="34" Stretch="Uniform" StretchDirection="DownOnly"
                      HorizontalAlignment="Center">
                 <StackPanel x:Name="NavigationButtons" Orientation="Horizontal" Spacing="3"
                             Background="{StaticResource NotchCardSurface}" CornerRadius="12">
@@ -296,6 +251,9 @@
                     <RadioButton x:Name="QuickSettingsTab" GroupName="NotchViews" Style="{StaticResource NotchTab}" Checked="OnViewChecked">
                         <FontIcon Glyph="&#xE9E9;" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
                     </RadioButton>
+                    <RadioButton x:Name="ScreenTimeTab" GroupName="NotchViews" Style="{StaticResource NotchTab}" Checked="OnViewChecked">
+                        <fluent:FluentIcon Icon="DesktopPulse" FontSize="18" AutomationProperties.AccessibilityView="Raw"/>
+                    </RadioButton>
                     <StackPanel Orientation="Horizontal" Spacing="2" Margin="6,0,0,0" VerticalAlignment="Center">
                         <Button x:Name="SettingsButton" Style="{StaticResource NotchIconButton}" Click="OnOpenOptimizer">
                             <FontIcon Glyph="&#xE713;" FontSize="16"/>
@@ -306,21 +264,7 @@
                     </StackPanel>
                 </StackPanel>
             </Viewbox>
-            <Border x:Name="CenteredPageRailBalance" Grid.Row="1" Width="{StaticResource NotchRailWidth}" Visibility="Collapsed"
-                    IsHitTestVisible="False"/>
-            <StackPanel x:Name="PageRail" Grid.Row="1" Grid.Column="2" VerticalAlignment="Center" Spacing="1"
-                        Width="{StaticResource NotchRailWidth}" Padding="10,0,0,0">
-                <RadioButton x:Name="OverviewDot" GroupName="NotchDots" Style="{StaticResource NotchDot}" Checked="OnViewChecked"/>
-                <RadioButton x:Name="MediaDot" GroupName="NotchDots" Style="{StaticResource NotchDot}" Checked="OnViewChecked"/>
-                <RadioButton x:Name="FocusDot" GroupName="NotchDots" Style="{StaticResource NotchDot}" Checked="OnViewChecked"/>
-                <RadioButton x:Name="CalendarDot" GroupName="NotchDots" Style="{StaticResource NotchDot}" Checked="OnViewChecked"/>
-                <RadioButton x:Name="ShortcutsDot" GroupName="NotchDots" Style="{StaticResource NotchDot}" Checked="OnViewChecked"/>
-                <RadioButton x:Name="WeatherDot" GroupName="NotchDots" Style="{StaticResource NotchDot}" Checked="OnViewChecked"/>
-                <RadioButton x:Name="DashboardDot" GroupName="NotchDots" Style="{StaticResource NotchDot}" Checked="OnViewChecked"/>
-                <RadioButton x:Name="BatteriesDot" GroupName="NotchDots" Style="{StaticResource NotchDot}" Checked="OnViewChecked"/>
-                <RadioButton x:Name="QuickSettingsDot" GroupName="NotchDots" Style="{StaticResource NotchDot}" Checked="OnViewChecked"/>
-            </StackPanel>
-            <Grid x:Name="Viewport" Grid.Row="1" Grid.Column="1" Background="Transparent" SizeChanged="OnViewportSizeChanged">
+            <Grid x:Name="Viewport" Grid.Row="1" Background="Transparent" SizeChanged="OnViewportSizeChanged">
                 <Grid.Clip><RectangleGeometry x:Name="PageClip"/></Grid.Clip>
                 <Grid x:Name="PageContent">
                     <Grid.RenderTransform><TranslateTransform x:Name="PageMotion"/></Grid.RenderTransform>
@@ -332,8 +276,7 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition x:Name="DetailColumn" Width="0"/>
                     </Grid.ColumnDefinitions>
-                    <Grid x:Name="MediaPanel" ColumnSpacing="17" RowSpacing="10" VerticalAlignment="Center"
-                          MaxWidth="{StaticResource NotchMediaWidth}" CornerRadius="14">
+                    <Grid x:Name="MediaPanel" ColumnSpacing="17" RowSpacing="10" VerticalAlignment="Center">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
@@ -345,7 +288,9 @@
                         <Border x:Name="ArtworkFrame" Width="91" Height="91" CornerRadius="15" Background="{StaticResource NotchCardSurface}"
                                 BorderBrush="{StaticResource NotchCardStroke}" BorderThickness="1">
                             <Grid>
-                                <FontIcon Glyph="&#xE8D6;" FontSize="28" Foreground="{StaticResource NotchMuted}"/>
+                                <FontIcon x:Name="ArtworkPlaceholder" Glyph="&#xE8D6;" FontSize="28" Foreground="{StaticResource NotchMuted}"/>
+                                <Image x:Name="MediaAppIcon" Stretch="Uniform" Margin="9,5,9,24"
+                                       AutomationProperties.AccessibilityView="Raw"/>
                                 <Image x:Name="Artwork" Stretch="UniformToFill"/>
                                   <Border x:Name="MediaWaveFrame" Background="#D0181B22" CornerRadius="6" Padding="4,2"
                                           HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,4"
@@ -354,22 +299,42 @@
                                   </Border>
                             </Grid>
                         </Border>
-                        <StackPanel x:Name="MediaDetails" Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-                            <TextBlock x:Name="TrackTitle" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextAlignment="Center"/>
-                            <TextBlock x:Name="TrackArtist" Foreground="{StaticResource NotchMuted}" FontSize="13" TextTrimming="CharacterEllipsis"
-                                       TextAlignment="Center" Visibility="Collapsed"/>
-                            <StackPanel x:Name="MediaTransport" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10" Margin="0,5,0,0">
-                                <Button x:Name="PreviousButton" Style="{StaticResource NotchIconButton}" VerticalAlignment="Center" Click="OnPrevious"><SymbolIcon Symbol="Previous"/></Button>
-                                <Button x:Name="PlaybackButton" Style="{StaticResource NotchPrimaryButton}" Width="41" Height="32" Padding="0" Click="OnPlayback">
-                                    <Button.Resources>
-                                        <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="NotchSurface"/>
-                                        <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#82848A"/>
-                                    </Button.Resources>
-                                    <SymbolIcon x:Name="PlaybackIcon" Symbol="Play"/>
-                                </Button>
-                                <Button x:Name="NextButton" Style="{StaticResource NotchIconButton}" VerticalAlignment="Center" Click="OnNext"><SymbolIcon Symbol="Next"/></Button>
+                        <Border x:Name="MusicBadge" Width="25" Height="25" CornerRadius="8" Margin="0,0,-5,-5"
+                                Background="{StaticResource NotchInk}" BorderBrush="{StaticResource NotchSolidBackdrop}"
+                                BorderThickness="2" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                Visibility="Collapsed" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
+                            <fluent:FluentIcon Icon="MusicNote2" FontSize="14" Foreground="{StaticResource NotchSolidBackdrop}"/>
+                        </Border>
+                        <Grid Grid.Column="1" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" VerticalAlignment="Center">
+                            <StackPanel x:Name="MediaDetails" VerticalAlignment="Center" Spacing="3">
+                                <TextBlock x:Name="TrackTitle" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="TrackArtist" Foreground="{StaticResource NotchMuted}" FontSize="13" TextTrimming="CharacterEllipsis"
+                                           Visibility="Collapsed"/>
                             </StackPanel>
-                        </StackPanel>
+                            <StackPanel x:Name="MediaControls" Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0">
+                                <StackPanel x:Name="MediaTransport" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10">
+                                    <StackPanel.Resources>
+                                        <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent"/>
+                                        <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#82848A"/>
+                                    </StackPanel.Resources>
+                                    <Button x:Name="PreviousButton" Style="{StaticResource MediaButton}" Click="OnPrevious">
+                                        <fluent:FluentIcon Icon="Rewind" IconVariant="Filled" FontSize="21"/>
+                                    </Button>
+                                    <Button x:Name="PlaybackButton" Style="{StaticResource MediaButton}" Width="41" Click="OnPlayback">
+                                        <fluent:FluentIcon x:Name="PlaybackIcon" Icon="Play" IconVariant="Filled" FontSize="24"/>
+                                    </Button>
+                                    <Button x:Name="NextButton" Style="{StaticResource MediaButton}" Click="OnNext">
+                                        <fluent:FluentIcon Icon="FastForward" IconVariant="Filled" FontSize="21"/>
+                                    </Button>
+                                </StackPanel>
+                                <Grid x:Name="MediaVolumeRow" ColumnDefinitions="Auto,*" ColumnSpacing="6" Margin="0,4,0,0">
+                                    <fluent:FluentIcon Icon="Speaker1" FontSize="14" Foreground="{StaticResource NotchMuted}"
+                                              AutomationProperties.AccessibilityView="Raw"/>
+                                    <Slider x:Name="MediaVolume" Grid.Column="1" Maximum="100" StepFrequency="1" SmallChange="1"
+                                            LargeChange="10" IsEnabled="False" MinWidth="0"/>
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
                         <Grid x:Name="MediaTimeline" Grid.Row="1" Grid.ColumnSpan="2" RowSpacing="4" Visibility="Collapsed">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
@@ -406,11 +371,56 @@
                             </StackPanel>
                         </StackPanel>
                     </Grid>
-                    <Grid x:Name="CalendarPage" Visibility="Collapsed" ColumnSpacing="12" CornerRadius="14">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition x:Name="CalendarDateColumn" Width="110"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
+                    <Grid x:Name="CalendarPage" Visibility="Collapsed" RowDefinitions="Auto,*,Auto" CornerRadius="14">
+                        <Grid.Resources>
+                            <Style x:Key="CalendarMode" TargetType="ToggleButton">
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Setter Property="BorderThickness" Value="0"/>
+                                <Setter Property="Padding" Value="12,2"/>
+                                <Setter Property="MinWidth" Value="0"/>
+                                <Setter Property="Height" Value="26"/>
+                                <Setter Property="CornerRadius" Value="14"/>
+                                <Setter Property="FontSize" Value="12"/>
+                            </Style>
+                        </Grid.Resources>
+                        <Grid x:Name="CalendarToolbar" ColumnDefinitions="*,Auto" Margin="4,0,4,6">
+                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                <StackPanel Orientation="Horizontal" Background="#10FFFFFF" CornerRadius="15" Padding="2">
+                                    <StackPanel.Resources>
+                                        <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#40FFFFFF"/>
+                                        <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="White"/>
+                                    </StackPanel.Resources>
+                                    <ToggleButton x:Name="AgendaMode" Style="{StaticResource CalendarMode}" Click="OnCalendarMode" IsChecked="True"/>
+                                    <ToggleButton x:Name="MonthMode" Style="{StaticResource CalendarMode}" Click="OnCalendarMode"/>
+                                    <ToggleButton x:Name="ReminderMode" Style="{StaticResource CalendarMode}" Click="OnCalendarMode"/>
+                                </StackPanel>
+                            </Viewbox>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                                <Button x:Name="PreviousWeek" Style="{StaticResource NotchIconButton}" Click="OnCalendarWeek">
+                                    <FontIcon Glyph="&#xE76B;" FontSize="12"/>
+                                </Button>
+                                <Button x:Name="CalendarReset" Style="{StaticResource NotchIconButton}" Click="OnCalendarToday">
+                                    <FontIcon Glyph="&#xE787;" FontSize="15"/>
+                                </Button>
+                                <Button x:Name="NextWeek" Style="{StaticResource NotchIconButton}" Click="OnCalendarWeek">
+                                    <FontIcon Glyph="&#xE76C;" FontSize="12"/>
+                                </Button>
+                                <Button x:Name="OpenCalendar" Style="{StaticResource NotchIconButton}" Click="OnOpenCalendar">
+                                    <FontIcon Glyph="&#xE8A7;" FontSize="14"/>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                        <Grid x:Name="AgendaBody" Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="6" Padding="5,0,5,0">
+                            <Grid x:Name="WeekStrip" ColumnDefinitions="*,*,*,*,*,*,*" ColumnSpacing="5"/>
+                            <ScrollViewer Grid.Row="1" x:Name="AgendaScroll" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel x:Name="AgendaEntries" Spacing="6"/>
+                            </ScrollViewer>
+                        </Grid>
+                        <Grid x:Name="MonthBody" Grid.Row="1" ColumnSpacing="12" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition x:Name="CalendarDateColumn" Width="110"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
                         <Button x:Name="TodayButton" Click="OnCalendarToday" Background="{StaticResource NotchCardSurface}"
                                 BorderBrush="{StaticResource NotchCardStroke}" BorderThickness="1"
                                 CornerRadius="15" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Padding="10"
@@ -423,7 +433,8 @@
                             </StackPanel>
                         </Button>
                         <Grid x:Name="CalendarHost" Grid.Column="1">
-                            <CalendarView x:Name="CalendarPanel" SelectionMode="None" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                            <CalendarView x:Name="CalendarPanel" SelectionMode="Single" SelectedDatesChanged="OnCalendarDateSelected"
+                                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                           Background="{StaticResource NotchCardSurface}" BorderBrush="{StaticResource NotchCardStroke}"
                                           BorderThickness="1" CornerRadius="15"
                                           CalendarItemCornerRadius="7" TodayBackground="{ThemeResource AccentFillColorDefaultBrush}" TodayForeground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
@@ -444,6 +455,9 @@
                                 </CalendarView.Resources>
                             </CalendarView>
                         </Grid>
+                        </Grid>
+                        <TextBlock x:Name="CalendarOpenError" Grid.Row="2" Visibility="Collapsed" VerticalAlignment="Bottom"
+                                   HorizontalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource NotchMuted}"/>
                     </Grid>
                     <Border x:Name="ShortcutsCard" Visibility="Collapsed" CornerRadius="14"
                             Background="{StaticResource NotchCardSurface}" Padding="{StaticResource FullShortcutsPadding}">
@@ -493,18 +507,11 @@
                                                     <Button Tag="{x:Bind Shortcut}" Click="OnOpenShortcut" IsEnabled="{x:Bind CanOpen}"
                                                             ToolTipService.ToolTip="{x:Bind Hint}" AutomationProperties.Name="{x:Bind Shortcut.Name}"
                                                             Background="{x:Bind Surface}" BorderThickness="0" HorizontalAlignment="Stretch"
-                                                            VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="9,6" CornerRadius="12">
-                                                        <Grid ColumnSpacing="8">
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="24"/>
-                                                                <ColumnDefinition Width="*"/>
-                                                            </Grid.ColumnDefinitions>
-                                                            <Grid Width="24" Height="24" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
-                                                                <FontIcon Glyph="{x:Bind Shortcut.Glyph}" FontSize="20" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-                                                                <Image Tag="{x:Bind Shortcut}" Loaded="OnShortcutIconLoaded" />
-                                                            </Grid>
-                                                            <TextBlock Grid.Column="1" Text="{x:Bind Shortcut.Name}" VerticalAlignment="Center"
-                                                                       TextTrimming="CharacterEllipsis" FontSize="12" FontWeight="SemiBold"/>
+                                                            VerticalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                                            Padding="0" CornerRadius="12">
+                                                        <Grid Width="28" Height="28" AutomationProperties.AccessibilityView="Raw">
+                                                            <FontIcon Glyph="{x:Bind Shortcut.Glyph}" FontSize="22" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                                                            <Image Tag="{x:Bind Shortcut}" Loaded="OnShortcutIconLoaded"/>
                                                         </Grid>
                                                     </Button>
                                                     <Button x:Name="RemoveShortcut" Tag="{x:Bind Shortcut}" Click="OnRemoveShortcut"
@@ -519,12 +526,9 @@
                                                 <Button x:Name="AddFavoriteApp" Click="OnAddFavoriteApp" AutomationProperties.Name="{Binding}"
                                                         ToolTipService.ToolTip="{Binding}" Background="#24FFFFFF" BorderThickness="0"
                                                         MinWidth="0" MinHeight="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                                                        HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Padding="8,0" CornerRadius="12">
-                                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5" AutomationProperties.AccessibilityView="Raw">
-                                                        <FontIcon Glyph="&#xE710;" FontSize="12" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-                                                        <TextBlock Grid.Column="1" Text="{Binding}" FontSize="12" FontWeight="SemiBold"
-                                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                                    </Grid>
+                                                        HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Padding="0" CornerRadius="12">
+                                                    <FontIcon Glyph="&#xE710;" FontSize="20" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                              AutomationProperties.AccessibilityView="Raw"/>
                                                 </Button>
                                             </DataTemplate>
                                         </ItemsControl.Resources>
@@ -581,6 +585,7 @@
                     <local:NotchDashboard x:Name="DashboardPanel" Visibility="Collapsed"/>
                     <local:NotchBatteriesPanel x:Name="BatteriesPanel" Visibility="Collapsed"/>
                     <local:NotchQuickSettings x:Name="QuickSettingsPanel" Visibility="Collapsed"/>
+                    <local:NotchScreenTime x:Name="ScreenTimePanel" Visibility="Collapsed"/>
                     <TextBlock x:Name="EmptyPanel" Visibility="Collapsed" TextWrapping="Wrap" TextAlignment="Center"
                                VerticalAlignment="Center" Foreground="{StaticResource NotchMuted}"/>
                 </Grid>

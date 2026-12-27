@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-
 namespace WinOptimizer.UI.Features.Common.Models;
 
 public sealed record TechnicalDetailSection(

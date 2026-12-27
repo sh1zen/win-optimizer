@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Cleaner verifies per-key permissions for signed-out profiles and can request replacement of active SYSTEM, SOFTWARE, .DEFAULT, NTUSER.DAT and UsrClass.dat at restart without ADK or Windows PE. The next scan compares current data and permissions with the verified backup. Changes after export can be lost. Recovery is manual.
+
 ## [v26.12.17] - 2026-12-17
 
 ### Added

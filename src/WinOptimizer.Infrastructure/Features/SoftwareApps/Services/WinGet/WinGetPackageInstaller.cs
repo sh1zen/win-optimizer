@@ -1,6 +1,3 @@
-using System;
-using System.Threading;
-using System.Threading.Tasks;
 using WinGetPhase = WinOptimizer.Infrastructure.Features.SoftwareApps.Services.WinGet.Utilities.WinGetProgressParser.WinGetPhase;
 using WinOptimizer.Core.Features.Common.Helpers;
 using WinOptimizer.Core.Features.Common.Interfaces;
@@ -253,23 +250,6 @@ public class WinGetPackageInstaller : IWinGetPackageInstaller
             });
         }
 
-        void HandleProgressLine(string line)
-        {
-            try
-            {
-                var displayLine = WinGetProgressParser.TranslateLine(line);
-                _taskProgressService?.UpdateDetailedProgress(new TaskProgressDetail
-                {
-                    TerminalOutput = displayLine ?? line,
-                    IsProgressIndicator = true
-                });
-            }
-            catch (Exception ex)
-            {
-                _logService?.LogWarning($"Progress reporting error (ignored): {ex.Message}");
-            }
-        }
-
         var result = await WinGetCliRunner.RunAsync(
             arguments,
             onOutputLine: HandleOutputLine,
@@ -278,7 +258,7 @@ public class WinGetPackageInstaller : IWinGetPackageInstaller
             timeoutMs: 0,
             idleTimeoutMs: IdleTimeoutMs,
             interactiveUserService: _interactiveUserService,
-            onProgressLine: HandleProgressLine).ConfigureAwait(false);
+            onProgressLine: line => WinGetOutputLines.ReportProgress(line, _taskProgressService, _logService)).ConfigureAwait(false);
 
         // Emit metadata footer for the task output dialog
         var endTime = DateTime.Now;

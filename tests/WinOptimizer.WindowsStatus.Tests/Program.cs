@@ -65,7 +65,8 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         Directory.CreateDirectory(outputDirectory);
-        InitializeComponent(); UnhandledException += (_, error) => Finish(error.Exception.ToString());
+        InitializeShellResources();
+        UnhandledException += (_, error) => Finish(error.Exception.ToString());
         var shell = new Grid(); _window = new Window { Content = shell };
         var deadline = _window.DispatcherQueue.CreateTimer(); deadline.Interval = TimeSpan.FromSeconds(60);
         deadline.Tick += (_, _) => Finish("Windows status presentation timed out."); deadline.Start();
@@ -609,7 +610,16 @@ public sealed partial class StatusTestApplication(string outputDirectory, Render
                 var firstStep = string.Format(strings["WindowsStatus_RepairStepCount"], 1, 1);
                 Assert.Equal(strings["WindowsStatus_WindowsUpdateRepair"], vm.OperationLabel);
                 Assert.Equal(strings["WindowsStatus_StepRestoreHealth"], vm.ProgressTitle);
-                Assert.True(retryBar.IsIndeterminate);
+                Assert.NotNull(vm.OperationProgress);
+                Assert.Null(vm.OperationProgress.StepPercent);
+                Assert.Equal(firstStep, vm.ProgressCaption);
+                // The dispatcher can publish the model before WinUI updates the report bindings.
+                for (var attempt = 0; attempt < 100 && (!retryBar.IsIndeterminate || retryCaption.Text != firstStep); attempt++)
+                    await Task.Delay(10);
+                Assert.True(vm.IsProgressIndeterminate);
+                Assert.True(retryBar.IsIndeterminate,
+                    $"Loaded={retryBar.IsLoaded}, report={report.IsLoaded}, visibility={retryProgress.Visibility}, " +
+                    $"value={retryBar.Value}, caption={retryCaption.Text}, expected={firstStep}");
                 Assert.Equal(firstStep, retryCaption.Text);
 
                 reportRetryPercent.SetResult();

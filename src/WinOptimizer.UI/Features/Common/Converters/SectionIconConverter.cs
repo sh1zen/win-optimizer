@@ -1,6 +1,5 @@
 using FluentIcons.Common;
 using FluentIcons.WinUI;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Markup;

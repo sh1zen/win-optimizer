@@ -1,11 +1,10 @@
 using Microsoft.Win32;
 using FluentAssertions;
 using Moq;
+using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
-using WinOptimizer.Core.Features.Customize.Models;
-using WinOptimizer.Core.Features.Optimize.Models;
 using WinOptimizer.Infrastructure.Features.Common.Services;
 using WinOptimizer.Tests.Fixtures;
 using Xunit;
@@ -100,15 +99,8 @@ public class WindowsRegistryServiceTests : IDisposable
     [Fact]
     public void DeleteKey_AllCatalogKeyDeletions_RemainAllowed()
     {
-        var groups = new[]
-        {
-            ExplorerCustomizations.GetExplorerCustomizations(), StartMenuCustomizations.GetStartMenuCustomizations(),
-            TaskbarCustomizations.GetTaskbarCustomizations(), WindowsThemeCustomizations.GetWindowsThemeCustomizations(),
-            PowerOptimizations.GetPowerOptimizations(), GamingAndPerformanceOptimizations.GetGamingAndPerformanceOptimizations(),
-            NotificationOptimizations.GetNotificationOptimizations(), PrivacyAndSecurityOptimizations.GetPrivacyAndSecurityOptimizations(),
-            SoundOptimizations.GetSoundOptimizations(), UpdateOptimizations.GetUpdateOptimizations()
-        };
-        var paths = groups.SelectMany(group => group.Settings).SelectMany(setting => setting.RegistrySettings)
+        var paths = FeatureDefinitions.SettingProviders.Values.SelectMany(provider => provider().Settings)
+            .SelectMany(setting => setting.RegistrySettings)
             .Where(registry => registry.ValueName == null || registry.IsGroupPolicy)
             .Select(registry => registry.KeyPath).Distinct();
 
@@ -231,8 +223,12 @@ public class WindowsRegistryServiceTests : IDisposable
 
     // ── CompositeStringKey handling ──
 
-    [Fact]
-    public void IsRegistryValueInEnabledState_CompositeStringKey_MatchesEnabled_ReturnsTrue()
+    [Theory]
+    [InlineData("SwapEffectUpgradeEnable=1;VRROptimizeEnable=0;", true, true)]
+    [InlineData("SwapEffectUpgradeEnable=0;VRROptimizeEnable=1;", true, false)]
+    [InlineData("VRROptimizeEnable=0;", true, true)]
+    [InlineData(null, false, true)]
+    public void CompositeStringUsesConfiguredEntryOrItsDefault(string? value, bool exists, bool enabled)
     {
         var setting = new RegistrySetting
         {
@@ -245,63 +241,6 @@ public class WindowsRegistryServiceTests : IDisposable
             ValueType = Microsoft.Win32.RegistryValueKind.String,
             RecommendedValue = null
         };
-        _sut.IsRegistryValueInEnabledState(setting, "SwapEffectUpgradeEnable=1;VRROptimizeEnable=0;", true)
-            .Should().BeTrue();
-    }
-
-    [Fact]
-    public void IsRegistryValueInEnabledState_CompositeStringKey_MatchesDisabled_ReturnsFalse()
-    {
-        var setting = new RegistrySetting
-        {
-            KeyPath = @"HKCU\Software\Test",
-            ValueName = "DirectXUserGlobalSettings",
-            CompositeStringKey = "SwapEffectUpgradeEnable",
-            EnabledValue = ["1"],
-            DisabledValue = ["0"],
-            DefaultValue = "1",
-            ValueType = Microsoft.Win32.RegistryValueKind.String,
-            RecommendedValue = null
-        };
-        _sut.IsRegistryValueInEnabledState(setting, "SwapEffectUpgradeEnable=0;VRROptimizeEnable=1;", true)
-            .Should().BeFalse();
-    }
-
-    [Fact]
-    public void IsRegistryValueInEnabledState_CompositeStringKey_SubKeyAbsent_UsesDefaultValue()
-    {
-        var setting = new RegistrySetting
-        {
-            KeyPath = @"HKCU\Software\Test",
-            ValueName = "DirectXUserGlobalSettings",
-            CompositeStringKey = "SwapEffectUpgradeEnable",
-            EnabledValue = ["1"],
-            DisabledValue = ["0"],
-            DefaultValue = "1",
-            ValueType = Microsoft.Win32.RegistryValueKind.String,
-            RecommendedValue = null
-        };
-        // Composite string exists but doesn't contain our sub-key — DefaultValue "1" == EnabledValue "1"
-        _sut.IsRegistryValueInEnabledState(setting, "VRROptimizeEnable=0;", true)
-            .Should().BeTrue();
-    }
-
-    [Fact]
-    public void IsRegistryValueInEnabledState_CompositeStringKey_NullValue_UsesDefaultValue()
-    {
-        var setting = new RegistrySetting
-        {
-            KeyPath = @"HKCU\Software\Test",
-            ValueName = "DirectXUserGlobalSettings",
-            CompositeStringKey = "SwapEffectUpgradeEnable",
-            EnabledValue = ["1"],
-            DisabledValue = ["0"],
-            DefaultValue = "1",
-            ValueType = Microsoft.Win32.RegistryValueKind.String,
-            RecommendedValue = null
-        };
-        // Value doesn't exist (key absent) — DefaultValue "1" == EnabledValue "1"
-        _sut.IsRegistryValueInEnabledState(setting, null, false)
-            .Should().BeTrue();
+        _sut.IsRegistryValueInEnabledState(setting, value, exists).Should().Be(enabled);
     }
 }

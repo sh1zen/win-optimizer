@@ -1,5 +1,3 @@
-using System.Threading.Tasks;
-
 namespace WinOptimizer.Core.Features.Common.Interfaces;
 
 public interface IConfigurationService

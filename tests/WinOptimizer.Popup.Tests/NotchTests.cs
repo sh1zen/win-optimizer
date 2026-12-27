@@ -26,6 +26,7 @@ using WinOptimizer.UI.Features.Extensions.Preview;
 using WinOptimizer.UI.Features.Extensions.ViewModels;
 using WinOptimizer.UI.Features.Utilities;
 using WinOptimizer.UI.Features.Utilities.ViewModels;
+using WinOptimizer.UI.Helpers;
 using WinOptimizer.UI.Tests.Helpers;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
@@ -35,7 +36,43 @@ namespace WinOptimizer.PopupTests;
 
 public sealed partial class PreviewApplication
 {
-    /// <summary>Verifies that the dedicated calendar aligns with Today and shows every week.</summary>
+    private async Task CheckNotchNetworkAlignmentAsync(Grid shell)
+    {
+        var localization = ExtensionLocalization();
+        var dashboard = new NotchDashboard { Width = 490 };
+        dashboard.ApplyModules(NotchModule.Memory | NotchModule.Traffic, localization);
+        dashboard.PublishDisk(new DesktopDiskCapacity(100L << 30, 30L << 30));
+        dashboard.SetActive(true, localization);
+        shell.Children.Add(dashboard);
+        try
+        {
+            await LoadedAsync(dashboard);
+            var row = (Grid)dashboard.FindName("NetworkRow");
+            foreach (var (down, up) in new[] { (12 << 20, 45 << 10), (280 << 10, 1 << 20) })
+            {
+                dashboard.PublishSystem(new NotchReadingSnapshot(new SystemMonitorSnapshot(
+                    DateTimeOffset.UnixEpoch, 0, 16UL << 30, 8UL << 30, down, up, [], [], [])), localization);
+                dashboard.UpdateLayout();
+                var pitch = (row.ActualWidth + row.ColumnSpacing) / 3;
+                foreach (FrameworkElement group in row.Children)
+                {
+                    var center = group.TransformToVisual(row).TransformPoint(default).X + group.ActualWidth / 2;
+                    var expected = (Grid.GetColumn(group) + 0.5) * pitch - row.ColumnSpacing / 2;
+                    Require(group.ActualWidth > 0 && Math.Abs(center - expected) <= 1.5,
+                        $"Network column {Grid.GetColumn(group)} centered at {center} instead of {expected}.");
+                }
+            }
+            var meters = (ItemsControl)dashboard.FindName("PrimaryReadings");
+            var labels = Descendants<TextBlock>(meters).Where(label => label.Text is "RAM" or "Disk").ToArray();
+            Require(labels.Length == 2 && labels.All(label =>
+                Math.Abs(label.TransformToVisual(row).TransformPoint(default).Y + label.ActualHeight + 12) <= 1.5),
+                "The network row should follow the RAM and disk titles with the standard panel spacing.");
+            Console.WriteLine("PASS: Notch centers network rates directly below the meter titles.");
+        }
+        finally { shell.Children.Remove(dashboard); }
+    }
+
+    /// <summary>Exercises the agenda, event reminders, Windows handoff and all six rows of a month.</summary>
     private async Task CheckNotchCalendarLayoutAsync()
     {
         var localization = ExtensionLocalization();
@@ -49,9 +86,23 @@ public sealed partial class PreviewApplication
             }, log));
         var readings = new NotchReadings(log, _ => throw new InvalidOperationException("System counters are disabled."),
             _ => throw new InvalidOperationException("Battery readings are disabled."));
+        var source = new Mock<IDesktopCalendar>(MockBehavior.Strict);
+        var todayStart = new DateTimeOffset(DateTime.Today);
+        var meeting = new DateTimeOffset(DateTime.Today.AddDays(1).AddHours(10));
+        source.Setup(s => s.ReadAsync(It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((DateTimeOffset start, DateTimeOffset end, CancellationToken _) => new DesktopAppointment[]
+            {
+                new("Planning", meeting, meeting.AddHours(1), false, meeting.AddMinutes(-15)),
+                new("Conference", todayStart, new DateTimeOffset(DateTime.Today.AddDays(1)), true, null),
+                new("Trip", meeting.AddMonths(2), meeting.AddMonths(2).AddHours(1), false, meeting.AddHours(1)),
+                new("Outside", end, end.AddHours(1), false, meeting),
+                new("Later", meeting.AddMonths(3), meeting.AddMonths(3).AddHours(1), false, meeting.AddMonths(1))
+            }.Where(item => item.Start < end && item.End > start).ToArray());
+        source.Setup(s => s.OpenAsync(meeting)).ReturnsAsync(true);
         NotchWindow? window = null;
         using var notch = new NotchExtension(preferences.Object, localization, log, Mock.Of<INotchStartupService>(),
-            extension => window = new NotchWindow(extension, localization, log, Mock.Of<IDesktopMediaSession>(), readings));
+            extension => window = new NotchWindow(extension, localization, log, Mock.Of<IDesktopMediaSession>(), readings,
+                calendar: source.Object));
         await notch.LoadAsync();
         var root = (Grid)(window ?? throw new InvalidOperationException("The calendar test did not create the Notch.")).Content;
         await LoadedAsync(root);
@@ -60,6 +111,28 @@ public sealed partial class PreviewApplication
         ((IInvokeProvider)new ButtonAutomationPeer(grip).GetPattern(PatternInterface.Invoke)).Invoke();
         var calendar = (CalendarView)root.FindName("CalendarPanel");
         var today = (Button)root.FindName("TodayButton");
+        var week = (Grid)root.FindName("WeekStrip");
+        var entries = (StackPanel)root.FindName("AgendaEntries");
+        static void ClickMode(ToggleButton tab) =>
+            ((IToggleProvider)new ToggleButtonAutomationPeer(tab).GetPattern(PatternInterface.Toggle)).Toggle();
+        await WaitForNotchAsync(() => week.Children.Count == 7 && entries.Children.OfType<Button>().Count() == 2 &&
+            entries.ActualHeight > 0);
+        Require(Descendants<TextBlock>(entries).Any(label => label.Text == "All day") &&
+            entries.Children.OfType<Button>().First().Tag is DateTimeOffset first && first == todayStart &&
+            week.Children.OfType<Button>().Any(day => day.Tag is DateTime value && value == DateTime.Today),
+            "The agenda should display this week, an all-day event and tomorrow's timed event in order.");
+        var entry = entries.Children.OfType<Button>().Last();
+        ((IInvokeProvider)new ButtonAutomationPeer(entry).GetPattern(PatternInterface.Invoke)).Invoke();
+        await WaitForNotchAsync(() => source.Invocations.Any(call => call.Method.Name == nameof(IDesktopCalendar.OpenAsync)));
+        source.Verify(s => s.OpenAsync(meeting), Times.Once);
+        ClickMode((ToggleButton)root.FindName("ReminderMode"));
+        await WaitForNotchAsync(() => entries.Children.OfType<Button>().Count() == 2 &&
+            Descendants<TextBlock>(entries).Any(label => label.Text == "09:45") &&
+            Descendants<TextBlock>(entries).Any(label => label.Text == "Trip"));
+        Require(source.Invocations.Any(call => call.Method.Name == nameof(IDesktopCalendar.ReadAsync) &&
+            ((DateTimeOffset)call.Arguments[1]).Date == ((DateTimeOffset)call.Arguments[0]).Date.AddDays(13 + 90)),
+            "Reminder lookup should include 90 days after the last visible alert day.");
+        ClickMode((ToggleButton)root.FindName("MonthMode"));
         await WaitForNotchAsync(() => calendar.ActualHeight > 0 && today.ActualHeight > 0);
         var top = calendar.TransformToVisual(today).TransformPoint(default).Y;
         Require(Math.Abs(top) < 1 && Math.Abs(calendar.ActualHeight - today.ActualHeight) < 1,
@@ -77,7 +150,15 @@ public sealed partial class PreviewApplication
         }) == 31, () => $"August 2026 did not fit in the calendar viewport ({monthViewport.ViewportHeight:F1} DIPs). " +
             string.Join(", ", Descendants<CalendarViewDayItem>(monthViewport).Where(day => day.ActualHeight > 0)
                 .Select(day => $"{day.Date:yyyy-MM-dd}@{day.TransformToVisual(monthViewport).TransformPoint(default).Y:F1}+{day.ActualHeight:F1}")));
-        Console.WriteLine("PASS: the full Notch calendar aligns with Today and displays all six weeks.");
+        calendar.SelectedDates.Add(meeting);
+        await WaitForNotchAsync(() => ((ToggleButton)root.FindName("AgendaMode")).IsChecked == true &&
+            Descendants<TextBlock>(entries).Any(label => label.Text == "10:00 – 11:00"));
+        source.Setup(s => s.ReadAsync(It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyList<DesktopAppointment>?)null);
+        ((IInvokeProvider)new ButtonAutomationPeer((Button)root.FindName("NextWeek")).GetPattern(PatternInterface.Invoke)).Invoke();
+        await WaitForNotchAsync(() => Descendants<TextBlock>(entries).Any(label =>
+            label.Text == localization.GetString("Notch_CalendarUnavailable")));
+        Console.WriteLine("PASS: Notch agenda, reminders, calendar handoff, six month rows, date selection and unavailable calendar.");
     }
 
     /// <summary>Exercises the separate battery view, including its compact sampling and overflow.</summary>
@@ -234,10 +315,11 @@ public sealed partial class PreviewApplication
         var card = (Border)root.FindName("ShortcutsCard");
         Require(edit.Visibility == Visibility.Collapsed && status.Visibility == Visibility.Collapsed &&
             AutomationProperties.GetHelpText(shortcuts) == "Use + to pin an app." &&
-            Descendants<TextBlock>(tile).Any(label => label.Text == "Add app") &&
+            tile.Content is FontIcon { Glyph: "\uE710" } && ToolTipService.GetToolTip(tile) is "Add app" &&
+            Math.Abs(tile.ActualWidth - tile.ActualHeight) <= 1 &&
             tile.Background is SolidColorBrush { Color.A: > 0 } &&
             tile.BorderThickness.Equals(new Thickness(0)) && card.BorderThickness.Equals(new Thickness(0)),
-            "The empty state should show a filled, labeled add action without an outlined card.");
+            "The empty state should show a square plus button with an Add app tooltip.");
         var tileOrigin = tile.TransformToVisual(scroll).TransformPoint(default);
         var headerOrigin = header.TransformToVisual(scroll).TransformPoint(default);
         Require(headerOrigin.Y + header.ActualHeight < 0 && tileOrigin.Y >= 0 &&
@@ -299,6 +381,14 @@ public sealed partial class PreviewApplication
             AutomationProperties.GetName(OpenButton()!) == calculator.Name && writes == 4 && shortcuts.Items.Count == 2,
             "Pinning an installed app did not save its identity and show an openable tile with an icon.");
         var source = Descendants<Image>(shortcuts).Single(image => image.Source is not null).Source;
+        var pin = OpenButton()!;
+        var appImage = Descendants<Image>(pin).Single();
+        var iconOrigin = appImage.TransformToVisual(pin).TransformPoint(default);
+        Require(ToolTipService.GetToolTip(pin) as string == calculator.Name &&
+            Math.Abs(2 * iconOrigin.X + appImage.ActualWidth - pin.ActualWidth) <= 2 &&
+            Math.Abs(2 * iconOrigin.Y + appImage.ActualHeight - pin.ActualHeight) <= 2 &&
+            pin.ActualWidth <= shortcuts.ActualWidth / 7,
+            "Quick access should center the app icon in a compact tile and expose its name on hover.");
         Require(source is WriteableBitmap pixels && pixels.PixelBuffer.ToArray().SequenceEqual(iconPixels),
             "The rendered icon should own its copied pixels after the shell bitmap is released.");
         SelectTab("FocusTab");
@@ -517,6 +607,7 @@ public sealed partial class PreviewApplication
         bool failNextModuleSave = false;
         bool failNextPinSave = false;
         bool failNextPlacementSave = false;
+        bool blurBackground = false;
         bool failNextContentSave = false;
         var placement = NotchPlacement.Default;
         int modules = (int)NotchExtension.DefaultModules;
@@ -535,6 +626,7 @@ public sealed partial class PreviewApplication
                 [NotchExtension.SysInfoPreferenceKey] = JsonSerializer.SerializeToElement(sysInfoEnabled),
                 [NotchExtension.PinnedModulesPreferenceKey] = pinnedModules,
                 [NotchExtension.PlacementPreferenceKey] = placement,
+                [NotchExtension.BlurPreferenceKey] = blurBackground,
                 [NotchExtension.ContentPreferenceKey] = JsonSerializer.SerializeToElement(content)
             }, log));
         preferences.Setup(p => p.SetPreferenceAsync(NotchExtension.PreferenceKey, It.IsAny<bool>())).ReturnsAsync((string _, bool value) =>
@@ -570,6 +662,12 @@ public sealed partial class PreviewApplication
                 content = value;
                 return OperationResult.Succeeded();
             });
+        preferences.Setup(p => p.SetPreferenceAsync(NotchExtension.BlurPreferenceKey, It.IsAny<bool>()))
+            .ReturnsAsync((string _, bool value) =>
+            {
+                blurBackground = value;
+                return OperationResult.Succeeded();
+            });
         preferences.Setup(p => p.SetPreferenceAsync(NotchExtension.PlacementPreferenceKey, It.IsAny<NotchPlacement>()))
             .ReturnsAsync((string _, NotchPlacement value) =>
             {
@@ -585,6 +683,12 @@ public sealed partial class PreviewApplication
         var preview = new PreviewSettingsViewModel(localization, () => Task.FromResult(new PreviewSettingsSnapshot(false, false)),
             (_, _) => throw new InvalidOperationException(), _ => throw new InvalidOperationException(), _ => throw new InvalidOperationException());
         var media = new Mock<IDesktopMediaSession>();
+        var volumeSettings = new Mock<IDesktopQuickSettings>(MockBehavior.Strict);
+        int outputLevel = 65;
+        volumeSettings.Setup(settings => settings.ReadVolumeAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => new DesktopVolume(outputLevel, false));
+        volumeSettings.Setup(settings => settings.SetVolumeAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Callback((int value, CancellationToken _) => outputLevel = value).Returns(Task.CompletedTask);
         using var cover = new InMemoryRandomAccessStream();
         var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, cover);
         encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, 2, 2, 96, 96,
@@ -598,6 +702,9 @@ public sealed partial class PreviewApplication
             SeekRange = new(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(85))
         };
         var seeks = new List<(long Revision, TimeSpan Position)>();
+        var mediaApps = new Mock<IDesktopApplications>(MockBehavior.Strict);
+        mediaApps.Setup(apps => apps.ReadIconAsync(@"shell:AppsFolder\Example.Player", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => new SoftwareBitmap(BitmapPixelFormat.Bgra8, 32, 32, BitmapAlphaMode.Premultiplied));
         var hasMediaSession = false;
         media.Setup(m => m.ReadAsync()).ReturnsAsync(() => hasMediaSession ? playback : null);
         media.Setup(m => m.SeekAsync(It.IsAny<DesktopMediaState>(), It.IsAny<TimeSpan>()))
@@ -660,7 +767,8 @@ public sealed partial class PreviewApplication
         NotchWindow? window = null;
         using var notch = new NotchExtension(preferences.Object, localization, log, Mock.Of<INotchStartupService>(),
             extension => window = new NotchWindow(extension, localization, log, media.Object, readings, openShortcut: opened.Add,
-                shareFile: _ => Task.CompletedTask),
+                shareFile: _ => Task.CompletedTask, quickSettings: volumeSettings.Object, applications: mediaApps.Object,
+                calendar: Mock.Of<IDesktopCalendar>()),
             (query, _) =>
             {
                 photonQueries.Add(query);
@@ -705,7 +813,9 @@ public sealed partial class PreviewApplication
                 compactDate.Text == DateTime.Today.ToString("ddd d MMM", CultureInfo.CurrentUICulture) &&
                 Bounds(compactDate).Left > Bounds(compactTime).Right && Bounds(compactDate).Right <= root.ActualWidth,
                 "The compact clock did not show the local date next to the time within the window.");
-            Require(shown.SystemBackdrop is null, "The compact Notch should use its solid background.");
+            bool HasBlackBackground() => shown.SystemBackdrop is null &&
+                root.Background is SolidColorBrush { Color: { A: 255, R: 14, G: 15, B: 17 } };
+            Require(HasBlackBackground(), "The compact Notch should use its original black background.");
             CheckNotchOutline(shown);
             var grip = (Button)root.FindName("Grip");
             var surface = Descendants<Grid>(grip).Single(grid => grid.Name == "GripSurface");
@@ -733,7 +843,8 @@ public sealed partial class PreviewApplication
             var track = (TextBlock)root.FindName("TrackTitle");
             var artist = (TextBlock)root.FindName("TrackArtist");
             var playbackButton = (Button)root.FindName("PlaybackButton");
-            var playbackIcon = (SymbolIcon)root.FindName("PlaybackIcon");
+            var playbackIcon = (FluentIcons.WinUI.FluentIcon)root.FindName("PlaybackIcon");
+            var mediaVolume = (Slider)root.FindName("MediaVolume");
             Windows.Foundation.Rect Bounds(FrameworkElement element) => element.TransformToVisual(root)
                 .TransformBounds(new(0, 0, element.ActualWidth, element.ActualHeight));
             static double CenterX(Windows.Foundation.Rect bounds) => bounds.X + bounds.Width / 2;
@@ -762,36 +873,50 @@ public sealed partial class PreviewApplication
             }
             Invoke(grip);
             ContentPresenter? playbackFace = null;
-            bool acrylicSupported = DesktopAcrylicController.IsSupported();
             await WaitForNotchAsync(() => panel.Visibility == Visibility.Visible && !playbackButton.IsEnabled &&
-                (!acrylicSupported || shown.SystemBackdrop is TintedDesktopBackdrop) &&
                 track.Text == "No active media session" &&
                 (playbackFace = Descendants<ContentPresenter>(playbackButton).FirstOrDefault()) is { ActualWidth: > 0 });
-            Require(acrylicSupported
-                    ? shown.SystemBackdrop is TintedDesktopBackdrop && ReferenceEquals(root.Background, root.Resources["NotchGlassVeil"])
-                    : shown.SystemBackdrop is null && ReferenceEquals(root.Background, root.Resources["NotchExpandedFallback"]),
-                "The expanded Notch did not apply its supported background.");
-            Require(playbackIcon.Symbol == Symbol.Play && playbackFace is not null &&
-                playbackFace.Background is SolidColorBrush { Color.R: 27, Color.G: 28, Color.B: 32 } &&
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(root, () => Task.CompletedTask);
+            Require(HasBlackBackground(), "The expanded Notch should be black by default.");
+            bool HasEnabledBackground() => DesktopAcrylicController.IsSupported()
+                ? shown.SystemBackdrop is TintedDesktopBackdrop && ReferenceEquals(root.Background, root.Resources["NotchGlassVeil"])
+                : HasBlackBackground();
+            blurBackground = true;
+            await notch.RefreshAsync(automaticLaunch: false);
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(root, () => Task.CompletedTask);
+            Require(notch.BlurBackground && HasEnabledBackground(), "The open Notch did not apply the saved blur preference.");
+            Console.WriteLine("PASS: Notch opens opaque and applies the saved background on refresh.");
+            Require(playbackIcon.Icon == FluentIcons.Common.Icon.Play && playbackFace is not null &&
+                playbackFace.Background is SolidColorBrush { Color.A: 0 } &&
                 playbackFace.Foreground is SolidColorBrush { Color.R: 130, Color.G: 132, Color.B: 138 },
-                "The disabled play button should show a readable muted glyph on the dark media controls.");
+                "The disabled play button should show a muted glyph against the original background.");
             root.UpdateLayout();
             CheckCenteredHeader();
             var playerBounds = Bounds(player);
             Require(playerBounds.Width > 0 && Math.Abs(CenterX(playerBounds) - root.ActualWidth / 2) <= 1.5 &&
                 Math.Abs(CenterY(Bounds(artworkFrame)) - CenterY(Bounds(mediaDetails))) <= 1.5 &&
-                Math.Abs(CenterX(Bounds(transport)) - CenterX(Bounds(mediaDetails))) <= 1.5 && track.TextAlignment == TextAlignment.Center &&
+                Bounds(artworkFrame).Right < Bounds(mediaDetails).Left && Bounds(mediaDetails).Right < Bounds(transport).Left &&
+                Bounds(transport).Bottom <= Bounds(mediaVolume).Top && Bounds(mediaVolume).Right <= playerBounds.Right &&
+                track.TextAlignment == TextAlignment.Left && mediaVolume.IsEnabled && mediaVolume.Value == 65 &&
                 timeline.Visibility == Visibility.Collapsed && artist.Visibility == Visibility.Collapsed,
-                $"The idle player should center its artwork and controls. Player {playerBounds}, window width {root.ActualWidth:F1}.");
+                $"The player should place track details between the cover and controls, with volume below transport. Player {playerBounds}.");
+            var thumbnail = playback.Thumbnail;
+            playback = playback with { Thumbnail = null, SourceAppUserModelId = "Example.Player" };
             hasMediaSession = true;
+            var appIcon = (Image)root.FindName("MediaAppIcon");
+            await WaitForNotchAsync(() => appIcon.Source is WriteableBitmap { PixelWidth: 32 });
+            Require(((FontIcon)root.FindName("ArtworkPlaceholder")).Visibility == Visibility.Collapsed &&
+                ((Border)root.FindName("MusicBadge")).Visibility == Visibility.Collapsed,
+                "The player icon should replace the music note when a session has no artwork.");
+            playback = playback with { Thumbnail = thumbnail };
             await WaitForNotchAsync(() => panel.Visibility == Visibility.Visible && track.Text == "Sample track");
-            Require(playbackButton.IsEnabled && playbackIcon.Symbol == Symbol.Pause,
+            Require(playbackButton.IsEnabled && playbackIcon.Icon == FluentIcons.Common.Icon.Pause,
                 "An available playback session should activate the button and show the pause icon.");
             Require(shown.AppWindow.Size.Width > compact.Width && shown.AppWindow.Size.Height > compact.Height,
                 "Expanding did not enlarge the native notch window.");
             foreach (var (controlName, labelKey) in new[]
             {
-                ("FocusTab", "Notch_FocusTab"), ("FocusDot", "Notch_FocusTab"),
+                ("FocusTab", "Notch_FocusTab"), ("CalendarTab", "Notch_Calendar"),
                 ("SettingsButton", "Notch_OpenOptimizer"), ("CollapseButton", "Notch_Collapse")
             })
             {
@@ -807,11 +932,21 @@ public sealed partial class PreviewApplication
             var mediaWave = (StackPanel)root.FindName("MediaWave");
             await WaitForNotchAsync(() => artwork.Source is not null && waveFrame.Visibility == Visibility.Visible &&
                 mediaWave.Children.OfType<Border>().Any(bar => bar.Height > 2));
+            Require(appIcon.Source is null, "A new cover should replace the player icon.");
+            mediaApps.Verify(apps => apps.ReadIconAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
             Require(timeline.Visibility == Visibility.Visible && artist.Visibility == Visibility.Visible &&
+                ((Border)root.FindName("MusicBadge")).Visibility == Visibility.Visible && player.Background is null &&
                 Math.Abs(Bounds(player).Width - playerBounds.Width) <= 1.5 &&
                 seek.Visibility == Visibility.Visible && seek.Minimum == 5 && seek.Maximum == 85 && seek.Value == 25 &&
                 seeks.Count == 0, "The initial player update did not honor the reported seek limits.");
             var scrub = (IRangeValueProvider)new SliderAutomationPeer(seek).GetPattern(PatternInterface.RangeValue);
+            var level = (IRangeValueProvider)new SliderAutomationPeer(mediaVolume).GetPattern(PatternInterface.RangeValue);
+            level.SetValue(32);
+            level.SetValue(48);
+            await WaitForNotchAsync(() => outputLevel == 48);
+            volumeSettings.Verify(settings => settings.SetVolumeAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Once);
+            Require(seek.Value == 25 && seeks.Count == 0, "Output volume changed the track position.");
+            Console.WriteLine("PASS: Notch media artwork, track details, transport and independent volume slider.");
             scrub.SetValue(40);
             scrub.SetValue(63);
             await WaitForNotchAsync(() => seeks.Count > 0);
@@ -822,20 +957,31 @@ public sealed partial class PreviewApplication
             media.Verify(m => m.ControlAsync(DesktopMediaCommand.PlayPause), Times.Once);
 
             var viewport = (Grid)root.FindName("Viewport");
-            var rail = (StackPanel)root.FindName("PageRail");
-            var railOrigin = rail.TransformToVisual(viewport).TransformPoint(new Windows.Foundation.Point());
-            Require(rail.ActualWidth > 0 && railOrigin.X >= viewport.ActualWidth &&
-                Math.Abs(railOrigin.Y + (rail.ActualHeight - viewport.ActualHeight) / 2) < 1,
-                "The navigation dots were not centered on the right side of the content.");
-            Select("FocusDot");
+            var totalTime = (TextBlock)root.FindName("DurationText");
+            var pausedTrack = playback;
+            playback = playback with { Position = new TimeSpan(1, 6, 26), Duration = new TimeSpan(1, 48, 8),
+                SeekRange = new(TimeSpan.Zero, new TimeSpan(1, 48, 8)) };
+            await WaitForNotchAsync(() => elapsed.Text == "1:06:26" && totalTime.Text == "1:48:08");
+            root.UpdateLayout();
+            Require(Bounds(elapsed).Left >= Bounds(player).Left + player.CornerRadius.BottomLeft &&
+                Bounds(totalTime).Right <= Bounds(player).Right - player.CornerRadius.BottomRight &&
+                Math.Max(Bounds(elapsed).Bottom, Bounds(totalTime).Bottom) <= Bounds(viewport).Bottom + 0.5,
+                "Both hour-long timestamps must fit outside the clipped corners and inside the player viewport.");
+            playback = pausedTrack;
+            Console.WriteLine("PASS: both media timestamps fit at the bottom of the full player.");
+            Require(Math.Abs(viewport.ActualWidth - panel.ActualWidth) < 1 &&
+                Math.Abs(CenterX(Bounds(viewport)) - root.ActualWidth / 2) <= 1,
+                "The viewport should fill the panel and stay centered under the toolbar.");
+            Select("FocusTab");
             await WaitForNotchAsync(() => ((Grid)root.FindName("FocusPanel")).Visibility == Visibility.Visible);
-            Require(((RadioButton)root.FindName("FocusTab")).IsChecked == true, "The focus dot did not synchronize with the tab.");
+            Require(((RadioButton)root.FindName("FocusTab")).IsChecked == true, "The Focus tab did not stay selected.");
             var remaining = (TextBlock)root.FindName("Remaining");
             Require(remaining.Text == "25:00", "The focus timer did not start at 25 minutes.");
             Invoke((Button)root.FindName("TimerToggle"));
             Invoke((Button)root.FindName("CollapseButton"));
             await WaitForNotchAsync(() => shown.AppWindow.Size.Height == compact.Height && remaining.Text != "25:00" &&
-                shown.SystemBackdrop is null);
+                HasBlackBackground(), () =>
+                    $"Collapse height {shown.AppWindow.Size.Height}/{compact.Height}, timer {remaining.Text}, backdrop {shown.SystemBackdrop}.");
             Require(DateTime.TryParse(compactTime.Text, CultureInfo.CurrentUICulture, DateTimeStyles.None, out _),
                 "An unpinned countdown replaced the clock in the compact Notch.");
             await notch.SetPinnedAsync(NotchModule.Focus, true);
@@ -843,21 +989,24 @@ public sealed partial class PreviewApplication
                 compactDate.Visibility == Visibility.Collapsed,
                 "The pinned countdown stopped or disappeared when the Notch collapsed.");
             Invoke((Button)root.FindName("Grip"));
-            await WaitForNotchAsync(() => panel.Visibility == Visibility.Visible);
+            await WaitForNotchAsync(() => panel.Visibility == Visibility.Visible && HasEnabledBackground());
             ((ComboBox)root.FindName("Phase")).SelectedIndex = (int)FocusPhase.Custom;
             var duration = (NumberBox)root.FindName("TimerMinutes");
             duration.Value = 12;
             Require(duration.Visibility == Visibility.Visible && remaining.Text == "12:00", "The custom timer did not use the edited duration.");
 
-            Select("CalendarDot");
+            Select("CalendarTab");
             var calendar = (CalendarView)root.FindName("CalendarPanel");
+            var monthMode = (ToggleButton)root.FindName("MonthMode");
+            ((IToggleProvider)new ToggleButtonAutomationPeer(monthMode).GetPattern(PatternInterface.Toggle)).Toggle();
+            await WaitForNotchAsync(() => monthMode.IsChecked == true && calendar.ActualHeight > 220);
             await WaitForNotchAsync(() => calendar.Visibility == Visibility.Visible);
-            Require(shown.AppWindow.Size.Height == NotchFrame.Place(work, root.XamlRoot.RasterizationScale, 536, 424).Height &&
+            Require(shown.AppWindow.Size.Height == NotchFrame.Place(work, root.XamlRoot.RasterizationScale, 536, 462).Height &&
                 ((Grid)root.FindName("PageContent")).Opacity == 1,
                 "The Calendar view should switch at full height and remain legible during its entrance.");
             await WaitForNotchAsync(() => calendar.ActualHeight > 220);
             Require(((RadioButton)root.FindName("CalendarTab")).IsChecked == true,
-                "The calendar dot did not synchronize with the tab.");
+                "The Calendar tab did not stay selected.");
             Require(shown.HandlePageWheel(60) && !((RadioButton)root.FindName("FocusTab")).IsChecked.GetValueOrDefault(),
                 "A partial touchpad movement changed the page.");
             Require(shown.HandlePageWheel(60), "The vertical wheel step was not handled.");
@@ -868,6 +1017,23 @@ public sealed partial class PreviewApplication
             settingsHost.Navigate(typeof(NotchSettingsPage), notch);
             var details = (NotchSettingsPage)settingsHost.Content;
             await LoadedAsync(details);
+            var blur = (ToggleSwitch)details.FindName("BlurToggle");
+            Require(blur.IsOn, "The blur switch did not show the saved setting.");
+            Toggle(blur);
+            await notch.FlushAsync();
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(root, () => Task.CompletedTask);
+            Require(!blurBackground && !blur.IsOn && HasBlackBackground(), "Turning off blur did not restore black.");
+            Toggle(blur);
+            await notch.FlushAsync();
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(root, () => Task.CompletedTask);
+            Require(blurBackground && blur.IsOn && HasEnabledBackground(), "Turning on blur did not restore the supported background.");
+            using (var reloaded = new NotchExtension(preferences.Object, localization, log, Mock.Of<INotchStartupService>(),
+                _ => throw new InvalidOperationException("Blur must not enable sign-in startup.")))
+            {
+                await reloaded.LoadAsync(automaticLaunch: true);
+                Require(reloaded.BlurBackground && !reloaded.IsRunning, "The blur setting did not survive reload.");
+            }
+            Console.WriteLine("PASS: Notch blur follows the settings switch, live preference refresh and reload.");
             ToggleSwitch ModuleSwitch(NotchModule module) => Descendants<ToggleSwitch>(details)
                 .Single(control => control.Tag is NotchModuleOption option && option.Module == module);
             ToggleButton CompactPin(NotchModule module) => Descendants<ToggleButton>(details)
@@ -1011,7 +1177,7 @@ public sealed partial class PreviewApplication
             resultAction!.Invoke();
             await notch.FlushAsync();
             if (panel.Visibility != Visibility.Visible) Invoke((Button)root.FindName("Grip"));
-            await WaitForNotchAsync(() => panel.Visibility == Visibility.Visible &&
+            await WaitForNotchAsync(() => panel.Visibility == Visibility.Visible && HasEnabledBackground() &&
                 ((TextBlock)root.FindName("WeatherTemperature")).Text == "32°C");
             Require(weatherQueries.SequenceEqual([selectedPlace]) && conditions.Text == "Clear" &&
                 ((ContentControl)root.FindName("WeatherSymbol")).Content is Viewbox { Child: Canvas },
@@ -1035,10 +1201,23 @@ public sealed partial class PreviewApplication
                 ((TextBlock)firstHourCell.Children[2]).Text == "18°" && ((TextBlock)firstDayCell.Children[2]).Text == "21° / 12°" &&
                 ((ContentControl)firstHourCell.Children[1]).Content is Viewbox { Child: Canvas },
                 "The dedicated weather view did not render the hourly forecast above the weekly highs and lows.");
+            static UIElementCollection WeatherLayers(ContentControl icon) => ((Canvas)((Viewbox)icon.Content).Child).Children;
+            var sun = WeatherLayers((ContentControl)root.FindName("WeatherSymbol"));
+            var moon = WeatherLayers((ContentControl)firstHourCell.Children[1]);
+            var rain = WeatherLayers((ContentControl)firstDayCell.Children[1]);
+            Require(sun[0] is Microsoft.UI.Xaml.Shapes.Ellipse { Fill: SolidColorBrush { Color.R: 255, Color.G: 199, Color.B: 61 } } &&
+                moon[0] is Microsoft.UI.Xaml.Shapes.Path { Fill: SolidColorBrush { Color.R: 224, Color.G: 232, Color.B: 255 } } &&
+                rain[0] is Microsoft.UI.Xaml.Shapes.Path { Fill: SolidColorBrush { Color.R: 162, Color.G: 178, Color.B: 198 } } &&
+                rain[1] is Microsoft.UI.Xaml.Shapes.Path { Fill: SolidColorBrush { Color.R: 237, Color.G: 243, Color.B: 250 } } &&
+                rain[2] is Microsoft.UI.Xaml.Shapes.Path { Stroke: SolidColorBrush { Color.R: 91, Color.G: 187, Color.B: 255 } },
+                "Weather should show a golden sun, pale moon and gray clouds with blue rain independently of the app accent.");
+            Console.WriteLine("PASS: Notch weather colors for current conditions and hourly and daily forecasts.");
             Require(((HyperlinkButton)root.FindName("WeatherSource")).Content is FluentIcons.WinUI.FluentIcon,
                 "The weather data source should be linked through an icon.");
 
             Select("OverviewTab");
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(root, () => Task.CompletedTask);
+            Require(HasEnabledBackground(), "Changing to Overview lost the selected background.");
             var playerTile = (Grid)root.FindName("MediaPanel");
             var shortcutTile = (Border)root.FindName("ShortcutsCard");
             var calendarTile = (Grid)root.FindName("CalendarPage");
@@ -1124,8 +1303,7 @@ public sealed partial class PreviewApplication
                 Metric("Disk").Value == "48%" && Equals(ToolTipService.GetToolTip(network), $"Today · {8d:N2} MiB"));
             Require(primary.Items.Cast<NotchMetricReading>().Select(item => item.Title).SequenceEqual(["CPU", "RAM", "Disk", "GPU"]) &&
                 graphicsRequests.Count == requestsBeforeDashboard && Volatile.Read(ref diskReads) == 1 &&
-                Metric("RAM").Value == $"{62.5d:0}%" && Metric("RAM").Detail == $"{16d:N2} GiB" &&
-                Metric("Disk").Detail == $"{390d:N2} GiB free" &&
+                Metric("RAM").Value == $"{62.5d:0}%" && Metric("Disk").Value == "48%" &&
                 Metric("GPU").Value == "68%" && downRate.Text == $"{4d:0.0} MB/s" &&
                 upRate.Text == $"{2d:0.0} KB/s" &&
                 AutomationProperties.GetName(uptime).Contains("min") && dailyTrafficRequests == dailyBeforeDashboard,
@@ -1236,7 +1414,7 @@ public sealed partial class PreviewApplication
             Require(compactClock.Visibility == Visibility.Collapsed && compactTime.Text.Length == 0 &&
                 compactDate.Visibility == Visibility.Collapsed, "Disabled modules left text in the compact grip.");
 
-            Select("ShortcutsDot");
+            Select("ShortcutsTab");
             Button? OpenShortcut(NotchShortcut shortcut) => Descendants<Button>(shortcutItems)
                 .SingleOrDefault(button => button.Name != "RemoveShortcut" && button.Tag is NotchShortcut item && item == shortcut);
             await WaitForNotchAsync(() => savedShortcuts.All(shortcut => OpenShortcut(shortcut) is { IsEnabled: true }));

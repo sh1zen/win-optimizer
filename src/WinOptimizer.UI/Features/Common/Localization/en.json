@@ -232,6 +232,7 @@
   "Notch_Next": "Next track",
   "Notch_Seek": "Playback position",
   "Notch_Shape": "Widget shape",
+  "Notch_BlurBackground": "Blur background",
   "Notch_Attached": "Attached notch",
   "Notch_Floating": "Floating island",
   "Notch_Display": "Display",
@@ -253,7 +254,15 @@
   "Notch_MediaTabDescription": "See what’s playing and control the active Windows media session.",
   "Notch_FocusTabDescription": "Run a focus timer with short and long breaks.",
   "Notch_Calendar": "Calendar",
-  "Notch_CalendarDescription": "See today’s date and browse the monthly calendar.",
+  "Notch_Agenda": "Agenda",
+  "Notch_Month": "Month",
+  "Notch_Reminders": "Reminders",
+  "Notch_OpenCalendar": "Open calendar",
+  "Notch_Tomorrow": "Tomorrow",
+  "Notch_AllDay": "All day",
+  "Notch_CalendarEmpty": "Nothing scheduled",
+  "Notch_CalendarUnavailable": "Calendar unavailable. Open Calendar or start classic Outlook and try again.",
+  "Notch_CalendarDescription": "Browse the agenda, month and calendar reminders.",
   "Notch_Batteries": "Device batteries",
   "Notch_BatteriesDescription": "Show battery levels and charging status in a dedicated view.",
   "Notch_Cpu": "CPU usage",
@@ -268,7 +277,6 @@
   "Notch_TrafficDescription": "See current download and upload rates and today's total usage.",
   "Notch_TrafficToday": "Today · {0}",
   "Notch_Disk": "Disk",
-  "Notch_DiskFree": "{0} free",
   "Notch_Uptime": "System uptime",
   "Notch_UptimeDescription": "See how long Windows has been running.",
   "Notch_UptimeDays": "{0} d {1} h {2} min",
@@ -290,10 +298,15 @@
   "Notch_ShortcutsEmpty": "Use + to pin an app.",
   "Notch_QuickSettings": "Quick Settings",
   "Notch_QuickSettingsDescription": "Adjust Windows audio, display, wireless and power settings from Notch.",
+  "Notch_ScreenTime": "Screen time",
+  "Notch_ScreenTimeDescription": "Track foreground apps locally for seven days while Notch runs.",
+  "Notch_ScreenApps": "Apps",
+  "Notch_ScreenWeek": "Week",
+  "Notch_ScreenLimit": "Limit",
+  "Notch_ScreenLeft": "{0} left",
   "Notch_NightLight": "Night light",
   "Notch_QuickDoNotDisturb": "Do not disturb",
   "Notch_Mute": "Mute",
-  "Notch_QuickSettingsError": "Windows could not complete the change.",
   "Notch_PinApp": "Add app",
   "Notch_ChooseApp": "Choose an app",
   "Notch_AppListEmpty": "No more apps to add.",
@@ -906,39 +919,7 @@
 
   "Nav_Settings": "Settings",
 
-  "AdvancedTools_MenuItem_WIMUtil": "WIMUtil",
-
   "AdvancedTools_MenuItem_CreateXML": "Create Autounattend XML",
-
-  "Mode_Switcher_Label": "win-optimizer Mode",
-
-  "Mode_Normal": "Normal",
-
-  "Mode_Builder": "Builder",
-
-  "Mode_ConfigReview": "Config Review",
-
-  "Mode_Normal_Tooltip": "Normal mode — changes apply to this PC immediately.",
-
-  "Mode_Builder_Tooltip": "Builder mode — create a config or autounattend file without changing this PC.",
-
-  "Mode_ConfigReview_Tooltip": "Config Review — review an imported config before applying it.",
-
-  "Mode_Switch_Confirmation_Title": "Switch Mode",
-
-  "Mode_Switch_Confirmation": "Switch mode? Your unsaved progress in this mode will be discarded. Nothing was applied to your system.",
-
-  "Tooltip_FilterEnabled": "Windows Version Filter: ON",
-
-  "Tooltip_FilterEnabled_Description": "Click to show settings for all Windows versions",
-
-  "Tooltip_FilterDisabled": "Windows Version Filter: OFF",
-
-  "Tooltip_FilterDisabled_Description": "Showing all settings (incompatible settings marked)",
-
-  "Tooltip_RefreshInstallationStatus": "Refresh installation status",
-
-  "Tooltip_VisitWebsite": "Visit website",
 
   "Tooltip_OpenWebsite": "Visit website",
 
@@ -1076,10 +1057,6 @@
 
   "Button_Export": "Export",
 
-  "Theme_Dark": "win-optimizer Dark",
-
-  "Theme_Light": "win-optimizer Light",
-
   "Theme_System": "System",
 
   "Theme_LightNative": "Light",
@@ -1114,11 +1091,7 @@
 
   "Dialog_ConfirmRemoval": "Confirm Removal",
 
-  "Dialog_ConfirmOperation": "Confirm {0}",
-
   "Dialog_ItemsWillBeRemoved": "These items will be removed.\nDo you want to continue?",
-
-  "Dialog_ItemsWillBeProcessed": "These items will be {0}ed.\nDo you want to continue?",
 
   "Dialog_SaveRemovalScripts": "Save removal scripts to ensure continuous removal",
 
@@ -1131,8 +1104,6 @@
   "Dialog_Update_CurrentVersion": "Current Version:",
 
   "Dialog_Update_LatestVersion": "Latest Version:",
-
-  "Dialog_Update_Footer": "Would you like to download and install the update now?",
 
   "Dialog_Update_Button_InstallNow": "Install Now",
 
@@ -1186,14 +1157,6 @@
 
   "Config_Import_Status_Applying": "Sit back, relax and watch while win-optimizer enhances Windows with your desired settings...",
 
-  "Config_Import_Progress_WindowsApps": "Removing Windows Apps...",
-
-  "Config_Import_Progress_Optimize": "Applying Optimizations...",
-
-  "Config_Import_Progress_Customize": "Applying Customizations...",
-
-  "Config_Import_Progress_Refresh": "Refreshing Windows UI...",
-
   "Config_Import_Status_RestartingExplorer": "Restarting Explorer...",
 
   "Config_Import_Success_Title": "Configuration Applied",
@@ -1204,63 +1167,17 @@
 
   "Config_Import_Error_NoSelection_Title": "No Sections Selected",
 
-  "Loading_CreatingConfigBackup": "Creating configuration backup...",
-
   "Config_Backup_NotFound": "No backup configuration files were found. A backup is automatically created on first app launch.",
 
   "Config_Backup_NotFound_Title": "No Backup Found",
 
   "Config_Backup_Select_Title": "Select Backup File",
 
-  "Review_Mode_Title": "Config Review Mode",
-
-  "Review_Mode_Description": "Review the changes an imported config will make to your system before applying them. This is not a config editor and normal app operation is also disabled here. To apply a config without reviewing, use 'Skip review and apply immediately' in the import window.",
-
-  "Review_Mode_Status_Format": "{0} of {1} reviewed ({2} will be applied)",
-
-  "Review_Mode_Apply_Button": "Apply Config",
-
-  "Builder_Mode_Title": "Builder Mode",
-
-  "Builder_Mode_Description": "Create a win-optimizer config and/or autounattend file based on your selections in the UI, without applying them to your live system. Normal app operation is disabled in this mode.",
-
-  "Builder_Mode_Target_Config": "Config",
-
-  "Builder_Mode_Target_Autounattend": "Autounattend",
-
-  "Builder_Mode_Save_Config": "Save Config",
-
-  "Builder_Mode_Save_Autounattend": "Save autounattend.xml",
-
-  "Builder_Mode_Cancel_Confirmation_Title": "Leave Builder Mode",
-
-  "Builder_Mode_Cancel_Confirmation": "Leave Builder mode? Your selections here will be discarded. Nothing was applied to your system.",
-
-  "Review_Mode_Cancel_Confirmation_Title": "Cancel Config Review",
-
-  "Review_Mode_Cancel_Confirmation": "Are you sure you want to cancel? No changes will be applied.",
-
   "Review_Mode_Diff_Toggle": "Current: {0} → Config: {1}",
 
   "Review_Mode_Select_Action": "Select Uninstall for the checked apps, or uncheck all items to skip apps.",
 
   "Review_Mode_Action_Remove": "Checked apps will be removed when you apply the config",
-
-  "Review_Mode_Skip_Checkbox": "Skip review and apply immediately",
-
-  "Dialog_Mode_DontShowAgain": "Don't show this again",
-
-  "Dialog_BuilderIntro_Title": "Builder Mode",
-
-  "Dialog_BuilderIntro_Message": "Builder Mode lets you create a win-optimizer config or autounattend.xml file from the settings in the UI — without changing anything on this PC. Your current Optimize and Customize settings are already filled in, so those reflect this PC as it is now. Apps aren't included automatically — tick the ones you want under Software & Apps. Nothing here is applied to your live system, and normal app actions are turned off while you're in Builder Mode.\n\n• Choose Config or Autounattend with the toggle on the bar, then Save. You can do both in one session — save a Config, then switch the toggle to Autounattend and save that too.\n\n• Config: your app selections are saved as-is. When you import the config later you choose whether to uninstall or just pre-select each app.\n\n• Autounattend: checked apps under Windows Apps are removed from the Windows image during install (they can't be installed — they're already there).\n\n• External Apps aren't supported in autounattend yet, so that tab is locked while Autounattend is selected.",
-
-  "Dialog_BuilderIntro_Confirm": "Enter Builder Mode",
-
-  "Dialog_ConfigReviewIntro_Title": "Config Review",
-
-  "Dialog_ConfigReviewIntro_Message": "Config Review lets you load a saved win-optimizer config and see exactly what it would change — and approve each change — before anything is applied to this PC. Next you'll choose what to import (your own file, the recommended config, a backup, or Windows defaults), and win-optimizer compares it to your current system. This is a review screen, not a config editor — normal app actions are turned off here.\n\n• Every setting stays visible; the ones the config would change get a prompt to Apply or Don't apply. Use Show Only Changes in the View menu to see just those.\n\n• For apps, tick the ones you want and choose Uninstall — leave none ticked to skip apps.\n\n• Nothing is applied until you press Apply Config.\n\n• Want to skip reviewing? Tick 'Skip review and apply immediately' in the import window to apply right away.",
-
-  "Dialog_ConfigReviewIntro_Confirm": "Continue",
 
   "SoftwareApps_Builder_Banner_WindowsAppsConfig": "These selections are saved to the config for removal when you import.",
 
@@ -1282,17 +1199,11 @@
 
   "Config_Import_Options_CleanStartMenu": "Clean Start Menu",
 
-  "Review_Mode_Status_AllMatch": "All settings already match config",
-
-  "Review_Mode_Status_NoItems": "No configuration items to apply",
-
   "Review_Mode_Action_ThemeWallpaper": "Apply the default {0} wallpaper?",
 
   "Review_Mode_Action_CleanTaskbar": "Clean the taskbar as part of this configuration?",
 
   "Review_Mode_Action_CleanStartMenu": "Clean the start menu as part of this configuration?",
-
-  "Button_OK": "OK",
 
   "Button_Cancel": "Cancel",
 
@@ -1324,8 +1235,6 @@
   "PowerStatus_OnBattery": "On Battery",
 
   "Common_Search_Placeholder": "Type here to search...",
-
-  "Common_NoSearchResults": "No settings found matching your search. Try different keywords.",
 
   "Common_SelectAll": "Select All",
 
@@ -1371,8 +1280,6 @@
 
   "Feature_WindowsTheme_Name": "Windows Theme",
 
-  "SettingGroup_Notifications": "Notifications",
-
   "SettingGroup_Additional_Settings": "Additional Settings",
 
   "SettingGroup_System_Notifications": "System Notifications",
@@ -1391,8 +1298,6 @@
 
   "SettingGroup_Start_Menu": "Start Menu",
 
-  "SettingGroup_Windows_Theme": "Windows Theme",
-
   "SettingGroup_Theme_Mode": "Theme mode",
 
   "SettingGroup_Transparency": "Transparency",
@@ -1400,8 +1305,6 @@
   "SettingGroup_Taskbar_Icons": "Taskbar Icons",
 
   "SettingGroup_Taskbar_Behavior": "Taskbar Behavior",
-
-  "SettingGroup_Taskbar": "Taskbar",
 
   "SettingGroup_Context_Menu": "Context Menu",
 
@@ -1550,10 +1453,6 @@
   "Setting_start-recommended-section_Option_0": "Show",
 
   "Setting_start-recommended-section_Option_1": "Hide",
-
-  "Setting_start-show-all-pins-by-default_Name": "Show all pins by default",
-
-  "Setting_start-show-all-pins-by-default_Description": "Automatically expand to show all pinned apps instead of requiring you to click 'All apps'",
 
   "Setting_start-show-recently-added-apps_Name": "Show recently added apps",
 
@@ -3222,8 +3121,6 @@
 
   "Template_PerformanceDecreasePolicy_Option_2": "Rocket",
 
-  "SettingGroup_Power": "Power",
-
   "SettingGroup_Display": "Display",
 
   "SettingGroup_HardDisk": "Hard Disk",
@@ -3237,8 +3134,6 @@
   "SettingGroup_Sleep": "Sleep",
 
   "SettingGroup_USBsettings": "USB settings",
-
-  "SettingGroup_IntelRGraphicsSettings": "Intel(R) Graphics Settings",
 
   "SettingGroup_PowerButtonsandLid": "Power Buttons and Lid",
 
@@ -3509,10 +3404,6 @@
 
   "ExternalApps_Category_RuntimesDependencies": "Runtimes & Dependencies",
 
-  "Error_WinGetInstallFailed": "Failed to install WinGet. Please check your internet connection.",
-
-  "Error_WinGetNotAvailable": "WinGet is not available on this system.",
-
   "PowerPlan_PowerSaver_Name": "Power Saver",
 
   "PowerPlan_PowerSaver_Description": "Delivers reduced performance which may increase power savings.",
@@ -3579,8 +3470,6 @@
 
   "WIMUtil_SelectOneOption": "Select ONE of the following options:",
 
-  "WIMUtil_GenerateWinOptimizerXML": "Generate and Add win-optimizer XML",
-
   "WIMUtil_ButtonGenerate": "Generate",
 
   "WIMUtil_GenerateXMLFiles": "Generate XML Files:",
@@ -3588,16 +3477,6 @@
   "WIMUtil_ButtonSchneegans": "Schneegans XML",
 
   "WIMUtil_ButtonCreateISO": "Create ISO",
-
-  "WIMUtil_Locked_Title": "Complete Previous Step First",
-
-  "WIMUtil_Locked_Message": "You need to extract a Windows ISO ",
-
-  "WIMUtil_Locked_Step1": "(Step 1)",
-
-  "WIMUtil_Locked_BeforeAccess": " before you can access this step.",
-
-  "WIMUtil_Locked_ButtonGoToStep1": "Go to Step 1",
 
   "WIMUtil_Step1_Title": "Select Windows ISO",
 
@@ -3690,8 +3569,6 @@
 
   "WIMUtil_Status_ReadyToCreateIso": "Ready to Create ISO",
 
-  "WIMUtil_Label_DefaultPath": "Default path",
-
   "WIMUtil_Label_Using": "Using",
 
   "WIMUtil_Label_Current": "Current",
@@ -3711,12 +3588,6 @@
   "WIMUtil_Label_Detecting": "Detecting image format...",
 
   "WIMUtil_Label_NoImageDetected": "No image file detected",
-
-  "WIMUtil_Label_FormatDetected": "Format detected: {0}, {1} editions, {2} GB",
-
-  "WIMUtil_Label_PerfNote_Wim": "Creates smaller ISO but slower Windows installation",
-
-  "WIMUtil_Label_PerfNote_Esd": "Creates larger ISO but faster Windows installation",
 
   "WIMUtil_Label_SelectExtracted": "Select a folder containing already extracted Windows ISO files",
 
@@ -3827,17 +3698,7 @@
 
 
 
-  "Filter_Dialog_Title": "Windows Version Filter",
-
-  "Filter_Dialog_Message": "This filter controls which settings are visible in win-optimizer and included in export operations:\n\n• Filter ON (Default):\n  - Shows only settings compatible with your Windows version\n  - Exports settings for your Windows version only\n\n• Filter OFF:\n  - Shows ALL settings (Windows 10 + 11)\n  - Exports cross-version settings (for both Windows 10 + 11)\n\nUse this when creating win-optimizer config or autounattend.xml files that need to work across different Windows versions or if you need to toggle a setting that is related to the other Windows version.\n\nDo you want to toggle the filter?",
-
-  "Filter_Dialog_Checkbox": "Don't show this message again",
-
-  "Filter_Dialog_Button_Toggle": "Toggle Filter",
-
   "Config_Unsupported_Title": "Unsupported Configuration Version",
-
-  "Config_Unsupported_Header": "Configuration Import Failed",
 
   "Config_Unsupported_Message": "This configuration file (version {0}) is not compatible with the current version of win-optimizer.\n\nWhy is this happening?\nwin-optimizer has moved to a more robust configuration format to provide better functionality and reliability.\n\nWhat should you do?\n• Configure win-optimizer with your preferred settings manually\n• Export a new configuration file\n• This new file will work with current and future versions of win-optimizer\n\nWe apologize for the inconvenience. Going forward, configuration files will remain compatible across versions.",
 
@@ -3852,18 +3713,6 @@
   "Card_Pill_Warning": "Warning",
 
   "Card_Pill_InstabilityWarning_Tooltip": "Removing this item may cause system instability. Proceed with caution.",
-
-  "Status_Initializing": "Initializing...",
-
-  "Status_PleaseWait": "Please wait while the application loads...",
-
-  "Status_DiscoveringApps": "Discovering available applications...",
-
-  "Status_IdentifyingApps": "Identifying Windows applications...",
-
-  "Status_VerifyingApps": "Verifying which applications are installed...",
-
-  "Status_SortingApps": "Sorting applications for display...",
 
   "Common_RestartRequired": "System restart required for changes to take effect",
 
@@ -3881,76 +3730,12 @@
 
   "Dialog_Success": "Success",
 
-  "Dialog_ValidationComplete": "Validation Complete",
-
-  "Dialog_InvalidDirectory": "Invalid Directory",
-
-  "Dialog_ExtractionComplete": "Extraction Complete",
-
-  "Dialog_ExtractionFailed": "Extraction Failed",
-
-  "Dialog_ExtractionError": "Extraction Error",
-
-  "Dialog_InsufficientSpace": "Insufficient Disk Space",
-
   "Dialog_GenerateXml": "Generate Autounattend XML",
 
   "Dialog_XmlGenError": "Generation Error",
 
-  "Dialog_XmlAddFailed": "Addition Failed",
-
-
-  "Dialog_XmlInvalid": "Invalid XML",
-
-  "Dialog_XmlSelectError": "Selection Error",
-
-  "Dialog_ExtractDrivers": "Extract System Drivers",
-
-  "Dialog_DriversSuccess": "Drivers Extracted Successfully",
 
   "Dialog_NoDrivers": "No Drivers Found",
-
-  "Dialog_DriverError": "Driver Extraction Error",
-
-  "Dialog_InvalidFolder": "Invalid Folder",
-
-  "Dialog_EmptyFolder": "Empty Folder",
-
-  "Dialog_DriversAdded": "Drivers Added Successfully",
-
-  "Dialog_DriverAddError": "Driver Addition Error",
-
-  "Dialog_AdkComplete": "Installation Complete",
-
-  "Dialog_AdkFailed": "Installation Failed",
-
-  "Dialog_AdkError": "Installation Error",
-
-  "Dialog_OscdimgRequired": "oscdimg.exe Required",
-
-  "Dialog_OutputRequired": "Output Location Required",
-
-  "Dialog_IsoCreated": "ISO Created Successfully",
-
-  "Dialog_IsoCreationFailed": "ISO Creation Failed",
-
-  "Dialog_IsoCreationError": "ISO Creation Error",
-
-  "Dialog_StepNotAvailable": "Step Not Available",
-
-  "Dialog_ConversionSuccess": "Conversion Successful",
-
-  "Dialog_ConversionFailed": "Conversion Failed",
-
-  "Dialog_ConversionError": "Conversion Error",
-
-  "Dialog_ConvertToWim": "Convert ESD to WIM",
-
-  "Dialog_ConvertToEsd": "Convert WIM to ESD",
-
-  "Dialog_InvalidFilename": "Invalid Filename",
-
-  "Dialog_XmlGenSuccess": "XML Generated Successfully",
 
   "WIMUtil_Msg_ValidationComplete": "The selected directory contains valid Windows ISO files. You can proceed to the next step.",
 
@@ -3963,8 +3748,6 @@
   "WIMUtil_Msg_InsufficientSpace": "There is not enough space on drive {0} to extract the ISO.\n\nRequired: {1} GB\nAvailable: {2} GB\nNeeded: {3} GB more\n\nPlease free up space or select another location with more free space.",
 
   "WIMUtil_Msg_InsufficientSpace_Create": "There is not enough space on drive {0} to create the ISO.\n\nRequired: {1} GB\nAvailable: {2} GB\nNeeded: {3} GB more\n\nPlease free up space or select another location with more free space.",
-
-  "WIMUtil_Msg_InsufficientSpace_Convert": "There is not enough space on drive {0} to convert the image.\n\nRequired: {1} GB\nAvailable: {2} GB\nNeeded: {3} GB more\n\nPlease free up space or select a different location.",
 
   "WIMUtil_Msg_ExtractionError": "An error occurred: {0}",
 
@@ -4014,8 +3797,6 @@
 
   "WIMUtil_Msg_IsoCreationError": "An error occurred: {0}",
 
-  "WIMUtil_Msg_StepNotAvailable": "Please complete Step 1 (Select Windows ISO) before accessing this step.",
-
   "WIMUtil_Msg_ConvertConfirm_Esd": "Convert to ESD format?\n\n✓ Smaller ISO size (save ~{0} GB)\n✗ Slower Windows installation\n\nThis process will take 10-20 minutes.\n\nContinue?",
 
   "WIMUtil_Msg_ConvertConfirm_Wim": "Convert to WIM format?\n\n✓ Faster Windows installation\n✗ Larger ISO size (needs ~{0} GB more space)\n\nThis process will take 10-20 minutes.\n\nContinue?",
@@ -4029,8 +3810,6 @@
   "WIMUtil_FileDialog_SelectIso": "Select Windows ISO File",
 
   "WIMUtil_FileDialog_SelectXml": "Select autounattend.xml File",
-
-  "WIMUtil_FileDialog_SelectOutput": "Select Output Location for New ISO",
 
   "WIMUtil_FolderDialog_SelectExtracted": "Select folder with extracted ISO contents",
 
@@ -4137,8 +3916,6 @@
   "Progress_IsoCreationFailed": "ISO creation failed",
 
 
-  "Progress_CheckingRestorePoint": "Checking system restore point...",
-
   "Progress_CheckingRestoreStatus": "Checking System Restore status...",
 
   "Progress_EnablingRestore": "Enabling System Restore...",
@@ -4150,8 +3927,6 @@
   "Progress_WaitForInitialLoad": "Please wait for initial load to complete",
 
   "Progress_RefreshingStatus": "Refreshing installation status...",
-
-  "Progress_SelectionsCleared": "All selections cleared",
 
   "Progress_ConvertingFormat": "Converting {0} to {1}...",
 
@@ -4185,31 +3960,9 @@
 
   "Progress_WinGet_ProvisioningExisting": "Provisioning existing WinGet package...",
 
-  "Progress_WinGet_InstallFailed": "Failed to install WinGet",
-
-  "Progress_WinGet_VerifyingInstallation": "Verifying WinGet installation...",
-
-  "Progress_WinGet_WaitingForRegistration": "Waiting for WinGet COM registration...",
-
-  "Progress_WinGet_VerificationFailed": "WinGet installation verification failed",
-
   "Progress_WinGet_InstalledSuccessfully": "WinGet installed successfully",
 
-  "Progress_WinGet_InstallError": "Error installing WinGet: {0}",
-
-  "Progress_WinGet_CheckingUpdates": "Checking for WinGet updates...",
-
-  "Progress_WinGet_Updating": "Updating WinGet...",
-
-  "Progress_WinGet_UpdateSuccess": "WinGet updated successfully",
-
-  "Progress_WinGet_AlreadyUpToDate": "WinGet is already up to date",
-
-  "Progress_WinGet_Ready": "WinGet is ready",
-
   "Progress_Uninstalling": "Uninstalling {0}...",
-
-  "Progress_Finalizing": "Finalizing...",
 
   "Progress_Processing": "Processing {0}...",
 
@@ -4221,21 +3974,11 @@
 
   "Progress_WinGet_InstallCancelled": "Installation cancelled",
 
-  "Progress_WinGet_OpeningDismSession": "Opening DISM session...",
-
   "Progress_WinGet_Provisioning": "Provisioning WinGet package...",
 
   "Progress_WinGet_ProvisionedSuccessfully": "WinGet provisioned successfully",
 
   "Progress_WinGet_Error_UninstallBlockedByPolicy": "Uninstallation of '{0}' is blocked by system policy.",
-
-  "Progress_WinGet_Error_UninstallCatalogError": "Catalog error while uninstalling '{0}'.",
-
-  "Progress_WinGet_Error_UninstallInternalError": "Internal error while uninstalling '{0}'.",
-
-  "Progress_WinGet_Error_UninstallInvalidOptions": "Invalid options specified for uninstalling '{0}'.",
-
-  "Progress_WinGet_Error_UninstallError": "Uninstallation error for '{0}'. Error code: {1}",
 
   "Progress_WinGet_Error_UninstallFailed": "Uninstallation failed for '{0}'. Status: {1}",
 
@@ -4249,15 +3992,9 @@
 
   "Progress_ImageFileDeletionFailed": "Failed to delete image file",
 
-  "Dialog_DeleteImg": "Delete Image File",
-
-  "WIMUtil_Msg_DeleteImgConfirm": "Are you sure you want to delete the existing image file?",
-
   "Setting_CrossGroupWarning_Header": "This setting also controls:",
 
   "ServiceOption_DisabledRecommended": "Disabled (Recommended)",
-
-  "ServiceOption_AutomaticRecommended": "Automatic (Recommended)",
 
   "ServiceOption_Disabled": "Disabled",
 
@@ -4291,8 +4028,6 @@
 
   "Loading_InitializingSettings": "Initializing settings...",
 
-  "Loading_CheckingSystemProtection": "Checking system protection...",
-
 
 
   "Loading_PreparingApp": "Loading apps and checking installation status...",
@@ -4320,12 +4055,6 @@
   "InfoBadge_Custom_Tooltip": "Your current value doesn't match any of the known options — likely set by another tool or a manual edit.",
 
   "InfoBadge_Preference_Tooltip": "Personal preference — win-optimizer may suggest a value, but there's no objectively correct answer. Choose whatever fits you.",
-
-  "InfoBadge_ComboBox_Recommended_Tooltip": "Recommended",
-
-  "InfoBadge_ComboBox_WindowsDefault_Tooltip": "Windows Default",
-
-  "InfoBadge_ComboBox_RecommendedAlsoDefault_Tooltip": "Recommended (also Windows default)",
 
   "InfoBadge_Numeric_SetToRecommended_Tooltip": "Set to Recommended ({0})",
 
@@ -4371,8 +4100,6 @@
 
   "TechnicalDetails_RegContent_OnDisable": "On Disable",
 
-  "TechnicalDetails_Copy": "Copy",
-
   "TechnicalDetails_State_Enabled": "Enabled",
 
   "TechnicalDetails_State_Disabled": "Disabled",
@@ -4385,12 +4112,6 @@
 
   "TechnicalDetails_PowerCfg_Setting": "Setting",
 
-  "Accessibility_NavigationLandmark": "Navigation",
-
-  "Accessibility_ToggleTechnicalDetails": "Toggle Technical Details",
-
-  "Accessibility_ImportInProgress": "Import in progress",
-
   "Accessibility_GeneratingXml": "Generating XML",
 
   "Accessibility_GenerationComplete": "XML generation complete",
@@ -4400,16 +4121,6 @@
   "Accessibility_Complete": "complete",
 
   "Accessibility_Failed": "failed",
-
-  "Accessibility_TableView": "Table View",
-
-  "Accessibility_CardView": "Card View",
-
-  "Accessibility_ProgressUpdate": "Progress update",
-
-  "Accessibility_ToggleNavigation": "Toggle Navigation",
-
-  "Accessibility_ApplyingSetting": "Applying setting",
 
   "Accessibility_Selected": "Selected",
 
@@ -4708,7 +4419,7 @@
 
   "Cleaner_Shortcuts_Description": "Broken desktop and Start menu links",
 
-  "Cleaner_RegistryDefrag_Description": "Compact registry hives on the next restart",
+  "Cleaner_RegistryDefrag_Description": "Compact registry hives in Windows",
 
   "Cleaner_Registry_Description": "Review invalid registry references",
 
@@ -4835,7 +4546,6 @@
   "Cleaner_Registry_Firewall": "Firewall settings (diagnostics)",
 
 
-  "Cleaner_RegistryDefragScheduled": "Awaiting restart",
   "Cleaner_RegistryDefragNoSavings": "No significant space savings",
   "Cleaner_RegistryDefragAnalysisOnly": "Analysis only",
 
@@ -4857,7 +4567,8 @@
 
   "Cleaner_BackupOff": "Cleanup backup: disabled.",
 
-  "Cleaner_RegistryDefragConfirmation": "After applying, restart Windows to compact the selected registry hives before Windows loads. Backups are created and verified automatically.",
+  "Cleaner_HiveRestartWarning": "At restart Windows will replace the active hives below with a snapshot taken now. Later changes, including changes during shutdown, may be lost. Recovery is manual. Close other apps and restart immediately after applying. Continue?",
+  "Cleaner_RegistryDefragConfirmation": "Prepare registry compaction and back up the selected hives? Recovery from the backup is manual.",
 
   "Cleaner_Discovering": "Building the inventory",
 

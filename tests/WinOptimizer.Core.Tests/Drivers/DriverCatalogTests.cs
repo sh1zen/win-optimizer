@@ -9,6 +9,39 @@ namespace WinOptimizer.Core.Tests.Drivers;
 
 public sealed class DriverCatalogTests
 {
+    [Theory]
+    [InlineData("LENOVO", "ThinkPad", true)]
+    [InlineData("Lenovo", "LENOVO_MT_21AA", true)]
+    [InlineData("Board Vendor", "BOARD-A", true)]
+    [InlineData("Lenovo", "BOARD-A", false)]
+    [InlineData("Board Vendor", "ThinkPad", false)]
+    [InlineData("Board Vendor", "LENOVO_MT_21AA", false)]
+    [InlineData("Board Vendor", "MT_21AA", false)]
+    [InlineData("", "BOARD-A", true)]
+    [InlineData("Board Vendor", "", true)]
+    public void ManufacturerAndModelMustBelongToTheSameIdentity(string make, string model, bool expected)
+    {
+        var system = new DriverSystemContext
+        {
+            Manufacturer = "Lenovo", Model = "ThinkPad", Sku = "LENOVO_MT_21AA",
+            BoardManufacturer = "Board Vendor", BoardProduct = "Board-A"
+        };
+        Assert.Equal(expected, DriverCatalogMatching.Targets(new(Oem: make, Model: model), system));
+    }
+
+    [Theory]
+    [InlineData("Windows 11", 19045, false)]
+    [InlineData("Windows 11", 22000, true)]
+    [InlineData("Windows 10", 19045, true)]
+    [InlineData("Windows 10", 26100, false)]
+    [InlineData("Windows 10/11", 26100, true)]
+    public void TextualWindowsReleaseAndBuildRangeMustBothMatch(string os, int build, bool expected)
+    {
+        var system = new DriverSystemContext { Major = 10, Build = build, ProductType = 1 };
+        Assert.Equal(expected, DriverCatalogMatching.Targets(new(Os: os), system));
+        Assert.False(DriverCatalogMatching.Targets(new(Os: os, MinBuild: build + 1), system));
+    }
+
     private const string BaseId = "PCI\\VEN_10DE&DEV_2684";
     private const string Subsystem = BaseId + "&SUBSYS_51001462";
     private static readonly DriverDevice Device = new("device", "GPU", "Display", "gpu.inf", true, "31.0.0.0", [Subsystem, BaseId])
@@ -34,6 +67,17 @@ public sealed class DriverCatalogTests
                 Verification = components.Length == 0 ? DriverVerification.Metadata : DriverVerification.Verified, ContentSha256 = hashes ?? []
             }
         };
+
+    [Fact]
+    public void CatalogUsesLenovoMachineTypeWithoutMatchingOtherVariants()
+    {
+        var target = new DriverTarget("X64", 22000, null, "LENOVO", "MT_21AA");
+        var system = Inventory.System with { Manufacturer = "Lenovo", Model = "21AA0012UK" };
+        Assert.True(DriverCatalogMatching.Targets(target, system));
+        Assert.True(DriverCatalogMatching.Targets(target, system with { Model = "ThinkPad", Sku = "LENOVO_MT_21AA_BU_Think" }));
+        Assert.False(DriverCatalogMatching.Targets(target, system with { Sku = "LENOVO_MT_21AB_BU_Think" }));
+        Assert.False(DriverCatalogMatching.Targets(target, system with { Manufacturer = "Other" }));
+    }
 
     [Fact]
     public void SourceClaimsAndPackageVersionDoNotEstablishCompatibilityOrWhql()
@@ -208,6 +252,116 @@ public sealed class DriverCatalogTests
         Assert.Equal(2, report.ExcludedUpdates);
         Assert.Equal(DriverSourceState.Success, Assert.Single(report.Sources).State);
         Assert.Empty(report.Notices);
+    }
+
+    [Fact]
+    public void PendingListingsRequirePresentHardwareExceptForModelSpecificBiosNotices()
+    {
+        var pc = Inventory with { Devices = [Device, Device with { InstanceId = "old", Present = false, HardwareIds = [@"PCI\OLD"] }] };
+        var listing = Candidate("bios", DriverSources.Acer);
+        var bios = listing with { Title = "System BIOS", Catalog = listing.Catalog! with
+        {
+            Target = new(Oem: "Test OEM", Model: "Test PC"), ListedHardwareIds = [], Family = "BIOS"
+        } };
+        var variant = bios with { Title = "Wireless", Catalog = bios.Catalog! with { Family = "Network" } };
+        var unrelated = bios with { Catalog = bios.Catalog! with { Target = new(Oem: "Test OEM", Model: "Other") } };
+        var old = Candidate("old", DriverSources.WindowsUpdate);
+        old = old with { Catalog = old.Catalog! with { ListedHardwareIds = [@"PCI\OLD"] } };
+        var native = Candidate("present", DriverSources.WindowsUpdate);
+        var (rows, offers) = DriverCatalogMatching.PendingCandidates(
+            [bios, variant, unrelated, bios with { HardwareId = @"PCI\OLD" }, old, native with { ClassName = "Net" }, native], pc, default);
+        Assert.Equal(2, offers);
+        Assert.Equal([bios, native], rows.Select(row => row.Update));
+    }
+
+    [Fact]
+    public void PendingListingsGroupByNameVersionAndSizeAfterSelectingNewestDeviceRelease()
+    {
+        DriverUpdate Listing(string id, string version, long size)
+        {
+            var update = Candidate(id, DriverSources.MicrosoftCatalog, branch: "");
+            var url = new Uri($"https://catalog.s.download.windowsupdate.com/drivers/{id}.cab");
+            return update with
+            {
+                Title = $"Intel net Driver Update ({version})", SizeBytes = size,
+                Catalog = update.Catalog! with
+                {
+                    PackageVersion = version, Payloads = [new(url, [])],
+                    References = [update.Catalog.References[0] with { Payloads = [url] }]
+                }
+            };
+        }
+
+        var first = Listing("one", "24.80.0.2", 35000000);
+        var alias = Listing("two", "24.80.0.2", 35000000) with { Date = "2026-09-15", Title = "INTEL NET DRIVER UPDATE (24.80.0.2)" };
+        var otherSize = Listing("larger", "24.80.0.2", 35000001);
+        var older = Listing("old", "24.9.0.7", 28000000) with { Date = "2026-12-31" };
+        var otherName = Listing("other", "24.80.0.2", 35000000) with { Title = "Intel Bluetooth" };
+        var (rows, offers) = DriverCatalogMatching.PendingCandidates([older, first, alias, otherSize, otherName], Inventory, default);
+        Assert.Equal(5, offers);
+        Assert.Equal(["one", "larger", "other"], rows.Select(row => row.Update.Id));
+        Assert.Equal(["one", "two"], rows[0].Update.Catalog!.References.Select(reference => reference.Id));
+        Assert.Same(first.Catalog!.Payloads, rows[0].Update.Catalog!.Payloads);
+    }
+
+    [Fact]
+    public void UefiListingsCompareAgainstTheFirmwareDeviceAndKeepNewerOffers()
+    {
+        const string id = @"UEFI\RES_{11111111-2222-3333-4444-555555555555}";
+        var device = Device with { ClassName = "Firmware", Version = "5.43.1.17", HardwareIds = [id] };
+        var inventory = Inventory with { Devices = [device], System = Inventory.System with { BiosVersion = "V1.17" } };
+        var entry = Candidate("firmware", DriverSources.MicrosoftCatalog);
+        foreach (var release in new[] { "5.43.1.16", "5.43.1.17", "5.43.1.18" })
+        {
+            var update = entry with { Catalog = entry.Catalog! with { ListedHardwareIds = [id], PackageVersion = release } };
+            var (rows, _) = DriverCatalogMatching.PendingCandidates([update], inventory, default);
+            Assert.Equal(release == "5.43.1.18" ? 1 : 0, rows.Length);
+        }
+    }
+
+    [Fact]
+    public void MicrosoftLegacyTitlesUseTheExplicitReleaseWhenTheVersionColumnIsUnavailable()
+    {
+        DriverUpdate Listing(string id, string name, string version)
+        {
+            var update = Candidate(id, DriverSources.MicrosoftCatalog, branch: "");
+            return update with { Title = name, SizeBytes = 5000, Catalog = update.Catalog! with { PackageVersion = version } };
+        }
+        var current = Listing("current", "Vendor Bluetooth Driver Update (24.10.0.2)", "24.10.0.2");
+        var alias = Listing("legacy", "Vendor - Bluetooth - 24.10.0.2", "n/a");
+        var older = Listing("old", "Vendor - Bluetooth - 24.9.0.9", "24.9.0.9");
+        var different = Listing("net", "Vendor - net - 24.9.0.9", "n/a");
+        var (rows, offers) = DriverCatalogMatching.PendingCandidates([current, alias, older, different], Inventory, default);
+        Assert.Equal(4, offers);
+        Assert.Equal(["current", "net"], rows.Select(row => row.Update.Id));
+        Assert.Equal(2, rows[0].Update.Catalog!.References.Length);
+        Assert.Equal("24.9.0.9", rows[1].Update.Catalog!.PackageVersion);
+        Assert.Empty(rows[1].Update.Version);
+    }
+
+    [Fact]
+    public void PendingLicensedDriversKeepHighestApplicableVersionPerChannel()
+    {
+        static DriverUpdate Release(string version, string channel)
+        {
+            var update = Candidate(version, branch: channel);
+            return update with
+            {
+                Title = "NVIDIA Studio Driver", SizeBytes = 1L << 30,
+                Catalog = update.Catalog! with { PackageVersion = version, LicenseRequired = true,
+                    Verification = DriverVerification.LicenseRequired }
+            };
+        }
+
+        var incompatible = Release("622.01", "Studio");
+        incompatible = incompatible with { Catalog = incompatible.Catalog! with { Target = new("Arm64") } };
+        var (rows, offers) = DriverCatalogMatching.PendingCandidates(
+            [Release("621.40", "Studio · R620"), Release("621.47", "Studio · R621"), Release("621.14", "Studio · R621"),
+                Release("620.10", "Game Ready"), incompatible], Inventory, default);
+        Assert.Equal(4, offers);
+        Assert.Equal(["621.47", "620.10"], rows.Select(row => row.Update.Id));
+        Assert.True(rows[0].Update.Catalog!.LicenseRequired);
+        Assert.Equal("621.47", Assert.Single(rows[0].Update.Catalog!.References).Id);
     }
 
     [Fact]

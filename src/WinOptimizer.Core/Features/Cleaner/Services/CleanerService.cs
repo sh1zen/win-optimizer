@@ -82,52 +82,28 @@ public sealed class CleanerService(ICleanerBackend backend, ICleanerBackupServic
             List<string> errors = [];
             List<CleanerItemResult> outcomes = [];
             var cancelled = false;
-            foreach (var stage in ids.Select(id => _findings[id]).GroupBy(item => Stage(item.Area)).OrderBy(group => group.Key))
+            foreach (var item in ids.Select(id => _findings[id]).OrderBy(item => Stage(item.Area)))
             {
-                if (stage.First().Area == CleanerArea.RegistryDefrag)
-                {
-                    // One maintenance boot covers the entire registry selection.
-                    var hives = stage.ToArray();
-                    await ApplyBatchAsync(hives, () => backend.ScheduleRegistryDefragAsync(
-                        hives.Select(item => (CleanerHiveTarget)item.Target).ToArray(), ct)).ConfigureAwait(false);
-                }
-                else
-                {
-                    foreach (var item in stage)
-                    {
-                        await ApplyBatchAsync([item], () => backend.CleanAsync(item, _options, ct)).ConfigureAwait(false);
-                        if (cancelled) break;
-                    }
-                }
-                if (cancelled) break;
-            }
-            return new(completed, errors.AsReadOnly()) { Items = outcomes.AsReadOnly(), IsCancelled = cancelled };
-
-            async Task ApplyBatchAsync(CleanerFinding[] batch, Func<Task> apply)
-            {
-                if (ct.IsCancellationRequested) { cancelled = true; return; }
-                var label = batch[0].Detail;
-                progress?.Report(new(label, outcomes.Count, ids.Length));
-                // Consume before execution, including cancellation and partial external failures.
-                foreach (var item in batch) _findings.Remove(item.Id);
+                if (ct.IsCancellationRequested) { cancelled = true; break; }
+                progress?.Report(new(item.Detail, outcomes.Count, ids.Length));
+                _findings.Remove(item.Id);
                 try
                 {
-                    await apply().ConfigureAwait(false);
-                    foreach (var item in batch)
-                    {
-                        var outcome = new CleanerItemResult(item, null);
-                        outcomes.Add(outcome);
-                        if (!outcome.Scheduled) completed++;
-                    }
+                    await backend.CleanAsync(item, _options, ct).ConfigureAwait(false);
+                    var outcome = new CleanerItemResult(item, null);
+                    outcomes.Add(outcome);
+                    if (!outcome.PendingRestart) completed++;
                 }
-                catch (OperationCanceledException) { cancelled = true; return; }
+                catch (OperationCanceledException) { cancelled = true; break; }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException or System.ComponentModel.Win32Exception)
                 {
-                    errors.Add($"{label}: {ex.Message}");
-                    foreach (var item in batch) outcomes.Add(new(item, $"{item.Detail}: {ex.Message}"));
+                    var error = $"{item.Detail}: {ex.Message}";
+                    errors.Add(error);
+                    outcomes.Add(new(item, error));
                 }
-                progress?.Report(new(label, outcomes.Count, ids.Length));
+                progress?.Report(new(item.Detail, outcomes.Count, ids.Length));
             }
+            return new(completed, errors.AsReadOnly()) { Items = outcomes.AsReadOnly(), IsCancelled = cancelled };
         }
         finally { _gate.Release(); }
     }

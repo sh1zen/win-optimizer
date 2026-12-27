@@ -9,6 +9,45 @@ namespace WinOptimizer.Infrastructure.Tests.Extensions;
 public sealed class HardwareMonitorSensorsTests
 {
     [Fact]
+    public void EngineLoadExcludesMemoryBusAndDiskCapacity()
+    {
+        var gpu = Hardware("Graphics", HardwareType.GpuNvidia,
+            [Sensor("GPU Core", SensorType.Load, 41), Sensor("D3D 3D", SensorType.Load, 52),
+             Sensor("GPU Memory", SensorType.Load, 92), Sensor("GPU Memory Controller", SensorType.Load, 97),
+             Sensor("GPU Bus", SensorType.Load, 99), Sensor("VRAM", SensorType.Load, 100)]);
+        var disk = Hardware("SSD", HardwareType.Storage, [Sensor("Used Space", SensorType.Load, 80)]);
+        using var reader = new HardwareMonitorSensors(() => new FakeSession { Hardware = [gpu.Object, disk.Object] });
+        var metrics = reader.Read(default, []).Metrics;
+        Assert.All(metrics, metric => Assert.Equal(SystemMonitorMetricKind.GpuUsage, metric.Kind));
+        Assert.Equal(new double[] { 41, 52 }, metrics.Select(metric => metric.Value));
+    }
+
+    [Fact]
+    public void DiskCountersFillOnlyMissingSeriesAndKeepIdleDisks()
+    {
+        SystemMonitorMetric existing = new(SystemMonitorMetricKind.StorageActivity, "SSD", 23);
+        var metrics = WindowsSystemMonitorProbe.SupplementStorage([existing], _ =>
+            [new("_Total", 400, 55), new("0 C:", 400, 55), new("1 D:", 0, 100), new("2", null, null)], default, []);
+        Assert.Equal(new double[] { 23, 400, 0 }, metrics.Select(metric => metric.Value));
+        Assert.Same(metrics, WindowsSystemMonitorProbe.SupplementStorage(metrics, _ => throw new InvalidOperationException(), default, []));
+        var activity = WindowsSystemMonitorProbe.SupplementStorage([], _ =>
+            [new("0", null, 55), new("1", ulong.MaxValue, 101)], default, []);
+        Assert.Equal(45, Assert.Single(activity).Value);
+    }
+
+    [Fact]
+    public void DiskCounterFailurePreservesOtherSensorsAndCancellationPropagates()
+    {
+        SystemMonitorMetric existing = new(SystemMonitorMetricKind.GpuUsage, "GPU", 23);
+        List<string> notices = [];
+        Assert.Equal(existing, Assert.Single(WindowsSystemMonitorProbe.SupplementStorage([existing],
+            _ => throw new UnauthorizedAccessException(), default, notices)));
+        Assert.Single(notices);
+        Assert.Throws<OperationCanceledException>(() => WindowsSystemMonitorProbe.SupplementStorage([],
+            _ => [], new CancellationToken(true), notices));
+    }
+
+    [Fact]
     public async Task ClosingOneMonitorWaitsForAnotherMonitorsNativeUpdate()
     {
         using var entered = new ManualResetEventSlim();
@@ -44,7 +83,8 @@ public sealed class HardwareMonitorSensorsTests
         var gpu = Hardware("Graphics", HardwareType.GpuNvidia, [Sensor("Core", SensorType.Temperature, 55)]);
         var session = new FakeSession { HasLowLevelAccess = true, Hardware = [gpu.Object] };
         using var sensors = new HardwareMonitorSensors(() => session);
-        var monitor = new WindowsSystemMonitorService(new WindowsSystemMonitorProbe(sensors));
+        var monitor = new WindowsSystemMonitorService(new WindowsSystemMonitorProbe(sensors,
+            new WindowsSystemMonitorProbe.SensorQueries(_ => new DashboardQuery())));
 
         var sample = await monitor.ReadAsync(default);
 
@@ -182,6 +222,19 @@ public sealed class HardwareMonitorSensorsTests
         sensor.SetupGet(s => s.SensorType).Returns(type);
         sensor.SetupGet(s => s.Value).Returns(value);
         return sensor.Object;
+    }
+
+    private sealed class DashboardQuery : WindowsSystemMonitorProbe.ISensorQuery
+    {
+        public (IReadOnlyList<SystemMonitorSensor> Temperatures, IReadOnlyList<SystemMonitorSensor> Fans) Read(
+            CancellationToken token, List<string> notices, bool needCpu, bool needFans)
+        {
+            Assert.True(needCpu);
+            Assert.False(needFans);
+            return ([], []);
+        }
+
+        public void Dispose() { }
     }
 
     private sealed class FakeSession : IHardwareMonitorSession

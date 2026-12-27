@@ -1,5 +1,3 @@
-using System;
-
 namespace WinOptimizer.Core.Features.Common.Events;
 
 public class PowerPlanChangedEvent : IDomainEvent

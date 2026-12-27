@@ -22,8 +22,16 @@ public sealed class WindowsDesktopApplications : IDesktopApplications
         Task.Run(() => Read(cancellationToken), cancellationToken);
 
     public Task<SoftwareBitmap?> ReadIconAsync(string target, CancellationToken cancellationToken) =>
-        IsTarget(target) ? WindowsPreviewIcon.ReadShellItemAsync(target, cancellationToken) :
-            throw new ArgumentException("A Windows AppsFolder item is required.", nameof(target));
+        IsTarget(target) || (target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && Path.IsPathFullyQualified(target)
+            && !target.StartsWith(@"\\", StringComparison.Ordinal) && TargetFor(target) is not null)
+            ? WindowsPreviewIcon.ReadShellItemAsync(target, cancellationToken)
+            : throw new ArgumentException("A Windows AppsFolder item or local executable is required.", nameof(target));
+
+    public static string? TargetFor(string? id)
+    {
+        var target = Prefix + id;
+        return IsTarget(target) ? target : null;
+    }
 
     /// <summary>Accepts a single AppsFolder item ID or the absolute local path used as its ID.</summary>
     public static bool IsTarget(string? target)
@@ -58,8 +66,7 @@ public sealed class WindowsDesktopApplications : IDesktopApplications
                 {
                     string? name = ((dynamic)item).Name;
                     string? id = ((dynamic)item).Path;
-                    var target = Prefix + id;
-                    if (!string.IsNullOrWhiteSpace(name) && IsTarget(target))
+                    if (!string.IsNullOrWhiteSpace(name) && TargetFor(id) is { } target)
                         apps.TryAdd(target, new DesktopApplication(target, name));
                 }
                 finally { Release(item); }

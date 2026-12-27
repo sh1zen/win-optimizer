@@ -83,6 +83,7 @@ public sealed class ExtensionApplicationLifetimeTests
         public void ApplyModules(NotchModule modules) { }
         public void ApplyContent(NotchContent content) { }
         public void ApplyPlacement(NotchPlacement placement) { }
+        public void RefreshBackdrop() { }
         public Task StopReadingsAsync() => ReadingsStopped;
         public void Show() { }
         public void Close() { CloseCount++; WindowClosed?.Invoke(this, EventArgs.Empty); }

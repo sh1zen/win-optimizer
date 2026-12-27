@@ -165,6 +165,9 @@ mode and invokes normal configuration execution. Failed/cancelled exports retain
 `BuildVersionGate` owns Windows setting compatibility and message tokens, shared by
 import checking, filtering, catalogue decoration and feature recommendations.
 `ConfigActionSelection` owns action-only sections for direct/reviewed imports.
+`ConfigReviewOrchestrationService` selects sections as it filters approved items.
+`ConfigImportBatch` manages the overlay, import flags and change history batch
+for direct and reviewed imports.
 The executor translates approved Taskbar and Start Menu cleanup into a single
 action per feature. The settings bridge handles the results of imported writes and
 routes wallpaper-only requests through the theme handler using the current theme.
@@ -207,7 +210,10 @@ Its atomic field-update operation owns read/merge/write synchronization;
 `WindowSizeManager` submits only its five placement fields.
 
 Optimize/Customize share `SectionPageView`, `BaseSettingsFeatureViewModel` and
-`SettingsLoadingService`. `CompatibleSettingsRegistry` owns filtered/authoring
+`SettingsLoadingService`. Core defines the ordered setting factories in
+`FeatureDefinitions.SettingProviders`. The registry and catalogue tests use
+the same factories. Each factory creates its group on demand.
+`CompatibleSettingsRegistry` owns filtered/authoring
 snapshots and an ID-to-definition/owner index. `ComboBoxValueResolver` matches
 observations to catalogue options; `ComboBoxResolver` adds discovery/index access.
 `SystemSettingsDiscoveryService` queries scheduled task states through one scheduler
@@ -406,8 +412,9 @@ and propagates cancellation. `WinGetCliRunner` translates unlimited CLI timeouts
 to `Timeout.Infinite` at the interactive-user process boundary. It owns linked
 wall-clock and idle deadlines for all transports, renewing only the idle deadline
 on output. `WinGetExitCodes` maps HRESULTs from the bundled WinGet release.
-`WinGetOutputLines` owns transcript callbacks; `ConPtyProcess` owns terminal escape
-parsing and progress formatting.
+`WinGetOutputLines` manages transcript callbacks and reports transient progress
+for both installation and removal. `ConPtyProcess` parses terminal escape
+sequences and formats progress bars.
 
 ## Scan overviews
 
@@ -435,6 +442,9 @@ selection totals. `CleanerViewModel.SelectedCategory` controls the right pane wh
 the left pane retains all scanned areas, including empty and protected-only areas.
 Groups and findings retain their identity across category changes; cleanup uses the
 global selection. Protected findings stay in scan evidence and category counts.
+After cleanup, `CleanerViewModel` rebuilds the groups from actionable findings
+without a successful outcome. The same two panes show read-only groups and
+inline category totals. The original scan and confirmed selection supply the totals.
 
 Core's `CleanerService` deduplicates file paths across categories in stage order,
 serializes scan/apply operations and retains the current
@@ -447,7 +457,7 @@ targets. `ICleanerBackend` separates domain ordering from Windows work:
 | `CleanerFileDeletion` | Exclusive-handle path/metadata validation and deletion |
 | `CleanerRegistryScanner` / `WindowsCleanerRegistryEditor` | Typed reference discovery, registry views, per-account probe caches and revalidation before deletion |
 | `RegistryHiveCompactor` | System and selected account hive analysis, diagnostic findings, and revalidation of reviewed files for compaction |
-| `WindowsRegistryDefragBoot` | One batch per reviewed selection, Windows PE image and boot scheduling, offline receipts |
+| `RegistryRestart` | Per-hive restart requests, pending status and post-restart verification |
 | `CleanerBackupService` | File/value payload verification, manifests and conflict-preserving recovery |
 | `WindowsCleanerBackupVault` | Protected directories, ownership/reparse checks and account-bound DPAPI metadata |
 
@@ -480,26 +490,24 @@ registry work remain distinct.
 Registry defragmentation analyzes the standard system hive files and the selected
 accounts' primary and classes hives. It deletes each temporary export from the
 restricted backup vault after analysis. Cleaner displays diagnostics alongside
-the reviewed hives. Only eligible `SOFTWARE`, `SYSTEM`, and `NTUSER.DAT` files
-can enter the maintenance job.
+the reviewed hives. Eligible targets are `SOFTWARE`, `SYSTEM`,
+`.DEFAULT`, `NTUSER.DAT` and `UsrClass.dat`. Account classes use the physical
+SID_Classes root when active. SAM and SECURITY are diagnostic only.
 
-Registry defragmentation uses a Windows ADK WinPE RAM disk staged under an
-administrator-owned job directory. The scheduler adds a temporary BCD loader and
-records the original default Windows loader in the WinPE plan. The worker
-clears and checks its one-time BCD entry before it touches hives. It matches
-volumes by per-job markers and checks the original default loader before
-processing and before returning to Windows.
+Registry compaction runs per reviewed hive. For signed-out profiles,
+Cleaner releases its own mount and checks a private copy. `OfflineHive`
+uses Windows offreg to compare keys, raw values and key security descriptors.
+Cleaner verifies hashes after same-volume replacement and attempts to restore
+the verified original if the installed content differs.
 
-WinPE compares the keys and values before replacement. It commits the backup
-manifest and a per-hive attempt marker before parking the transaction logs and
-installing the compacted hive. These moves occur on the same volume. A failure
-restores attempted hives in reverse order, with at most two attempts per hive.
-On re-entry, the same maintenance job can make one recovery pass. The worker
-checks the hashes of the backups and current files for the whole batch before
-restoring anything. It retains the job and stops if it cannot verify recovery.
-Terminal receipts prevent another compaction and record the outcome of removing
-the temporary BCD objects and boot images. Backups and receipts remain available
-when Windows starts again.
+For active hives, the view model requests separate confirmation.
+`RegistryRestart` compares independent exports through the native operations
+provider. It persists a receipt before requesting `RegReplaceKeyW` and
+blocks duplicate requests during that boot. Pending requests do not count
+as completed operations. Windows uses the prepared snapshot at restart.
+Later changes can be lost. The next scan compares file lengths, verifies
+the backup digest and compares a fresh export with that backup. Differences
+can include legitimate changes. Cleaner cannot recover a failed Windows boot.
 
 Cleaner's Events cleanup card opens `EventsCleanupPage` with Cleaner as its sidebar
 owner. `EventLogCleanupService` owns serialization, selection authorization and mode
@@ -614,8 +622,8 @@ settings IDs retain their existing contracts.
 Core's `DriverScanService` resolves the automatic source selection against local
 inventory. Each adapter owns its platform and hardware checks. A scan uses its
 current inventory for automatic selection and honors a saved manual source mask.
-`UseAutomaticSources` takes precedence. If it is unset, only the complete
-current source mask enables automatic detection.
+`UseAutomaticSources` takes precedence. If it is unset, only the full set
+of supported sources enables automatic detection.
 The service shares the inventory and immutable preferences with each enabled
 source, bounds concurrent discovery and collects per-source outcomes. It
 reports workflow phases and the detected devices to `DriversViewModel`. The
@@ -624,28 +632,37 @@ The title-bar task popup receives live output and shares cancellation with the p
 `DriverCatalogMatching` owns candidate applicability, INF-level comparisons,
 selection of verified upgrades per device and release channel, and the identity
 rules for source revisions and verified payloads. `DriverScanService` returns
-metadata offers pending package verification. After target and device checks,
-matching groups Microsoft Catalog listings for the same release, declared files,
-and connected devices. The first applicable listing supplies the download and
-the row retains the other source references. `DriversViewModel` presents verified
+metadata offers pending package verification. Microsoft Update Catalog searches
+only present devices. Pending drivers require a matching present device ID.
+BIOS notices without payloads or IDs require a matching make and model.
+After target and device checks,
+matching selects the highest numeric pending version for each driver name,
+device set and NVIDIA channel. It groups equivalent names, versions and byte
+sizes. If size or version is missing, Microsoft listings must match by file
+URLs and digests. The first matching listing supplies the download. The row
+keeps the other source references for that release. `DriversViewModel` presents verified
 and pending candidates in one list. `DriverResultsView` marks pending rows with
 a clock in both layouts. The view model requests publisher consent when the user
-selects a licensed package for download.
-WUA applicability and INF match evidence
-have separate states. Source metadata, package digests and contained INF/catalog
+selects a licensed package for download. Licensed records require a license
+or publisher page. Cancellation preserves published packages and their paths.
+Source metadata, package digests and contained INF/catalog
 evidence retain their provenance.
 `DriverRemovalService` owns selection revalidation and per-item results.
 
 Infrastructure supplies PnP, DISM and SMBIOS inventory and uses native WUA for offers
 and exact-revision exports on request. Microsoft Update Catalog fetches up to
-three hardware-ID search pages at a time. It resolves independent listings
+three hardware-ID search pages at a time. It queries distinct supported IDs
+from the inventory and uses resource GUIDs for UEFI firmware. It resolves independent listings
 concurrently and records results in hardware and listing order. The driver
 inventory reads the required PnP properties in one batch and joins them by
 device instance ID. It uses separate reads for source detection and removal
 revalidation. Source detection reads present PnP devices and SMBIOS without
 enumerating the driver store. The scan skips size reads for packages bound
 only to connected devices. Removal revalidation reads package bindings and
-measures the selected packages. Other adapters collect metadata through `OfficialDriverHttp`.
+measures the selected packages. Inventory also reads the SMBIOS BIOS version.
+Other adapters collect metadata through `OfficialDriverHttp`. It bounds each
+metadata request and uses Windows curl for Intel product pages. Providers
+apply their own search deadlines so completed offers survive a timeout.
 It uses the hardware layer's `DriverDistributionPolicy` to select the publisher's
 hosts, headers, and cache identity. It checks each request and redirect and caches
 usable raw responses and scoped catalogs. Publisher parsers and descriptor resolution
@@ -848,7 +865,11 @@ through `IScheduledTaskService` with `NotchStartupService`.
 Infrastructure's `WindowsSystemMonitorService` serializes samples and calculates
 deltas through `ISystemMonitorProbe`. `WindowsSystemMonitorProbe` owns native/WMI
 reads; `HardwareMonitorSensors` serializes native updates and PawnIO
-discovery. Readers share one LibreHardwareMonitor computer per process. The last reader closes it after all updates finish. `SystemMonitorMetric` carries typed readings across layers. Samples do
+discovery. Readers share one LibreHardwareMonitor computer per process.
+When CPU temperature or fan readings are missing, the probe checks local WMI
+providers and uses `FirmwareSensors` to decode Acer gaming and HP BIOS readings.
+Dashboard skips firmware fan commands. Compact and Task Manager readers skip
+these providers. The last reader closes it after all updates finish. `SystemMonitorMetric` carries typed readings across layers. Samples do
 not overlap; new/reset counters establish baselines. Histories stay bounded in
 memory, and shutdown drains native reads before releasing handles.
 
@@ -873,19 +894,38 @@ compact pin directly from the module and pin preferences.
 card and `NotchSettingsPage` share its confirmed selection. The companion restores
 opted-in widgets during sign-in and keeps running while a widget is active.
 
-`NotchWindow` routes icons, navigation dots, and wheel input to the same
-enabled view selection. The expanded header centers view icons and window
-actions as one row. The dedicated Media view balances the navigation rail to
-center its artwork and controls. `NotchWindow` attaches the shared acrylic
-backdrop after expansion and releases it before collapse. The compact surface
-uses a solid background. A taller view resizes the client area before revealing
+`NotchWindow` routes toolbar and wheel input to the same enabled view
+selection. The expanded header centers view icons and window actions as one
+row. The viewport fills the panel below it. The Media view places artwork
+and track details to the left of the playback and volume controls.
+`Extensions.Notch.BlurBackground` defaults to
+false. When enabled on a supported system, `NotchWindow` attaches the shared
+acrylic backdrop after expansion. It releases the backdrop when the user
+disables blur or before collapse. The compact bar and the unblurred panel
+share a solid black background. A taller view resizes the client area before revealing
 the new outline. This lets WinUI render the area before the page slides in.
 `NotchWindow` renders the compact clock, `FocusTimer`,
 and system meters. `Extensions.Notch.Placement` stores the outline and Windows display
 device. `NotchFrame` shapes and positions the native window within the active
 display's work area, with the primary display as the fallback.
+`NotchWindow.Calendar.cs` owns the selected day, week strip, agenda and
+reminder views. Overview reuses the native monthly calendar. `DesktopCalendar`
+queries the Windows appointment store in read-only mode. If no events are
+available, it checks the running classic Outlook calendar on a worker.
+Reminders reads 90 extra days of appointments and filters on alert time.
+The view cancels pending requests and releases its events when it closes.
+
+`NotchScreenTime` starts a five-second timer only for the enabled module.
+`DesktopScreenTime` serializes foreground sampling and local history writes
+on workers. `ScreenTimeHistory` splits intervals at local midnight and skips
+gaps over 15 seconds. It merges case variants on reload. Widget shutdown
+waits for the last save. Only the daily limit, dates, process names and seconds
+go to the current user's local application data. The UI resolves icons from
+paths held in memory. Overview shows the daily summary.
+
 `DesktopMediaSession` reads and controls the current Windows media session
-while its view is open. Seek requests carry the displayed track revision and
+while its view is open. If the cover is missing or unreadable, Notch uses the
+session's app ID to load its AppsFolder icon. Seek requests carry the displayed track revision and
 are bounded by the current session's seek range. The Media view uses Notch's
 default audio endpoint peak reader during playback. Peak sampling has its own
 session so changes to playback leave the other readings active.
@@ -913,7 +953,9 @@ changes for Quick Settings.
 connections and enabled USB and audio interfaces. `NotchReadings` samples
 Bluetooth and local interfaces independently and uses the shared GATT reader
 for new LE connections.
-`NotchQuickSettings` samples only while its view is active and coalesces slider edits.
+`NotchQuickSettings` coalesces slider edits from Quick Settings and Media.
+It samples all controls while Quick Settings is visible. The dedicated Media
+view requests only the default output volume and shares the volume write path.
 `WindowsDesktopQuickSettings` applies changes through Core Audio, WMI, WinRT radio
 control and the AC or DC power-mode API. For the desktop account, `WindowsNightLight`
 updates the recognized CloudStore state record and `WindowsDoNotDisturb` sets the
@@ -930,7 +972,8 @@ cancel superseded lookups and save the selected label and coordinates.
 It fetches and caches current conditions and local forecasts together while weather is
 visible. `NotchWindow` shows current conditions in Overview and adds the hourly and
 daily forecast in the dedicated Weather view. `NotchWeatherIcon` adapts Astro's native
-vector paths. Quick access opens a native
+vector paths. Each layer uses a weather-specific color independent of the app accent.
+Quick access opens a native
 file picker owned by the Notch window. `WindowsDesktopApplications` reads AppsFolder
 entries and their Shell icons on workers. Quick access copies icon pixels into a
 cached XAML bitmap before releasing the Shell bitmap. `NotchExtension` saves app targets and

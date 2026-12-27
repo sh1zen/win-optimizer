@@ -1,12 +1,6 @@
 using WinOptimizer.Core.Features.Common.Models;
-using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Globalization;
-using System.Linq;
 using System.Text.RegularExpressions;
-using System.Threading;
-using System.Threading.Tasks;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.SoftwareApps.Enums;
 using WinOptimizer.Core.Features.SoftwareApps.Interfaces;

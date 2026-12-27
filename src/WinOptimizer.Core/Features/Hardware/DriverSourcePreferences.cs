@@ -16,7 +16,7 @@ public enum NvidiaChannels { GameReady = 1, Studio = 2, Both = 3 }
 public sealed record DriverScanOptions
 {
     public bool OnlyWhqlUpdates { get; init; } = true;
-    public DriverSources Sources { get; init; } = DriverSources.All;
+    public DriverSources Sources { get; init => field = value & DriverSources.All; } = DriverSources.All;
     public bool? UseAutomaticSources { get; init; }
     public NvidiaChannels NvidiaChannels { get; init; } = NvidiaChannels.Both;
 

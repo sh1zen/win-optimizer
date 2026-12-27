@@ -127,6 +127,18 @@ internal abstract class RecoveryFileSystem(IRecoveryVolume volume, int clusterSi
 
 internal static class RecoveryBinary
 {
+    private static readonly bool[] FreeBits = CreateFreeBits();
+
+    private static bool[] CreateFreeBits()
+    {
+        // Each allocation byte describes eight clusters, least significant bit first.
+        var table = new bool[256 * 8];
+        for (var value = 0; value < 256; value++)
+            for (var bit = 0; bit < 8; bit++)
+                table[value * 8 + bit] = (value & (1 << bit)) == 0;
+        return table;
+    }
+
     public static ushort U16(ReadOnlySpan<byte> data, int offset) => BinaryPrimitives.ReadUInt16LittleEndian(data[offset..]);
     public static uint U32(ReadOnlySpan<byte> data, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(data[offset..]);
     public static long I64(ReadOnlySpan<byte> data, int offset) => BinaryPrimitives.ReadInt64LittleEndian(data[offset..]);
@@ -136,11 +148,22 @@ internal static class RecoveryBinary
         var free = 0L;
         if (!freeMap.IsEmpty)
         {
-            for (var index = 0; index < freeMap.Length; index++, start++)
+            var index = 0;
+            while (index < freeMap.Length)
             {
+                if (start % 8 == 0 && freeMap.Length - index >= 8)
+                {
+                    var value = bytes[(int)(start / 8)];
+                    FreeBits.AsSpan(value * 8, 8).CopyTo(freeMap[index..]);
+                    free += 8 - BitOperations.PopCount((uint)value);
+                    start += 8;
+                    index += 8;
+                    continue;
+                }
                 var clear = (bytes[(int)(start / 8)] & (1 << (int)(start % 8))) == 0;
-                freeMap[index] = clear;
+                freeMap[index++] = clear;
                 if (clear) free++;
+                start++;
             }
             return free;
         }

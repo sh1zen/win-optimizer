@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-
 namespace WinOptimizer.UI.Features.Common.Resources;
 
 /// <summary>Maps catalogue icon names to the app's original vector resources.</summary>

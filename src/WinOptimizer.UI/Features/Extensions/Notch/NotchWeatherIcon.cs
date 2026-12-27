@@ -12,14 +12,14 @@ internal enum NotchWeatherIconKind { Sun, Cloud, Drizzle, Rain, Snow, Fog, Storm
 /// <summary>Renders the day and night weather artwork adapted from Astro's native WeatherSymbol.</summary>
 internal static class NotchWeatherIcon
 {
-    internal static FrameworkElement Create(NotchWeatherIconKind kind, bool isDay, Brush accent, double size = 64)
+    internal static FrameworkElement Create(NotchWeatherIconKind kind, bool isDay, double size = 64)
     {
         var canvas = new Canvas { Width = 64, Height = 64, IsHitTestVisible = false };
         if (kind is NotchWeatherIconKind.Sun or NotchWeatherIconKind.Cloud)
         {
             if (isDay)
             {
-                var sun = new Ellipse { Width = 42, Height = 42, Fill = accent };
+                var sun = new Ellipse { Width = 42, Height = 42, Fill = Brush(255, 199, 61) };
                 Canvas.SetLeft(sun, 11);
                 Canvas.SetTop(sun, 8);
                 canvas.Children.Add(sun);
@@ -27,18 +27,17 @@ internal static class NotchWeatherIcon
             else
             {
                 var moon = Shape("M38 7A25 25 0 1 1 8 43A27 27 0 0 0 38 7Z");
-                moon.Fill = accent;
+                moon.Fill = Brush(224, 232, 255);
                 canvas.Children.Add(moon);
             }
         }
         if (kind != NotchWeatherIconKind.Sun)
         {
             var cloud = Shape("M16 48C2 48 1 31 14 29C17 10 43 12 47 30C64 28 67 48 51 48Z");
-            cloud.Fill = accent;
-            cloud.Opacity = 0.65;
+            cloud.Fill = kind == NotchWeatherIconKind.Storm ? Brush(109, 125, 148) : Brush(162, 178, 198);
             canvas.Children.Add(cloud);
             var highlight = Shape("M12 48C7 40 14 34 21 36C24 25 41 26 44 38C55 35 62 45 54 49Z");
-            highlight.Fill = accent;
+            highlight.Fill = kind == NotchWeatherIconKind.Storm ? Brush(189, 201, 216) : Brush(237, 243, 250);
             canvas.Children.Add(highlight);
 
             var marks = kind switch
@@ -54,10 +53,16 @@ internal static class NotchWeatherIcon
             if (marks is not null)
             {
                 var mark = Shape(marks);
-                if (kind == NotchWeatherIconKind.Storm) mark.Fill = accent;
+                if (kind == NotchWeatherIconKind.Storm) mark.Fill = Brush(255, 210, 62);
                 else
                 {
-                    mark.Stroke = accent;
+                    mark.Stroke = kind switch
+                    {
+                        NotchWeatherIconKind.Rain or NotchWeatherIconKind.Drizzle => Brush(91, 187, 255),
+                        NotchWeatherIconKind.Snow => Brush(224, 248, 255),
+                        NotchWeatherIconKind.Fog => Brush(190, 202, 215),
+                        _ => Brush(54, 68, 87)
+                    };
                     mark.StrokeThickness = 3;
                     mark.StrokeStartLineCap = PenLineCap.Round;
                     mark.StrokeEndLineCap = PenLineCap.Round;
@@ -67,6 +72,9 @@ internal static class NotchWeatherIcon
         }
         return new Viewbox { Child = canvas, Width = size, Height = size };
     }
+
+    private static SolidColorBrush Brush(byte red, byte green, byte blue) =>
+        new(Windows.UI.Color.FromArgb(255, red, green, blue));
 
     private static WeatherPath Shape(string geometry) => (WeatherPath)XamlReader.Load(
         $"<Path xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Data='{geometry}' />");

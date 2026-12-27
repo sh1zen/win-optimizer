@@ -3,7 +3,6 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.WinUI.Collections;
-using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Extensions;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
@@ -12,7 +11,6 @@ using WinOptimizer.Core.Features.SoftwareApps.Interfaces;
 using WinOptimizer.Core.Features.SoftwareApps.Models;
 using WinOptimizer.UI.Features.Common.Interfaces;
 using WinOptimizer.UI.Features.Common.ViewModels;
-using WinOptimizer.UI.Features.SoftwareApps;
 using WinOptimizer.UI.Features.SoftwareApps.Models;
 
 namespace WinOptimizer.UI.Features.SoftwareApps.ViewModels;

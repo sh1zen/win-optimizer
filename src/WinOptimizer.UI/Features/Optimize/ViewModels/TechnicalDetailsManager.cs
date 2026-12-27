@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Dispatching;
 using WinOptimizer.Core.Features.Common.Enums;

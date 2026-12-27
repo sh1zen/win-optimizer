@@ -49,7 +49,7 @@ and disk benchmarks. [Run a benchmark](docs/GETTING-STARTED.md#measure-pc-perfor
 Use **Cleaner** to find temporary files, browser traces, broken shortcuts, and
 registry entries. Follow scan progress by area, then select the items to remove.
 The cleanup report shows removed items, errors, and estimated disk space freed.
-Select a category card to see its results.
+Select a category to see its totals and the items left after cleanup.
 Cleaner can also optimize disks and defragment the registry.
 
 [Run a cleanup and read the report](docs/CLEANER.md)

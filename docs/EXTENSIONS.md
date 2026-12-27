@@ -31,6 +31,18 @@ Expanded GPU, clock, power, voltage, and storage cards show charts with
 60 samples. Match the line patterns to the legend. Point to a legend entry to
 see the full sensor or device name.
 
+GPU usage shows engine load. Memory allocation, memory controller load,
+and bus load do not count as engine use. When a storage chart lacks sensor
+data, SysMonitor checks Windows physical disk counters for activity and
+combined read and write throughput. An idle disk can report zero.
+
+SysMonitor keeps looking for a CPU temperature when only GPU temperatures
+are available. It checks local LibreHardwareMonitor and OpenHardwareMonitor
+providers, then supported Acer gaming and HP instrumented BIOS interfaces.
+These firmware queries can require administrator access. They read sensor
+values without changing fan settings. Availability varies by model.
+Dashboard also checks CPU temperature and skips firmware fan queries.
+
 Low-level sensors use LibreHardwareMonitor. These sensors can require
 administrator permissions and PawnIO. Select the **PawnIO** link in Settings
 to install it. Restart the app. Sensor support depends on the hardware,
@@ -46,16 +58,21 @@ Notch uses the primary display if the selected display disconnects. It moves
 back when that display connects again. The app saves changes and applies them
 immediately. Media, Focus, Calendar, and Clock are on by default.
 
-Select the widget to expand it. Select an icon in the centered toolbar or a dot
-to open a view.
+Select the widget to expand it. Select an icon in the centered toolbar to
+open a view.
 Use the mouse wheel to move between views. Use the Calendar controls to
 move between months. Long system panels can scroll.
 
 ![Notch Overview with sample media controls, Quick access, Calendar, and Weather](images/notch.png)
 
-The compact bar shows the local time and date by default. The expanded Notch
-uses desktop acrylic when Windows supports it. In Notch settings, select the
-pin next to an enabled module to show or hide its reading in the compact bar.
+The compact bar shows the local time and date by default. In Notch settings,
+turn on **Blur background** to blur the desktop behind the expanded panel.
+Blur is off by default. The panel uses a solid black background when blur
+is off or Windows does not support desktop acrylic. The compact bar always
+uses the same black background.
+
+Select the pin next to an enabled module to show or hide its reading in the
+compact bar.
 Notch saves pins separately from the enabled modules. To change the order,
 press and hold a compact reading. Drag it to the new position.
 
@@ -70,18 +87,52 @@ its individual readings.
 | Module | Function |
 | --- | --- |
 | **Overview** | Turn on Overview in Notch settings. It starts with Media, Quick access, Calendar, and Weather tiles. Drag an enabled view icon from the upper bar onto a tile. If both views already have a tile, they exchange positions. Notch saves the layout. |
-| **Media** | Shows artwork and playback controls in a centered player. Use play, pause, or skip if the player supports the action. The timeline appears when the player reports a duration. Drag it or use its arrow keys if the player supports position changes. The visualizer uses the default audio output. |
+| **Media** | Shows the cover, track title, and artist. If the cover is unavailable, Notch shows the player’s app icon when Windows provides one. Use the buttons on the right to skip, play, or pause. The slider below the buttons adjusts Windows output volume for all apps. The separate timeline appears when the player reports a duration. Drag it or use its arrow keys if the player supports position changes. The visualizer uses the default audio output. |
 | **Focus** | Use a 25-minute work timer, a 5- or 15-minute break, or a custom timer from 1 to 180 minutes. Pin the countdown to show it in the compact bar. When active, the countdown replaces the clock. |
-| **Calendar** | Highlights the current day and lets you view other months. |
-| **Sys info** | Shows circular meters for CPU load, RAM use, Windows volume use, and GPU load. Free disk space and total RAM appear below their meters. A single network row below the meters shows download and upload together. Hover over the row for the day's Windows network usage. When selected, uptime shows days, hours, and minutes on the right. Open the settings arrow to select readings. You can pin supported readings. |
+| **Calendar** | Select **Agenda**, **Month**, or **Reminders**. Use the week arrows or select a date. Select an event to open the calendar app. |
+| **Screen time** | Shows today's active time, the remaining daily allowance, and the number of apps used. Select **Apps** for each app's share of today's time or **Week** for the past seven days as percentages of the daily limit. |
+| **Sys info** | Shows percentages in circular meters for CPU load, RAM use, Windows volume use, and GPU load. A single network row below the meter names shows download and upload together. Hover over the row for the day's Windows network usage. When selected, uptime shows days, hours, and minutes on the right. Open the settings arrow to select readings. You can pin supported readings. |
 | **Device batteries** | Has its own switch in Notch settings. Shows the PC and each connected Bluetooth LE device that reports a battery level. A bolt identifies a battery that Windows reports as charging. Pin the module to show these values in the compact bar. |
 | **Audio visualizer** | Pin the visualizer to show microphone activity and recent levels from the default Windows playback device. |
 | **Game FPS** | Pin the reading to show the successful DirectX 9 and DXGI presentation rate for the active full-screen or borderless game on the primary display. The reading needs Windows graphics tracing access and a visible desktop overlay. |
 
+### Use Calendar
+
+Select **Agenda** to see events for seven days starting on the selected date.
+Dots mark days with events. **Reminders** lists scheduled calendar alerts by
+alert time. Notch checks appointments up to 90 days beyond the alert window.
+Select a day in **Month** or in Overview to see its agenda.
+Use the calendar button to return to today.
+
+Notch reads appointments while Agenda or Reminders is visible. If Windows
+returns no events or cannot provide access, Notch checks the default calendar
+of an already running classic Outlook instance. Some accounts, including those
+available only in the new Outlook app, may not expose events to Notch.
+Use the open button to launch the calendar app. Notch does not edit events
+or save them to disk.
+
+### Track screen time
+
+Turn on **Screen time** in Notch settings to start tracking. It is off by default.
+Select the pencil to change the six-hour daily limit. Enter 1 to 1440 minutes
+and select the check mark. This limit does not block apps.
+
+Notch samples the foreground app every five seconds, even when collapsed.
+It stops counting after one minute without input. Passive viewing can be
+undercounted. Notch combines process names that differ only in letter case, even after a
+restart. It saves pending totals before the widget exits.
+Tracking starts when you enable the module. It cannot recover earlier activity.
+Turning off the module stops tracking. The local file
+`%LOCALAPPDATA%\win-optimizer\notch-screen-time.json` contains the limit and
+daily totals by process name. Notch drops days outside the seven-day window
+when tracking runs. To erase the history and reset the limit, close Notch
+and delete this file.
+
 ### Use Quick access
 
 Quick access opens installed Windows apps and pinned files, folders, and
-shortcuts. Select **Add app** in the tile grid. Choose an app and confirm. Use the file
+shortcuts. Point to an icon to see its app name or file path. Select **+**
+in the tile grid to add an app. Choose an app and confirm. Use the file
 icon to pin a local item. To remove a pin, select **Edit**. Then select
 **×** on the tile.
 
@@ -111,9 +162,10 @@ Enable **Quick Settings** to change supported display brightness, playback
 volume, mute, Wi-Fi, and Bluetooth. Use **Night light** and **Do not disturb**
 to change display warmth and notifications for the desktop account.
 
-The panel shows the battery level and available Windows 11 power modes.
-If direct wireless or power control is unavailable, the control can open
-Windows Settings.
+Point to an icon in the row below the sliders to see its name.
+The leaf, scales, and speedometer select Power
+Saver, Balanced, and High Performance. An arrow on a wireless or power
+button indicates that it opens Windows Settings.
 
 ### Show status changes
 

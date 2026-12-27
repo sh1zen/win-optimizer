@@ -7,7 +7,7 @@ namespace WinOptimizer.Infrastructure.Features.Hardware.Intel;
 internal sealed class IntelDriverSource(OfficialDriverHttp http) : OfficialDriverSource(http, DriverSources.Intel)
 {
     internal static DriverDistributionRule DistributionRule { get; } = new(
-        host => host is "www.intel.com" or "downloadmirror.intel.com" or "downloadcenter.intel.com");
+        host => host is "www.intel.com" or "downloadmirror.intel.com" or "downloadcenter.intel.com", CacheSchema: 2);
 
     protected override Uri SupportPage { get; } = new("https://www.intel.com/content/www/us/en/download-center/home.html");
     private const string Downloads = "https://www.intel.com/content/www/us/en/download/";
@@ -31,20 +31,29 @@ internal sealed class IntelDriverSource(OfficialDriverHttp http) : OfficialDrive
                 var files = ParseFiles(html);
                 var products = Plain(Group(html, """(?:id="ValidFor"|This download is valid for the product)(.*?)</ul>"""));
                 var wifi = family.Name == "Wi-Fi";
+                var text = Plain(html);
                 var devices = wifi ? family.Devices.Where(device =>
                 {
                     var model = Group(device.Name, @"\b((?:AX|BE)\d{3}|\d{4})\b");
-                    return model.Length > 0 && Rx(@"\b" + model + @"\b").IsMatch(products.Length > 5 ? products : Plain(html)) &&
-                        !Rx(@"\b" + model + @"\b.{0,80}(?:discontinued|no longer included)").IsMatch(Plain(html));
+                    return model.Length > 0 && Rx(@"\b" + model + @"\b").IsMatch(products.Length > 5 ? products : text) &&
+                        !Rx(@"\b" + model + @"\b.{0,80}(?:discontinued|no longer included)").IsMatch(text);
+                }).ToArray() : family.Name == "Killer" ? family.Devices.Where(device =>
+                {
+                    var model = Group(device.Name, @"\b(AX\d{4}|BE\d{4}|E\d{4})(?:[ixsw])?\b");
+                    var suffix = Group(device.Name, @"\b(?:AX|BE)\d{4}([ixsw])\b");
+                    if (model.Length == 0) return false;
+                    var variants = suffix.Length == 0 ? @"\b" :
+                        Contains("is", suffix) ? @"\s*\(?i[\s/]s\b" : @"\s*\(?x[\s/]w\b";
+                    return Rx(@"\b" + model + variants).IsMatch(model.StartsWith("E", StringComparison.OrdinalIgnoreCase) || products.Length <= 5 ? text : products);
                 }).ToArray() : family.Devices;
                 if (devices.Length == 0)
                 { query.Unsupported($"{family.Name}: no detected model could be confirmed in the published family."); continue; }
                 if (devices.Length != family.Devices.Length) query.Partial($"{family.Name}: some detected models are outside the published family.");
 
-                var version = Group(html, """(?:data-version|data-release-version)="([\d.]+)""");
-                if (version.Length == 0) version = Group(Plain(html), @"(?:Latest\s+)?Version\s*:?\s*(\d+(?:\.\d+)+)");
+                var version = Group(html, """(?:data-version=|data-release-version=|name="DownloadVersion"\s+content=)"([\d.]+)""");
+                if (version.Length == 0) version = Group(text, @"(?:Latest\s+)?Version\s*:?\s*(\d+(?:\.\d+)+)");
                 var date = Group(html, """(?:datePublished|dateModified)"\s*:\s*"(\d{4}-\d{2}-\d{2})""");
-                if (date.Length == 0) date = Group(Plain(html), @"Version\s*:?\s*[\d.]+\s+([A-Za-z]+ \d{1,2}, \d{4})");
+                if (date.Length == 0) date = Group(text, @"Version\s*:?\s*[\d.]+\s+([A-Za-z]+ \d{1,2}, \d{4})");
                 foreach (var file in files)
                 {
                     var os = Rx(@"[®™*]").Replace(file.Os, "");
@@ -86,7 +95,10 @@ internal sealed class IntelDriverSource(OfficialDriverHttp http) : OfficialDrive
                     yield return new("Core Ultra graphics", "785597/intel-arc-iris-xe-graphics-windows.html", integrated);
             }
         }
-        var network = pci.Where(device => device.ClassName == "Net").ToArray();
+        var killer = inventory.Devices.Where(device => device.Present && device.ClassName == "Net" &&
+            Contains(device.Name, "Killer") && device.HardwareIds.Any(id => id.StartsWith(@"PCI\VEN_", StringComparison.OrdinalIgnoreCase))).ToArray();
+        if (killer.Length > 0) yield return new("Killer", "19779/intel-killer-performance-suite.html", killer);
+        var network = pci.Where(device => device.ClassName == "Net").Except(killer).ToArray();
         var wireless = network.Where(device => Contains(device.Name, "Wi-Fi") || Contains(device.Name, "Wireless")).ToArray();
         var legacy = wireless.Where(device => Rx(@"\bAX200\b").IsMatch(device.Name)).ToArray();
         var modern = wireless.Except(legacy).ToArray();
@@ -114,18 +126,20 @@ internal sealed class IntelDriverSource(OfficialDriverHttp http) : OfficialDrive
 
     internal static FileListing[] ParseFiles(string html)
     {
-        var links = Rx("""<a\b[^>]*\bid="button-download-(\d+)"[^>]*\bhref="(https://downloadmirror\.intel\.com/[^"]+\.(?:exe|zip|msi))"[^>]*>""").Matches(html);
+        var links = Rx("""<(?:a\b[^>]*\bid="button-download-(?<id>\d+)"[^>]*\shref|button\b[^>]*\bdata-modal-id="(?<id>\d+)"[^>]*\sdata-href)="(?<url>https://downloadmirror\.intel\.com/[^"]+\.(?:exe|zip|msi))"[^>]*>""").Matches(html);
         if (links.Count == 0) throw new DriverScanException("Intel's page did not expose a recognized official download.");
         return links.Select(link =>
         {
-            var id = link.Groups[1].Value;
+            var id = link.Groups["id"].Value;
             var boundary = html.LastIndexOf("cmp-button-list__meta-type", link.Index, StringComparison.OrdinalIgnoreCase);
             var type = boundary >= 0 ? Plain(html[boundary..link.Index]) : "";
             var checks = Plain(Group(html, $"id=\"sha-key-panel-{id}\"[^>]*>(.*?)</p>"));
+            if (checks.Length == 0 && link.Value.StartsWith("<button", StringComparison.OrdinalIgnoreCase))
+                checks = Plain(Group(html[link.Index..], """^.*?</button>(.*?)</ul>"""));
             var sha512 = Group(checks, @"SHA\s*-?\s*512\s*:?\s*([0-9a-f]{128})(?![0-9a-f])");
             var sha256 = Group(checks, @"SHA\s*-?\s*256\s*:?\s*([0-9a-f]{64})(?![0-9a-f])");
             var os = Plain(Group(html, $"id=\"button-list-items-{id}\"[^>]*>(.*?)</ul>"));
-            return new FileListing(new(System.Net.WebUtility.HtmlDecode(link.Groups[2].Value)),
+            return new FileListing(new(System.Net.WebUtility.HtmlDecode(link.Groups["url"].Value)),
                 Hashes(("SHA512", sha512), ("SHA256", sha256)), Size(Group(type, @"(\d+(?:[.,]\d+)?\s*[KMG]B)")), os);
         }).DistinctBy(file => file.Url).ToArray();
     }

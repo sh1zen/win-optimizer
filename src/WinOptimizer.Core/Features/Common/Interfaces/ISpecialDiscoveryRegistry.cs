@@ -1,5 +1,4 @@
 // File: src/WinOptimizer.Core/Features/Common/Interfaces/ISpecialDiscoveryRegistry.cs
-using System.Collections.Generic;
 
 namespace WinOptimizer.Core.Features.Common.Interfaces;
 

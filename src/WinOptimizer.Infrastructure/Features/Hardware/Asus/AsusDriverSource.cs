@@ -28,8 +28,7 @@ internal sealed class AsusDriverSource(OfficialDriverHttp http) : BoardDriverSou
             var family = Text(group, "Name");
             if (!DriverCategory(family)) continue;
             var files = group.GetProperty("Files");
-            if (files.GetArrayLength() > 5) query.Partial($"{family}: ASUS listings are limited to the first five releases.");
-            foreach (var file in files.EnumerateArray().Take(5))
+            foreach (var file in files.EnumerateArray())
             {
                 var title = Text(file, "Title");
                 var raw = Text(file.GetProperty("DownloadUrl"), "Global");

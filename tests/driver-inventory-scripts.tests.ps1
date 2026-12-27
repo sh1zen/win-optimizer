@@ -49,6 +49,7 @@ function Get-CimInstance {
         'Win32_ComputerSystem' { [pscustomobject]@{ Manufacturer = 'Test OEM'; Model = 'Test Model'; SystemSKUNumber = '0123' } }
         'Win32_BaseBoard' { [pscustomobject]@{ Manufacturer = 'Test Board OEM'; Product = 'Test Board'; Version = '1.1' } }
         'Win32_OperatingSystem' { [pscustomobject]@{ Version = '10.0.26100'; ProductType = 1; SuiteMask = 272 } }
+        'Win32_BIOS' { [pscustomobject]@{ SMBIOSBIOSVersion = 'V1.22' } }
         'Win32_Processor' { [pscustomobject]@{ Name = 'Test Processor' } }
         default { throw "Unexpected CIM class $ClassName" }
     }
@@ -85,7 +86,7 @@ if (($visited -join ',') -ne 'package1,package3' -or $full.Packages[0].SizeBytes
     $full.Devices[2].Present -or $full.Devices[2].InfName -ne 'oem3.inf') {
     throw 'The scan must size both unused packages and packages bound to a disconnected device.'
 }
-if ($full.System.Build -ne 26100 -or $full.System.BoardVersion -ne '1.1' -or $full.System.Model -ne 'Test Model' -or
+if ($full.System.BiosVersion -ne 'V1.22' -or $full.System.Build -ne 26100 -or $full.System.BoardVersion -ne '1.1' -or $full.System.Model -ne 'Test Model' -or
     $full.System.ProcessorNames[0] -ne 'Test Processor' -or
     $full.Devices[0].HardwareIds.Count -ne 2 -or $full.Devices[0].CompatibleIds[0] -ne 'PCI\CC_0200') {
     throw 'Scan evidence must retain the Windows/OEM context and separate ordered PnP identifiers.'

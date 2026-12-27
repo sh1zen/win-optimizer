@@ -1,10 +1,8 @@
-using System.Linq;
 using WinOptimizer.Core.Features.Common.Constants;
 using System.Text;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
-using WinOptimizer.Core.Features.Optimize.Interfaces;
 using WinOptimizer.Infrastructure.Features.AdvancedTools.Helpers;
 using WinOptimizer.Infrastructure.Features.AdvancedTools.ScriptSections;
 namespace WinOptimizer.Infrastructure.Features.AdvancedTools.Services;
@@ -65,13 +63,13 @@ public class AutounattendScriptBuilder
         // 2c. HKLM registry entries from Optimize
         if (config.Optimize.Features.Count > 0)
         {
-            _featureRegistrySection.AppendFeatureGroupRegistryEntries(sb, config.Optimize, allSettings, "Optimize", isHkcu: false, indent: "    ");
+            _featureRegistrySection.AppendFeatureGroupRegistryEntries(sb, config.Optimize, allSettings, isHkcu: false, indent: "    ");
         }
 
         // 2d. HKLM registry entries from Customize
         if (config.Customize.Features.Count > 0)
         {
-            _featureRegistrySection.AppendFeatureGroupRegistryEntries(sb, config.Customize, allSettings, "Customize", isHkcu: false, indent: "    ");
+            _featureRegistrySection.AppendFeatureGroupRegistryEntries(sb, config.Customize, allSettings, isHkcu: false, indent: "    ");
         }
 
         // 2e. Clean Start Menu Layout (always included)
@@ -94,13 +92,13 @@ public class AutounattendScriptBuilder
         // 3a. HKCU registry entries from Optimize
         if (config.Optimize.Features.Count > 0)
         {
-            _featureRegistrySection.AppendFeatureGroupRegistryEntries(sb, config.Optimize, allSettings, "Optimize", isHkcu: true, indent: "            ");
+            _featureRegistrySection.AppendFeatureGroupRegistryEntries(sb, config.Optimize, allSettings, isHkcu: true, indent: "            ");
         }
 
         // 3b. HKCU registry entries from Customize
         if (config.Customize.Features.Count > 0)
         {
-            _featureRegistrySection.AppendFeatureGroupRegistryEntries(sb, config.Customize, allSettings, "Customize", isHkcu: true, indent: "            ");
+            _featureRegistrySection.AppendFeatureGroupRegistryEntries(sb, config.Customize, allSettings, isHkcu: true, indent: "            ");
         }
 
         // 3c. User-specific custom script placeholder

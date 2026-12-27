@@ -136,47 +136,24 @@ public class WimStep4IsoViewModelTests : IDisposable
         _sut.OutputIsoPath.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task CreateIsoCommand_WhenOscdimgNotAvailable_ShowsWarning()
+    [Theory]
+    [InlineData(false, "", "", "WIMUtil_Msg_OscdimgRequired")]
+    [InlineData(true, "", @"C:\WorkDir", "WIMUtil_Msg_OutputRequired")]
+    [InlineData(true, @"D:\Output\test.iso", "", "WIMUtil_Msg_WorkingDirectoryRequired")]
+    public async Task CreateIsoCommand_MissingPrerequisiteWarnsWithoutStartingWork(
+        bool toolAvailable, string outputPath, string workingDirectory, string warning)
     {
-        _sut.IsOscdimgAvailable = false;
+        _sut.IsOscdimgAvailable = toolAvailable;
+        _sut.OutputIsoPath = outputPath;
+        _sut.WorkingDirectory = workingDirectory;
 
         await _sut.CreateIsoCommand.ExecuteAsync(null);
 
-        _mockDialogService.Verify(d => d.ShowWarningAsync(
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Once);
+        _mockDialogService.Verify(d => d.ShowWarningAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Once);
+        _mockDialogService.Verify(d => d.ShowWarningAsync(warning, It.IsAny<string>(), It.IsAny<string>()), Times.Once);
+        _mockIsoService.Verify(i => i.CreateIsoAsync(It.IsAny<string>(), It.IsAny<string>(),
+            It.IsAny<IProgress<TaskProgressDetail>>(), It.IsAny<CancellationToken>()), Times.Never);
         _mockTaskProgressService.Verify(service => service.StartTask(It.IsAny<string>(), It.IsAny<bool>()), Times.Never);
-        _mockTaskProgressService.Verify(service => service.CompleteTask(), Times.Never);
-    }
-
-    [Fact]
-    public async Task CreateIsoCommand_WhenOutputPathEmpty_ShowsWarning()
-    {
-        _sut.IsOscdimgAvailable = true;
-        _sut.OutputIsoPath = string.Empty;
-
-        await _sut.CreateIsoCommand.ExecuteAsync(null);
-
-        _mockDialogService.Verify(d => d.ShowWarningAsync(
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Once);
-        _mockTaskProgressService.Verify(service => service.CompleteTask(), Times.Never);
-    }
-
-    [Fact]
-    public async Task CreateIsoCommand_WhenWorkingDirectoryEmpty_ShowsWarning()
-    {
-        _sut.IsOscdimgAvailable = true;
-        _sut.OutputIsoPath = "D:\\Output\\test.iso";
-        _sut.WorkingDirectory = string.Empty;
-
-        await _sut.CreateIsoCommand.ExecuteAsync(null);
-
-        _mockDialogService.Verify(d => d.ShowWarningAsync(
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Once);
-        _mockIsoService.Verify(i => i.CreateIsoAsync(
-            It.IsAny<string>(), It.IsAny<string>(),
-            It.IsAny<IProgress<WinOptimizer.Core.Features.Common.Models.TaskProgressDetail>>(),
-            It.IsAny<CancellationToken>()), Times.Never);
         _mockTaskProgressService.Verify(service => service.CompleteTask(), Times.Never);
     }
 
@@ -186,10 +163,6 @@ public class WimStep4IsoViewModelTests : IDisposable
         _sut.IsOscdimgAvailable = true;
         _sut.OutputIsoPath = "D:\\Output\\test.iso";
         _sut.WorkingDirectory = "C:\\WorkDir";
-
-        _mockTaskProgressService
-            .Setup(t => t.CreatePowerShellProgress())
-            .Returns(new Progress<TaskProgressDetail>());
 
         _mockIsoService
             .Setup(i => i.CreateIsoAsync(
@@ -203,42 +176,12 @@ public class WimStep4IsoViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task CreateIsoCommand_CompletesTheTaskItStarted()
-    {
-        _sut.IsOscdimgAvailable = true;
-        _sut.OutputIsoPath = "D:\\Output\\test.iso";
-        _sut.WorkingDirectory = "C:\\WorkDir";
-
-        _mockTaskProgressService
-            .Setup(t => t.CreatePowerShellProgress())
-            .Returns(new Progress<TaskProgressDetail>());
-
-        _mockIsoService
-            .Setup(i => i.CreateIsoAsync(
-                It.IsAny<string>(), It.IsAny<string>(),
-                It.IsAny<IProgress<TaskProgressDetail>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-
-        _mockDialogService
-            .Setup(d => d.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>()))
-            .ReturnsAsync(new ConfirmationResponse { Confirmed = false });
-
-        await _sut.CreateIsoCommand.ExecuteAsync(null);
-
-        _mockTaskProgressService.Verify(t => t.CompleteTask(), Times.Once);
-    }
-
-    [Fact]
-    public async Task CreateIsoCommand_DisablesSelectOutputCardDuringCreation()
+    public async Task CreateIsoCommand_DisablesOutputCardUntilTaskCompletes()
     {
         _sut.IsOscdimgAvailable = true;
         _sut.OutputIsoPath = "D:\\Output\\test.iso";
         _sut.WorkingDirectory = "C:\\WorkDir";
         bool wasDisabledDuring = false;
-
-        _mockTaskProgressService
-            .Setup(t => t.CreatePowerShellProgress())
-            .Returns(new Progress<TaskProgressDetail>());
 
         _mockIsoService
             .Setup(i => i.CreateIsoAsync(
@@ -257,6 +200,7 @@ public class WimStep4IsoViewModelTests : IDisposable
         await _sut.CreateIsoCommand.ExecuteAsync(null);
 
         wasDisabledDuring.Should().BeTrue();
+        _mockTaskProgressService.Verify(t => t.CompleteTask(), Times.Once);
         // After completion, card should be re-enabled
         _sut.SelectOutputCard.IsEnabled.Should().BeTrue();
     }

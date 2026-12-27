@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using WinOptimizer.Core.Features.Common.Enums;
 
 namespace WinOptimizer.Core.Features.Common.Models;

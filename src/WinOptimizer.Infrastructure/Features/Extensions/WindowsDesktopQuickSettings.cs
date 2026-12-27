@@ -20,6 +20,7 @@ public sealed record DesktopQuickSettings(int? Brightness = null, DesktopVolume?
 public interface IDesktopQuickSettings
 {
     Task<DesktopQuickSettings> ReadAsync(CancellationToken token);
+    Task<DesktopVolume?> ReadVolumeAsync(CancellationToken token);
     Task SetBrightnessAsync(int percent, CancellationToken token);
     Task SetVolumeAsync(int percent, CancellationToken token);
     Task SetMuteAsync(bool muted, CancellationToken token);
@@ -35,6 +36,9 @@ public sealed class WindowsDesktopQuickSettings(ILogService log) : IDesktopQuick
 {
     private static readonly Guid Efficiency = new("961cc777-2547-4f9d-8174-7d86181b8a7a");
     private static readonly Guid Performance = new("ded574b5-45a0-4f42-8737-46345c09c238");
+
+    public Task<DesktopVolume?> ReadVolumeAsync(CancellationToken token) =>
+        Task.Run(() => Read(WindowsDesktopAudio.ReadOutputVolume), token);
 
     public async Task<DesktopQuickSettings> ReadAsync(CancellationToken token)
     {

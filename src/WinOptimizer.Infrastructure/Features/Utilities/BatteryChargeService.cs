@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using WinOptimizer.Infrastructure.Features.Extensions;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Utilities;
@@ -8,7 +9,7 @@ namespace WinOptimizer.Infrastructure.Features.Utilities;
 
 /// <summary>Discovers OEM capabilities and publishes changes only after firmware readback confirms them.</summary>
 internal sealed class BatteryChargeService(IBatteryWmi wmi, BatteryModelCatalog models,
-    IApplicationModeService mode) : IBatteryChargeService
+    IApplicationModeService mode, BatteryPercentageReader? readPercentage = null) : IBatteryChargeService
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -63,6 +64,8 @@ internal sealed class BatteryChargeService(IBatteryWmi wmi, BatteryModelCatalog 
         var values = batteries.Select(b => b.GetValueOrDefault("EstimatedChargeRemaining"))
             .Where(v => v != null).Select(v => Convert.ToInt32(v)).Where(v => v is >= 0 and <= 100).ToArray();
         int? charge = values.Length > 0 ? (int)Math.Round(values.Average()) : null;
+        if (batteries.Count == 1 && readPercentage?.Invoke() is >= 0 and <= 100 and int percent)
+            charge = percent;
         var (provider, setup) = models.Resolve(manufacturer, model);
         FirmwareChargeState firmware = new("", [], null);
         var issue = BatteryControlIssue.NoProvider;

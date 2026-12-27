@@ -1,5 +1,3 @@
-using System;
-
 namespace WinOptimizer.Core.Features.Common.Models;
 
 /// <summary>Describes a published release identified by a date-based version tag.</summary>
@@ -15,47 +13,26 @@ public sealed record VersionInfo
         if (string.IsNullOrEmpty(tag) || !tag.StartsWith("v"))
             return new VersionInfo();
 
-        string versionString = tag.Substring(1); // Remove 'v' prefix
-
-        string[] parts = versionString.Split('.');
-
-        if (parts.Length != 3)
+        var version = tag.AsSpan(1);
+        Span<Range> parts = stackalloc Range[4]; // Detect extra components.
+        if (version.Split(parts, '.') != 3 ||
+            !int.TryParse(version[parts[0]], out int year) ||
+            !int.TryParse(version[parts[1]], out int month) ||
+            !int.TryParse(version[parts[2]], out int day))
             return new VersionInfo();
 
-        if (!int.TryParse(parts[0], out int year) ||
-            !int.TryParse(parts[1], out int month) ||
-            !int.TryParse(parts[2], out int day))
-            return new VersionInfo();
-
-        // Construct a date from the version components
-        DateTime releaseDate;
         try
         {
-            releaseDate = new DateTime(2000 + year, month, day);
+            var releaseDate = new DateTime(2000 + year, month, day);
+            return new VersionInfo { Version = tag, ReleaseDate = releaseDate };
         }
         catch (ArgumentOutOfRangeException)
         {
-            // Invalid date components (e.g., month 13, day 32)
             return new VersionInfo();
         }
-
-        return new VersionInfo
-        {
-            Version = tag,
-            ReleaseDate = releaseDate
-        };
     }
 
-    public bool IsNewerThan(VersionInfo other)
-    {
-        if (other == null)
-            return true;
+    public bool IsNewerThan(VersionInfo other) => other is null || ReleaseDate > other.ReleaseDate;
 
-        return ReleaseDate > other.ReleaseDate;
-    }
-
-    public override string ToString()
-    {
-        return Version;
-    }
+    public override string ToString() => Version;
 }

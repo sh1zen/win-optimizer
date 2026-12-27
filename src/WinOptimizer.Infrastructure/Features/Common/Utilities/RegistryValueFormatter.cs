@@ -1,5 +1,3 @@
-using System;
-using System.Linq;
 using WinOptimizer.Core.Features.Common.Models;
 
 namespace WinOptimizer.Infrastructure.Features.Common.Utilities;

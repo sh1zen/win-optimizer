@@ -11,9 +11,6 @@ using WinOptimizer.Core.Features.Common.Services;
 using WinOptimizer.UI.Features.Common.Controls;
 using WinOptimizer.UI.Features.Dashboard;
 using WinOptimizer.UI.ViewModels;
-using System;
-using System.Threading;
-using System.Threading.Tasks;
 
 namespace WinOptimizer.UI.Helpers;
 

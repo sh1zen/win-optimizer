@@ -5,13 +5,14 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using WinOptimizer.Core.Features.Common.Constants;
+using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Drivers.Models;
 using WinOptimizer.Infrastructure.Features.Hardware;
 
 namespace WinOptimizer.Infrastructure.Features.Drivers;
 
 /// <summary>Confines metadata and payload traffic to a source's distribution boundary.</summary>
-internal sealed class OfficialDriverHttp(HttpClient client, string? cacheDirectory = null, TimeProvider? time = null) : IDisposable
+internal sealed class OfficialDriverHttp(HttpClient client, IProcessExecutor processes, string? cacheDirectory = null, TimeProvider? time = null) : IDisposable
 {
     private readonly string _cache = cacheDirectory ?? AppDataPaths.DriverCatalogCache;
     private readonly TimeProvider _clock = time ?? TimeProvider.System;
@@ -19,6 +20,9 @@ internal sealed class OfficialDriverHttp(HttpClient client, string? cacheDirecto
     private DateTimeOffset _lastPrune;
     private static readonly TimeSpan Freshness = TimeSpan.FromHours(12);
     private static readonly TimeSpan Retention = TimeSpan.FromDays(14);
+    private readonly Queue<DateTimeOffset> _searchSlots = new();
+    private DateTimeOffset _resumeSearches;
+    private DateTimeOffset _stopSearches;
     private static readonly Regex Challenge = new(
         @"<title[^>]*>\s*(Access Denied|Just a moment|Request Rejected|Attention Required)|cf-chl-|_Incapsula_Resource|verify you are human",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, TimeSpan.FromSeconds(2));
@@ -71,40 +75,109 @@ internal sealed class OfficialDriverHttp(HttpClient client, string? cacheDirecto
             try { entry = await JsonSerializer.DeserializeAsync<CacheEntry>(input, cancellationToken: ct).ConfigureAwait(false); }
             catch (JsonException) { /* Refresh an unreadable cache entry from its source. */ }
         }
-        if (entry is not null && IsChallenge(entry.Body)) entry = null;
+        var catalogSearch = source == DriverSources.MicrosoftCatalog && url.AbsolutePath == "/Search.aspx";
+        if (entry is not null && (IsChallenge(entry.Body) || catalogSearch && IsSearchThrottle(entry.Body))) entry = null;
         if (entry is not null && now - entry.Retrieved < Freshness) return new(entry.Body, entry.Retrieved);
         CacheEntry refreshed;
-        try
+        for (var attempt = 0; ; attempt++)
         {
-            using var response = await SendAsync(source, url, ct, form, entry?.Tag, entry?.Modified).ConfigureAwait(false);
-            if (response.StatusCode == HttpStatusCode.NotModified && entry is not null) refreshed = entry with { Retrieved = now };
-            else
+            try
             {
-                response.EnsureSuccessStatusCode();
-                const int metadataLimit = 32 * 1024 * 1024;
-                var contentLength = response.Content.Headers.ContentLength;
-                using var buffer = new MemoryStream(contentLength is > 0 and <= metadataLimit ? (int)contentLength.Value : 0);
-                await CopyAsync(response, buffer, metadataLimit, ct).ConfigureAwait(false);
-                var body = buffer.TryGetBuffer(out var bytes) && bytes.Array is { } storage && storage.Length == bytes.Count
-                    ? storage : buffer.ToArray();
-                refreshed = new(now, response.Headers.ETag?.ToString(), response.Content.Headers.LastModified, body);
+                if (catalogSearch) await WaitForSearchSlotAsync(ct).ConfigureAwait(false);
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25), _clock);
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
+                refreshed = await FetchMetadataAsync(source, url, form, entry, deadline.Token).ConfigureAwait(false);
+                if (catalogSearch && IsSearchThrottle(refreshed.Body))
+                    throw new HttpRequestException("Microsoft Update Catalog requested a pause.", null, HttpStatusCode.TooManyRequests);
                 if (IsChallenge(refreshed.Body))
-                {
-                    var reason = $"{url.Host} blocked automated access or requires a CAPTCHA.";
-                    if (entry is not null && now - entry.Retrieved <= Retention) return new(entry.Body, entry.Retrieved, reason);
-                    throw new DriverScanException(reason);
-                }
+                    throw new HttpRequestException($"{url.Host} blocked automated access or requires a CAPTCHA.");
+                break;
             }
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or IOException or OperationCanceledException)
-        {
-            var reason = ex.Message;
-            if (entry is not null && now - entry.Retrieved <= Retention) return new(entry.Body, entry.Retrieved, reason);
-            throw new DriverScanException($"{source}: {reason}", ex);
+            catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or IOException or OperationCanceledException)
+            {
+                if (catalogSearch && ex is HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests })
+                {
+                    lock (_searchSlots)
+                    {
+                        _resumeSearches = _clock.GetUtcNow().AddMinutes(2);
+                        if (attempt > 0) _stopSearches = _resumeSearches;
+                    }
+                    if (attempt == 0) continue;
+                }
+                var reason = ex is OperationCanceledException ? $"{url.Host} did not respond within 25 seconds." : ex.Message;
+                if (entry is not null && now - entry.Retrieved <= Retention) return new(entry.Body, entry.Retrieved, reason);
+                throw new DriverScanException($"{source}: {reason}", ex);
+            }
         }
         await WriteAtomicAsync(path, (stream, token) => JsonSerializer.SerializeAsync(stream, refreshed, cancellationToken: token), ct)
             .ConfigureAwait(false);
         return new(refreshed.Body, refreshed.Retrieved);
+    }
+
+    private async Task<CacheEntry> FetchMetadataAsync(DriverSources source, Uri url, string? form, CacheEntry? entry,
+        CancellationToken ct)
+    {
+        if (source == DriverSources.Intel && form is null && url.Host == "www.intel.com")
+        {
+            var html = await ReadIntelPageAsync(url, ct).ConfigureAwait(false);
+            return new(_clock.GetUtcNow(), null, null, html);
+        }
+        using var response = await SendAsync(source, url, ct, form, entry?.Tag, entry?.Modified).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.NotModified && entry is not null)
+            return entry with { Retrieved = _clock.GetUtcNow() };
+        response.EnsureSuccessStatusCode();
+        const int metadataLimit = 32 * 1024 * 1024;
+        var contentLength = response.Content.Headers.ContentLength;
+        using var buffer = new MemoryStream(contentLength is > 0 and <= metadataLimit ? (int)contentLength.Value : 0);
+        await CopyAsync(response, buffer, metadataLimit, ct).ConfigureAwait(false);
+        var body = buffer.TryGetBuffer(out var bytes) && bytes.Array is { } storage && storage.Length == bytes.Count
+            ? storage : buffer.ToArray();
+        return new(_clock.GetUtcNow(), response.Headers.ETag?.ToString(), response.Content.Headers.LastModified, body);
+    }
+
+    // Microsoft can return a throttling message with HTTP 200 instead of a result page.
+    private static bool IsSearchThrottle(byte[] body) => body.AsSpan().IndexOf("catalogBody_searchThrottled"u8) >= 0;
+
+    private Task WaitForSearchSlotAsync(CancellationToken ct)
+    {
+        lock (_searchSlots)
+        {
+            var now = _clock.GetUtcNow();
+            if (now < _stopSearches) throw new HttpRequestException("Microsoft Update Catalog is limiting searches. Retry later.");
+            var start = now > _resumeSearches ? now : _resumeSearches;
+            if (_searchSlots.Count == 3)
+            {
+                var next = _searchSlots.Dequeue().AddSeconds(3);
+                if (next > start) start = next;
+            }
+            _searchSlots.Enqueue(start);
+            return Task.Delay(start - now, _clock, ct);
+        }
+    }
+
+    // Intel's public product pages work with the Windows curl client. Never follow
+    // redirects, load a user curl configuration or pass package URLs to this client.
+    private async Task<byte[]> ReadIntelPageAsync(Uri url, CancellationToken ct)
+    {
+        if (!DriverDistributionPolicy.Approved(DriverSources.Intel, url) ||
+            !Regex.IsMatch(url.PathAndQuery, @"^/content/www/us/en/download/[0-9]+/[a-z0-9-]+\.html$"))
+            throw new DriverScanException("Unexpected Intel download center page.");
+        var executable = Path.Combine(Environment.SystemDirectory, "curl.exe");
+        var args = "--disable --proto =https --silent --show-error --compressed --max-filesize 8388608 " +
+            "--write-out \"\\n%{http_code}\" --url " + url.AbsoluteUri;
+        try
+        {
+            var result = await processes.ExecuteAsync(executable, args, ct).ConfigureAwait(false);
+            var body = result.StandardOutput;
+            var end = body.LastIndexOf('\n');
+            if (!result.Succeeded || end < 0 || !int.TryParse(body.AsSpan(end + 1), out var status) || status != 200)
+                throw new HttpRequestException($"Intel download center: {(result.Succeeded && end >= 0 ? body[(end + 1)..] : result.StandardError)}");
+            return Encoding.UTF8.GetBytes(body[..end]);
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            throw new HttpRequestException("Windows could not start curl.exe for Intel metadata.", ex);
+        }
     }
 
     // CAB metadata is binary; HTML challenges can replace any of the text or CAB endpoints.

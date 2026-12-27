@@ -1,9 +1,8 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Models;
-using WinOptimizer.Core.Features.Customize.Models;
-using WinOptimizer.Core.Features.Optimize.Models;
 using WinOptimizer.UI.Features.Common.Converters;
 using Xunit;
 
@@ -16,14 +15,8 @@ public sealed class CustomIconTests
     [Fact]
     public void CatalogueIconsResolveToOriginalArtwork()
     {
-        var settings = new[]
-        {
-            ExplorerCustomizations.GetExplorerCustomizations(), StartMenuCustomizations.GetStartMenuCustomizations(),
-            TaskbarCustomizations.GetTaskbarCustomizations(), WindowsThemeCustomizations.GetWindowsThemeCustomizations(),
-            PowerOptimizations.GetPowerOptimizations(), GamingAndPerformanceOptimizations.GetGamingAndPerformanceOptimizations(),
-            NotificationOptimizations.GetNotificationOptimizations(), PrivacyAndSecurityOptimizations.GetPrivacyAndSecurityOptimizations(),
-            SoundOptimizations.GetSoundOptimizations(), UpdateOptimizations.GetUpdateOptimizations()
-        }.SelectMany(group => group.Settings).Where(setting => !string.IsNullOrEmpty(setting.Icon)
+        var settings = FeatureDefinitions.SettingProviders.Values.SelectMany(provider => provider().Settings)
+            .Where(setting => !string.IsNullOrEmpty(setting.Icon)
             && !string.Equals(setting.IconPack, "Fluent", StringComparison.OrdinalIgnoreCase)).ToList();
         Assert.NotEmpty(settings);
         var converter = new IconConverter();

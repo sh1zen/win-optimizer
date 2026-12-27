@@ -41,6 +41,5 @@
     <EmbeddedResource Include="Features\Security\Scripts\*.ps1" LogicalName="WinOptimizer.Security.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Features\Drivers\Scripts\*.ps1" LogicalName="WinOptimizer.Drivers.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Features\Management\Scripts\*.ps1" LogicalName="WinOptimizer.Autoruns.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="Features\Cleaner\Scripts\*.ps1" LogicalName="WinOptimizer.Cleaner.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

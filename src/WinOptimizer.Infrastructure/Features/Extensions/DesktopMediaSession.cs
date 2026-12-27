@@ -13,6 +13,7 @@ public sealed record DesktopMediaState(
     TimeSpan Position, TimeSpan Duration)
 {
     public DesktopMediaSeekRange? SeekRange { get; init; }
+    public string? SourceAppUserModelId { get; init; }
     public long TrackRevision { get; init; }
     internal TimeSpan TimelineStart { get; init; }
 }
@@ -29,6 +30,7 @@ public sealed class DesktopMediaSession : IDesktopMediaSession
 {
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private GlobalSystemMediaTransportControlsSession? _session;
+    private string? _sourceAppId;
     private GlobalSystemMediaTransportControlsSessionMediaProperties? _media;
     private long _trackRevision;
     private long _loadedRevision = -1;
@@ -44,6 +46,7 @@ public sealed class DesktopMediaSession : IDesktopMediaSession
         if (session != _session)
         {
             Detach();
+            _sourceAppId = session?.SourceAppUserModelId;
             _session = session;
             if (session is not null) session.MediaPropertiesChanged += OnMediaPropertiesChanged;
             Interlocked.Increment(ref _trackRevision);
@@ -77,6 +80,7 @@ public sealed class DesktopMediaSession : IDesktopMediaSession
             controls.IsPreviousEnabled, controls.IsNextEnabled, position, duration)
         {
             TrackRevision = revision,
+            SourceAppUserModelId = _sourceAppId,
             TimelineStart = timeline.StartTime,
             SeekRange = SeekRangeFor(timeline, controls.IsPlaybackPositionEnabled)
         };
@@ -124,6 +128,7 @@ public sealed class DesktopMediaSession : IDesktopMediaSession
     {
         if (_session is not null) _session.MediaPropertiesChanged -= OnMediaPropertiesChanged;
         _session = null;
+        _sourceAppId = null;
         _media = null;
     }
 

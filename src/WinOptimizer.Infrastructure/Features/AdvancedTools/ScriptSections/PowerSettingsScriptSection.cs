@@ -1,13 +1,8 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
 using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
-using WinOptimizer.Core.Features.Optimize.Interfaces;
 using WinOptimizer.Infrastructure.Features.Common.Utilities;
 using static WinOptimizer.Infrastructure.Features.AdvancedTools.Helpers.PowerShellScriptUtilities;
 
@@ -44,9 +39,7 @@ internal class PowerSettingsScriptSection
         _comboBoxResolver = comboBoxResolver;
     }
 
-    public ConfigurationItem? FindPowerPlanSetting(
-        UnifiedConfigurationFile config,
-        IReadOnlyDictionary<string, IEnumerable<SettingDefinition>> allSettings)
+    private static ConfigurationItem? FindPowerPlanSetting(UnifiedConfigurationFile config)
     {
         if (!config.Optimize.Features.TryGetValue(FeatureIds.Power, out var powerSection))
             return null;
@@ -61,7 +54,7 @@ internal class PowerSettingsScriptSection
         IReadOnlyDictionary<string, IEnumerable<SettingDefinition>> allSettings,
         string indent)
     {
-        var powerPlanSetting = FindPowerPlanSetting(config, allSettings);
+        var powerPlanSetting = FindPowerPlanSetting(config);
         var powerSettings = await ExtractPowerSettingsAsync(config, allSettings).ConfigureAwait(false);
 
         if (powerPlanSetting == null && powerSettings.Count == 0)

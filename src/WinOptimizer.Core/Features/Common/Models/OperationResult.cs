@@ -1,5 +1,3 @@
-using System;
-
 namespace WinOptimizer.Core.Features.Common.Models;
 
 public class OperationResult

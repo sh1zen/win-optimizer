@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace WinOptimizer.UI.Features.Extensions.Notch;
 
 [JsonConverter(typeof(JsonStringEnumConverter<NotchView>))]
-internal enum NotchView { None, Overview, Media, Focus, Calendar, Shortcuts, Weather, Dashboard, Batteries, QuickSettings }
+internal enum NotchView { None, Overview, Media, Focus, Calendar, Shortcuts, Weather, Dashboard, Batteries, QuickSettings, ScreenTime }
 
 /// <summary>Owns the saved positions and replacement rules for the four Overview tiles.</summary>
 internal static class NotchOverviewLayout

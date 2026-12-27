@@ -1,6 +1,4 @@
-using System;
 using System.Runtime.CompilerServices;
-using System.Threading.Tasks;
 using WinOptimizer.Core.Features.Common.Interfaces;
 
 namespace WinOptimizer.Core.Features.Common.Extensions;

@@ -32,5 +32,3 @@ public interface IDriverScanService
     Task<DriverSources> DetectSourcesAsync(CancellationToken ct);
     Task<DriverScanReport> ScanAsync(DriverScanOptions options, IProgress<DriverScanProgress>? progress, CancellationToken ct);
 }
-
-/// <summary>Requests permission to acquire packages covered by the publisher's license for the current scan.</summary>

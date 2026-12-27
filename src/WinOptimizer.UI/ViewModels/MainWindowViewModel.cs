@@ -3,7 +3,6 @@ using CommunityToolkit.Mvvm.Input;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
-using WinOptimizer.Core.Features.SoftwareApps.Interfaces;
 using WinOptimizer.UI.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.UI.Features.Settings.ViewModels;

@@ -1,6 +1,4 @@
 using WinOptimizer.Core.Features.Common.Constants;
-using System;
-using System.IO;
 using System.Text;
 using System.Text.Json;
 using WinOptimizer.Core.Features.Common.Interfaces;

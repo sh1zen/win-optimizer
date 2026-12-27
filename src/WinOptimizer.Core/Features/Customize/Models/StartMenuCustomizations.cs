@@ -1,8 +1,6 @@
-using System.Collections.Generic;
 using Microsoft.Win32;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Models;
-using WinOptimizer.Core.Features.Customize.Interfaces;
 using WinOptimizer.Core.Features.Common.Constants;
 
 namespace WinOptimizer.Core.Features.Customize.Models;

@@ -8,7 +8,6 @@ using Microsoft.Windows.AppLifecycle;
 using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Services;
-using WinOptimizer.Core.Features.Extensions;
 using WinOptimizer.Infrastructure.Features.Common.Services;
 using WinOptimizer.Infrastructure.Features.Extensions;
 using WinOptimizer.UI.Features.Common.Resources;

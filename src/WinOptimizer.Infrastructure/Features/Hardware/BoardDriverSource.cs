@@ -39,6 +39,6 @@ internal abstract class BoardDriverSource(OfficialDriverHttp http, DriverSources
 
     protected abstract Task CollectModelAsync(Query query, DriverSystemContext system, string model, DriverTarget target, CancellationToken ct);
     protected static bool DriverCategory(string category) =>
-        !Rx(@"bios|firmware|utility|utilities|software|manual|diagnostic|armoury|app shop").IsMatch(category);
+        !Rx(@"utility|utilities|software|manual|diagnostic|armoury|app shop").IsMatch(category);
     protected static string Silicon(string name) => Group(name, @"\b(Intel|AMD|NVIDIA|Realtek|MediaTek|Qualcomm|Broadcom|Marvell|Synaptics|ELAN|Killer)\b");
 }

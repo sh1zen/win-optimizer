@@ -20,6 +20,37 @@ public sealed class SystemInformationServiceTests
     private static SystemInformationValue Value(SystemInformationSnapshot snapshot, SystemInformationCategory category, string label) =>
         Assert.Single(snapshot.Sections.Single(section => section.Category == category).Items).Properties.Single(property => property.LabelKey == "SystemInfo_Field_" + label).Value;
 
+    [Theory]
+    [InlineData(true, 2, 144400000L, 144400000L)]
+    [InlineData(false, 7, long.MaxValue, null)]
+    [InlineData(true, 2, long.MaxValue, null)]
+    [InlineData(true, 7, 3000000L, null)]
+    [InlineData(false, 2, 3000000L, null)]
+    public async Task LinkSpeedExcludesDisconnectedAndUnknownRates(bool enabled, int status, long speed, long? expected)
+    {
+        Rows("Win32_NetworkAdapter", new Dictionary<string, object?>
+            { ["NetEnabled"] = enabled, ["NetConnectionStatus"] = (ushort)status, ["Speed"] = (ulong)speed });
+        var snapshot = await _service.ReadAsync(default);
+        Assert.Equal(new SystemInformationNumber((ulong?)expected, SystemInformationUnit.BitsPerSecond),
+            Value(snapshot, SystemInformationCategory.Network, "LinkSpeed"));
+        _query.Verify(q => q.ReadAsync("Win32_NetworkAdapter", It.Is<IReadOnlyList<string>>(p => p.Contains("NetConnectionStatus")),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task WindowsPercentageAppliesOnlyToOneBattery()
+    {
+        var single = new Dictionary<string, object?> { ["EstimatedChargeRemaining"] = 79 };
+        Rows("Win32_Battery", single);
+        var service = new WindowsSystemInformationService(_query.Object, () => 80);
+        Assert.Equal(new SystemInformationNumber(80, SystemInformationUnit.Percent),
+            Value(await service.ReadAsync(default), SystemInformationCategory.Battery, "Charge"));
+        Rows("Win32_Battery", single, single);
+        var result = await service.ReadSectionsAsync([SystemInformationCategory.Battery], default);
+        Assert.All(Assert.Single(result).Items, item =>
+            Assert.Equal(new SystemInformationNumber(79, SystemInformationUnit.Percent), item.Properties[0].Value));
+    }
+
     [Fact]
     public void Construction_DoesNotCollectWindowsData()
     {

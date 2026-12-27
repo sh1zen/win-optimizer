@@ -61,6 +61,12 @@ public sealed class WindowsCleanerBackend(CleanerFileScanner files, CleanerRegis
             case CleanerRegistryTarget value:
                 await registry.CleanAsync(value, ct).ConfigureAwait(false);
                 break;
+            case CleanerHiveTarget hive:
+                var backup = await Task.Run(() => compactor.Compact(hive, ct), ct).ConfigureAwait(false);
+                timeMachine?.Record(LogTopic.Cleaner, hive.KeyPath, hive.RequiresRestart
+                    ? $"Registry replacement pending restart. Backup: {backup}"
+                    : $"Registry hive compacted. Backup: {backup}");
+                break;
             case CleanerDiskTarget disk:
                 var result = await VolumeOptimization.RunAsync(processes, disk.Root, analyzeOnly: false, ct).ConfigureAwait(false);
                 if (!result.Succeeded) throw new IOException($"Disk optimization failed: {result.StandardError} {result.StandardOutput}");
@@ -69,13 +75,6 @@ public sealed class WindowsCleanerBackend(CleanerFileScanner files, CleanerRegis
             default:
                 throw new InvalidOperationException("Unsupported cleanup target.");
         }
-    }
-
-    public async Task ScheduleRegistryDefragAsync(IReadOnlyList<CleanerHiveTarget> hives, CancellationToken ct)
-    {
-        await Task.Run(() => compactor.ScheduleAsync(hives, ct), ct).ConfigureAwait(false);
-        foreach (var hive in hives)
-            timeMachine?.Record(LogTopic.Cleaner, hive.KeyPath, "Registry hive compaction scheduled");
     }
 
     /// <summary>Maps file and registry discovery into one privacy stage without posting asynchronous late callbacks.</summary>

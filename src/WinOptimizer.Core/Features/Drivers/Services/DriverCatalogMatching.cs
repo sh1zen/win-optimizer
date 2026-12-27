@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using WinOptimizer.Core.Features.Drivers.Models;
 
 namespace WinOptimizer.Core.Features.Drivers.Services;
@@ -8,13 +9,48 @@ public static class DriverCatalogMatching
 {
     public static bool Targets(DriverTarget target, DriverSystemContext system) =>
         (target.Architecture.Length == 0 || target.Architecture.Equals(system.Architecture, StringComparison.OrdinalIgnoreCase)) &&
+        MatchesWindows(target.Os, system) &&
         (target.MinBuild is null || system.Build >= target.MinBuild) &&
         (target.MaxBuild is null || system.Build > 0 && system.Build <= target.MaxBuild) &&
-        (target.Oem.Length == 0 || target.Oem.Equals(system.Manufacturer, StringComparison.OrdinalIgnoreCase) ||
-            target.Oem.Equals(system.BoardManufacturer, StringComparison.OrdinalIgnoreCase)) &&
-        (target.Model.Length == 0 || target.Model.Equals(system.Model, StringComparison.OrdinalIgnoreCase) ||
-            target.Model.Equals(system.Sku, StringComparison.OrdinalIgnoreCase) ||
-            target.Model.Equals(system.BoardProduct, StringComparison.OrdinalIgnoreCase));
+        MatchesIdentity(target, system);
+
+    private static bool MatchesIdentity(DriverTarget target, DriverSystemContext system)
+    {
+        if (target.Oem.Length == 0)
+            return target.Model.Length == 0 || ModelKeys(system).Contains(target.Model, StringComparer.OrdinalIgnoreCase);
+
+        // A system vendor and a board product can describe two different manufacturers.
+        return (target.Oem.Equals(system.Manufacturer, StringComparison.OrdinalIgnoreCase) &&
+                (target.Model.Length == 0 || ModelKeys(system, includeBoard: false).Contains(target.Model, StringComparer.OrdinalIgnoreCase))) ||
+               (target.Oem.Equals(system.BoardManufacturer, StringComparison.OrdinalIgnoreCase) &&
+                (target.Model.Length == 0 || target.Model.Equals(system.BoardProduct, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    // Catalogs can specify a release without a numeric build range. Mixed releases
+    // and publisher-specific labels retain their explicit architecture/build constraints.
+    private static bool MatchesWindows(string os, DriverSystemContext system) => os.Trim().ToUpperInvariant() switch
+    {
+        "WINDOWS 10" or "WIN10" => system.ProductType is 0 or 1 && system.Build is >= 10240 and < 22000,
+        "WINDOWS 11" or "WIN11" => system.ProductType is 0 or 1 && system.Build >= 22000,
+        _ => true
+    };
+
+    public static IEnumerable<string> ModelKeys(DriverSystemContext system) => ModelKeys(system, includeBoard: true);
+
+    private static IEnumerable<string> ModelKeys(DriverSystemContext system, bool includeBoard)
+    {
+        yield return system.Model;
+        yield return system.Sku;
+        if (includeBoard) yield return system.BoardProduct;
+        if (!system.Manufacturer.Equals("LENOVO", StringComparison.OrdinalIgnoreCase)) yield break;
+        var fields = system.Sku.Split('_');
+        var marker = Array.FindIndex(fields, field => field.Equals("MT", StringComparison.OrdinalIgnoreCase));
+        var code = marker >= 0 && marker + 1 < fields.Length ? fields[marker + 1] :
+            system.Sku.Length == 4 ? system.Sku :
+            system.Model.Length >= 4 && system.Model.All(char.IsAsciiLetterOrDigit) ? system.Model[..4] : "";
+        if (code.Length == 4 && char.IsAsciiDigit(code[0]) && code.All(char.IsAsciiLetterOrDigit))
+            yield return "MT_" + code;
+    }
 
     public static IEnumerable<DriverIdentifier> Identifiers(DriverDevice device) =>
         device.HardwareIds.Select((id, index) => new DriverIdentifier(id, DriverIdentifierKind.Hardware, index))
@@ -38,10 +74,10 @@ public static class DriverCatalogMatching
         {
             var ids = Identifiers(device).ToArray();
             var isListed = ids.Any(id => listed.Contains(id.Value));
-            if (isListed) hinted.Add(device);
             if (native && (listed.Count > 0 && !isListed ||
                 update.ClassName.Length > 0 && !update.ClassName.Equals(device.ClassName, StringComparison.OrdinalIgnoreCase)))
                 continue;
+            if (isListed) hinted.Add(device);
             var installed = Array.FindIndex(ids, id => id.Value.Equals(device.MatchingDeviceId, StringComparison.OrdinalIgnoreCase));
             foreach (var component in components)
             {
@@ -103,13 +139,14 @@ public static class DriverCatalogMatching
     private static Version Normalize(Version version) =>
         new(version.Major, version.Minor, Math.Max(0, version.Build), Math.Max(0, version.Revision));
 
-    /// <summary>Keeps scoped offers visible and groups Microsoft listings that lead to the same download.</summary>
+    private readonly record struct PendingFamily(string Name, string Devices, string Channel);
+
+    /// <summary>Selects the latest listed version after checking the target and connected devices.</summary>
     internal static (DriverUpdateMatch[] Updates, int EligibleOffers) PendingCandidates(
         IEnumerable<DriverUpdate> candidates, DriverInventory inventory, CancellationToken ct)
     {
-        var updates = new List<DriverUpdateMatch>();
-        var listings = new Dictionary<(string Title, string Provider, string Branch, string Version, string Date, string Devices, string Files), int>();
-        var eligibleOffers = 0;
+        var eligible = new List<(DriverUpdateMatch Match, PendingFamily Family, string VersionText, Version? Version)>();
+        var latest = new Dictionary<PendingFamily, Version>();
         foreach (var update in candidates)
         {
             ct.ThrowIfCancellationRequested();
@@ -117,20 +154,72 @@ public static class DriverCatalogMatching
                 continue;
 
             var match = Evaluate(update, inventory);
-            if (match.Applicability == DriverApplicability.Incompatible ||
-                match.Applicability != DriverApplicability.WindowsUpdate && match.Devices.Count == 0 &&
-                (update.HardwareId.Length > 0 || catalog.ListedHardwareIds.Length > 0))
-                continue;
-
-            eligibleOffers++;
-            // Catalog listings for different Windows audiences can point to the same file set.
-            // Check eligibility before grouping and keep the first applicable listing as the download source.
-            if (catalog is { Verification: DriverVerification.Metadata, LicenseRequired: false, References.Length: > 0, Payloads.Length: > 0 } &&
-                catalog.References.All(reference => reference.Source == DriverSources.MicrosoftCatalog))
+            if (match.Applicability == DriverApplicability.Incompatible) continue;
+            if (match.Devices.Count == 0)
             {
-                var devices = string.Join('\n', match.Devices.Select(device => device.InstanceId));
-                var files = string.Join('\n', catalog.Payloads.Select(PublishedFileKey).Order(StringComparer.Ordinal));
-                var key = (update.Title, update.Provider, catalog.Branch, catalog.PackageVersion, update.Date, devices, files);
+                // Only system BIOS notices can rely on a model alone. Never ignore a declared device ID.
+                if (update.HardwareId.Length > 0 || catalog.ListedHardwareIds.Length > 0 ||
+                    catalog.Payloads.Length > 0 || string.IsNullOrWhiteSpace(catalog.Target.Oem) ||
+                    string.IsNullOrWhiteSpace(catalog.Target.Model) ||
+                    !Regex.IsMatch($"{catalog.Family} {update.Title}", @"\bBIOS\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                    continue;
+            }
+
+            var versionText = (update.Version.Length > 0 ? update.Version : catalog.PackageVersion).Trim();
+            var name = update.Title.Trim();
+            // Legacy Catalog rows use "Publisher - Class - Version" and sometimes report "n/a".
+            if (catalog.References.Any(reference => reference.Source == DriverSources.MicrosoftCatalog))
+            {
+                var parts = name.Split(" - ", StringSplitOptions.TrimEntries);
+                if (parts.Length == 3 && parts[0].Length > 0 && parts[1].Length > 0 &&
+                    Version.TryParse(parts[2], out _) && (versionText.Length == 0 ||
+                    versionText.Equals("n/a", StringComparison.OrdinalIgnoreCase) || versionText == parts[2]))
+                {
+                    name = $"{parts[0]} {parts[1]} Driver Update";
+                    versionText = parts[2];
+                    match = match with { Update = match.Update with { Catalog = catalog with { PackageVersion = versionText } } };
+                }
+            }
+            var version = Version.TryParse(versionText, out var parsed) ? Normalize(parsed) : null;
+            // Only compare UEFI device driver versions, never an OEM BIOS label or an unrelated package version.
+            if (version is not null && match.Devices.Count > 0 &&
+                catalog.References.Any(reference => reference.Source == DriverSources.MicrosoftCatalog) &&
+                catalog.ListedHardwareIds.Any(id => id.StartsWith(@"UEFI\RES_", StringComparison.OrdinalIgnoreCase)) &&
+                match.Devices.All(device => device.ClassName.Equals("Firmware", StringComparison.OrdinalIgnoreCase) &&
+                    Version.TryParse(device.Version, out var installed) && Normalize(installed) >= version))
+                continue;
+            // Microsoft embeds the release in titles such as "Intel net Driver Update (24.80.0.2)".
+            if (versionText.Length > 0 && name.EndsWith($"({versionText})", StringComparison.OrdinalIgnoreCase))
+                name = name[..^(versionText.Length + 2)].TrimEnd();
+            else if (versionText.Length > 0 && name.EndsWith($" {versionText}", StringComparison.OrdinalIgnoreCase))
+                name = name[..^versionText.Length].TrimEnd();
+            var devices = string.Join('\n', match.Devices.Select(device => device.InstanceId));
+            // NVIDIA appends the changing release series to the stable channel name.
+            var channel = catalog.References.Any(reference => reference.Source == DriverSources.Nvidia)
+                ? catalog.Branch.Split(" · ", 2)[0] : "";
+            var family = new PendingFamily(name.ToUpperInvariant(), devices, channel);
+            eligible.Add((match, family, versionText, version));
+            if (version is not null && version > latest.GetValueOrDefault(family)) latest[family] = version;
+        }
+
+        var updates = new List<DriverUpdateMatch>();
+        var listings = new Dictionary<(PendingFamily Family, string Version, long Size, string Files), int>();
+        foreach (var (match, family, versionText, version) in eligible)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (version is not null && version < latest[family]) continue;
+            var update = match.Update;
+            var catalog = update.Catalog!;
+            var size = update.SizeBytes.GetValueOrDefault();
+            var known = size > 0 && versionText.Length > 0;
+            // If size is unavailable, retain the exact Microsoft file comparison.
+            var compareFiles = !known && catalog is { Verification: DriverVerification.Metadata, LicenseRequired: false,
+                References.Length: > 0, Payloads.Length: > 0 } &&
+                catalog.References.All(reference => reference.Source == DriverSources.MicrosoftCatalog);
+            if (known || compareFiles)
+            {
+                var files = compareFiles ? string.Join('\n', catalog.Payloads.Select(PublishedFileKey).Order(StringComparer.Ordinal)) : "";
+                var key = (family, version?.ToString() ?? versionText, size, files);
                 if (listings.TryGetValue(key, out var index))
                 {
                     var existing = updates[index];
@@ -143,7 +232,7 @@ public static class DriverCatalogMatching
             }
             updates.Add(match);
         }
-        return (updates.ToArray(), eligibleOffers);
+        return (updates.ToArray(), eligible.Count);
     }
 
     private static string PublishedFileKey(DriverPayload payload) =>

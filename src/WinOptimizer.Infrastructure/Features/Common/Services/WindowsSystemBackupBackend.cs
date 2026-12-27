@@ -1,12 +1,8 @@
-using System;
 using System.Globalization;
 using System.Management;
-using System.Threading;
-using System.Threading.Tasks;
 using Microsoft.Win32;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
-using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.Core.Features.Common.Native;
 
 namespace WinOptimizer.Infrastructure.Features.Common.Services;

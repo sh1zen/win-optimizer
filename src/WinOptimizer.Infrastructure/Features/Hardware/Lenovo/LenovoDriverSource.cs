@@ -50,10 +50,9 @@ internal sealed class LenovoDriverSource(OfficialDriverHttp http) : OfficialDriv
         var entries = Elements(catalog.Root, "package").Where(item =>
         {
             var category = Field(item, "category");
-            return category.Length > 0 && !Rx(@"BIOS|Firmware|Utilities|Applications|Recovery|Diagnostics").IsMatch(category);
+            return category.Length > 0 && !Rx(@"Utilities|Applications|Recovery|Diagnostics").IsMatch(category);
         }).ToArray();
-        if (entries.Length > 45) query.Partial("Lenovo descriptor lookups are limited to 45 listings per scan.");
-        foreach (var entry in entries.Take(45))
+        foreach (var entry in entries)
         {
             ct.ThrowIfCancellationRequested();
             var category = Field(entry, "category");
@@ -66,7 +65,7 @@ internal sealed class LenovoDriverSource(OfficialDriverHttp http) : OfficialDriv
                 var package = detail.Root;
                 if (package?.Name.LocalName != "Package") throw new DriverScanException("Unrecognized Lenovo System Update package descriptor.");
                 var title = Descendants(package, "Desc").FirstOrDefault(item => Attr(item, "id") == "EN")?.Value ?? "";
-                if (Rx(@"firmware|diagnostic|(?:\bBIOS\b)").IsMatch(title)) continue;
+                if (Rx(@"diagnostic").IsMatch(title)) continue;
                 var id = Attr(package, "id");
                 var files = Elements(package, "Files").SelectMany(node => Elements(node, "Installer")).SelectMany(node => Elements(node, "File")).ToArray();
                 var payloads = new List<DriverPayload>();

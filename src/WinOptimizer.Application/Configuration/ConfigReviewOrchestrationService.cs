@@ -166,28 +166,15 @@ public class ConfigReviewOrchestrationService : IConfigReviewOrchestrationServic
 
             // Check approved Optimize/Customize diffs (including action settings)
             var approvedSettingIds = new HashSet<string>(approvedDiffs.Select(d => d.SettingId));
-            var approvedActionSettingIds = new HashSet<string>(
-                approvedDiffs.Where(d => d.IsActionSetting).Select(d => d.SettingId));
-
-            if (config.Optimize.Features.Any(f => f.Value.Items.Any(i => approvedSettingIds.Contains(i.Id))))
+            var filteredConfig = new UnifiedConfigurationFile
             {
-                selectedSections.Add("Optimize");
-                foreach (var feature in config.Optimize.Features)
-                {
-                    if (feature.Value.Items.Any(i => approvedSettingIds.Contains(i.Id)))
-                        selectedSections.Add($"Optimize_{feature.Key}");
-                }
-            }
-
-            if (config.Customize.Features.Any(f => f.Value.Items.Any(i => approvedSettingIds.Contains(i.Id))))
-            {
-                selectedSections.Add("Customize");
-                foreach (var feature in config.Customize.Features)
-                {
-                    if (feature.Value.Items.Any(i => approvedSettingIds.Contains(i.Id)))
-                        selectedSections.Add($"Customize_{feature.Key}");
-                }
-            }
+                Version = config.Version,
+                CreatedAt = config.CreatedAt,
+                WindowsApps = config.WindowsApps,
+                ExternalApps = config.ExternalApps,
+                Optimize = FilterFeatureGroupByApprovals(config.Optimize, approvedSettingIds, selectedSections, "Optimize"),
+                Customize = FilterFeatureGroupByApprovals(config.Customize, approvedSettingIds, selectedSections, "Customize")
+            };
 
             // Build import options based on action choices
             var importOptions = new ImportOptions
@@ -211,9 +198,6 @@ public class ConfigReviewOrchestrationService : IConfigReviewOrchestrationServic
                 return;
             }
 
-            // Build a filtered config containing only approved settings
-            var filteredConfig = BuildFilteredConfigFromApprovals(config, approvedSettingIds);
-
             // Capture current external app UI selections BEFORE exiting review mode
             // This preserves user's checkbox changes made during review
             List<string>? selectedExternalAppIds = null;
@@ -236,25 +220,14 @@ public class ConfigReviewOrchestrationService : IConfigReviewOrchestrationServic
                 }
             }
 
-            // Show overlay
-            var overlayStatus = _localizationService.GetString("Config_Import_Status_Applying")
-                ?? "Sit back, relax and watch while win-optimizer enhances Windows with your desired settings...";
-            _overlayService.ShowOverlay(overlayStatus);
-
-            _configImportState.IsActive = true;
-            _configImportState.ImportSuppliesPowerValues = false;
-            var changeBatch = _changeHistoryService.BeginBatch(BuildImportBatchHeader());
-
+            var batch = new ConfigImportBatch(_configImportState, _overlayService, _localizationService, _changeHistoryService);
             try
             {
                 await _configExecutionService.ApplyConfigurationWithOptionsAsync(filteredConfig, selectedSections, importOptions);
             }
             finally
             {
-                _configImportState.IsActive = false;
-                _configImportState.ImportSuppliesPowerValues = false;
-                changeBatch.Dispose();
-                _overlayService.HideOverlay();
+                batch.Dispose();
                 overlayDismissed = true;
             }
 
@@ -297,35 +270,11 @@ public class ConfigReviewOrchestrationService : IConfigReviewOrchestrationServic
         _logService.Log(LogLevel.Info, "Review mode cancelled - selections preserved");
     }
 
-    private string BuildImportBatchHeader()
-    {
-        var label = _localizationService.GetString("ChangeHistory_ConfigImport");
-        var source = _configImportState.SourceName;
-        return string.IsNullOrEmpty(source) ? label : $"{label} ({source})";
-    }
-
-    private UnifiedConfigurationFile BuildFilteredConfigFromApprovals(
-        UnifiedConfigurationFile original,
-        HashSet<string> approvedSettingIds)
-    {
-        var filtered = new UnifiedConfigurationFile
-        {
-            Version = original.Version,
-            CreatedAt = original.CreatedAt,
-            WindowsApps = original.WindowsApps,   // Apps are filtered by checkbox selection, not diffs
-            ExternalApps = original.ExternalApps,  // Same - filtered by checkbox selection
-        };
-
-        // Filter Optimize features to only include approved settings
-        filtered.Optimize = FilterFeatureGroupByApprovals(original.Optimize, approvedSettingIds);
-        filtered.Customize = FilterFeatureGroupByApprovals(original.Customize, approvedSettingIds);
-
-        return filtered;
-    }
-
     private static FeatureGroupSection FilterFeatureGroupByApprovals(
         FeatureGroupSection original,
-        HashSet<string> approvedSettingIds)
+        HashSet<string> approvedSettingIds,
+        List<string> selectedSections,
+        string groupName)
     {
         var filteredFeatures = new Dictionary<string, ConfigSection>();
 
@@ -337,6 +286,9 @@ public class ConfigReviewOrchestrationService : IConfigReviewOrchestrationServic
 
             if (approvedItems.Count != 0)
             {
+                if (filteredFeatures.Count == 0)
+                    selectedSections.Add(groupName);
+                selectedSections.Add($"{groupName}_{feature.Key}");
                 filteredFeatures[feature.Key] = new ConfigSection
                 {
                     IsIncluded = feature.Value.IsIncluded,

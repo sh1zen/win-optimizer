@@ -9,7 +9,7 @@ namespace WinOptimizer.Infrastructure.Features.Hardware.Acer;
 internal sealed class AcerDriverSource(OfficialDriverHttp http) : OfficialDriverSource(http, DriverSources.Acer)
 {
     internal static DriverDistributionRule DistributionRule { get; } = new(
-        host => host is "www.acer.com" or "global-download.acer.com");
+        host => host is "www.acer.com" or "global-download.acer.com", CacheSchema: 2);
 
     protected override Uri SupportPage { get; } = new("https://www.acer.com/us-en/support/drivers-and-manuals");
     private static readonly Regex Manufacturer = Rx(@"^\s*Acer\b");
@@ -60,20 +60,23 @@ internal sealed class AcerDriverSource(OfficialDriverHttp http) : OfficialDriver
             if (cells.Count != 7) continue;
             var rawLink = WebUtility.HtmlDecode(DownloadLink.Match(cells[6].Groups[1].Value).Groups[1].Value);
             if (!Uri.TryCreate(rawLink, UriKind.Absolute, out var payload) ||
-                payload.Host != "global-download.acer.com" || !DriverDistributionPolicy.Approved(Source, payload) ||
-                !payload.AbsolutePath.StartsWith("/GDFiles/Driver/", StringComparison.OrdinalIgnoreCase)) continue;
+                payload.Host != "global-download.acer.com" || !DriverDistributionPolicy.Approved(Source, payload)) continue;
+            var firmware = payload.AbsolutePath.StartsWith("/GDFiles/BIOS/", StringComparison.OrdinalIgnoreCase) ||
+                payload.AbsolutePath.StartsWith("/GDFiles/Firmware/", StringComparison.OrdinalIgnoreCase);
+            if (!firmware && !payload.AbsolutePath.StartsWith("/GDFiles/Driver/", StringComparison.OrdinalIgnoreCase)) continue;
             var product = WebUtility.UrlDecode(ProductParameter.Match(payload.Query).Groups[1].Value);
             if (!MatchesModel(model, product)) continue;
             modelConfirmed = true;
-            if (WindowsPackage.Match(payload.AbsolutePath).Groups[1].Value != expectedOs) continue;
+            if (!firmware && WindowsPackage.Match(payload.AbsolutePath).Groups[1].Value != expectedOs) continue;
 
             var category = Plain(cells[0].Groups[1].Value);
             var title = Plain(cells[1].Groups[1].Value);
             if (category.Length == 0 || title.Length == 0 || Contains(category, "Utility") || Contains(title, "GeForce Experience")) continue;
+            if (firmware) title = $"{category} · {Plain(cells[2].Groups[1].Value)} · {title}";
             var publishedId = Group(payload.Query, @"(?:^\?|&)acerid=(\d+)(?:&|$)");
             query.Add(publishedId.Length > 0 ? publishedId : payload.AbsolutePath, title, Plain(cells[2].Groups[1].Value),
                 Plain(cells[4].Groups[1].Value), Plain(cells[3].Groups[1].Value), category, target, page,
-                [new(payload, [])], Size(Plain(cells[5].Groups[1].Value)), "OEM", page);
+                firmware ? [] : [new(payload, [])], Size(Plain(cells[5].Groups[1].Value)), "OEM", page);
         }
 
         if (!modelConfirmed)

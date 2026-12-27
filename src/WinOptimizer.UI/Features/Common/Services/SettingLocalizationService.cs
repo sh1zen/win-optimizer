@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Localization;
 using WinOptimizer.Core.Features.Common.Models;
@@ -25,8 +22,8 @@ public class SettingLocalizationService : ISettingLocalizationService
     {
         var localized = setting with
         {
-            Name = GetLocalizedName(setting),
-            Description = GetLocalizedDescription(setting),
+            Name = GetStringOrFallback(SettingLocalizationKeys.Name(setting), setting.Name),
+            Description = GetStringOrFallback(SettingLocalizationKeys.Description(setting), setting.Description),
             GroupName = setting.GroupName != null ? GetLocalizedGroupName(setting.GroupName) : null
         };
 
@@ -62,7 +59,7 @@ public class SettingLocalizationService : ISettingLocalizationService
 
             if (parts.Length > 1)
             {
-                var args = parts.Skip(1).ToArray();
+                var args = parts[1..];
                 try
                 {
                     var format = _localization.GetString(key);
@@ -80,18 +77,6 @@ public class SettingLocalizationService : ISettingLocalizationService
         }
 
         return localized;
-    }
-
-    private string GetLocalizedName(SettingDefinition setting)
-    {
-        var key = SettingLocalizationKeys.Name(setting);
-        return GetStringOrFallback(key, setting.Name);
-    }
-
-    private string GetLocalizedDescription(SettingDefinition setting)
-    {
-        var key = SettingLocalizationKeys.Description(setting);
-        return GetStringOrFallback(key, setting.Description);
     }
 
     private string GetLocalizedGroupName(string groupName)
@@ -123,13 +108,13 @@ public class SettingLocalizationService : ISettingLocalizationService
         return GetStringOrFallback(SettingLocalizationKeys.CommonCustomState, setting.ComboBox?.CustomStateDisplayName ?? "Custom");
     }
 
-    private IReadOnlyList<WinOptimizer.Core.Features.Common.Models.ComboBoxOption> LocalizeComboBoxOptions(SettingDefinition setting)
+    private IReadOnlyList<ComboBoxOption> LocalizeComboBoxOptions(SettingDefinition setting)
     {
         var originalOptions = setting.ComboBox?.Options;
         if (originalOptions == null || originalOptions.Count == 0)
-            return Array.Empty<WinOptimizer.Core.Features.Common.Models.ComboBoxOption>();
+            return Array.Empty<ComboBoxOption>();
 
-        var localized = new List<WinOptimizer.Core.Features.Common.Models.ComboBoxOption>(originalOptions.Count);
+        var localized = new List<ComboBoxOption>(originalOptions.Count);
         for (int i = 0; i < originalOptions.Count; i++)
         {
             var original = originalOptions[i];

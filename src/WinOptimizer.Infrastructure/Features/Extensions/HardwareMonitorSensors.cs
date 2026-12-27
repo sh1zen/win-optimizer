@@ -36,7 +36,7 @@ public sealed class HardwareMonitorSensors : IDisposable
                 _session ??= _createSession();
                 var hardwareDevices = _session.GetHardware();
                 if (!_session.HasLowLevelAccess)
-                    notices.Add("Hardware sensors: install PawnIO from SysMonitor settings for low-level CPU and motherboard access, then restart win-optimizer. GPU and external-provider readings can still be available.");
+                    notices.Add("Hardware sensors: PawnIO is unavailable. Firmware, GPU and external sensors may still report readings.");
                 foreach (var hardware in hardwareDevices) ReadHardware(hardware);
             }
         }
@@ -67,7 +67,10 @@ public sealed class HardwareMonitorSensors : IDisposable
                         metrics.Add(new(SystemMonitorMetricKind.Voltage, name, value));
                     else if (ComputerHardware.IsGraphicsAdapter(hardware.HardwareType))
                     {
-                        if (sensor.SensorType == SensorType.Load && value is >= 0 and <= 100)
+                        if (sensor.SensorType == SensorType.Load && value is >= 0 and <= 100 &&
+                            !sensor.Name.Contains("Memory", StringComparison.OrdinalIgnoreCase) &&
+                            !sensor.Name.Contains("VRAM", StringComparison.OrdinalIgnoreCase) &&
+                            !sensor.Name.Contains("Bus", StringComparison.OrdinalIgnoreCase))
                             metrics.Add(new(SystemMonitorMetricKind.GpuUsage, name, value));
                         else if (sensor.SensorType is SensorType.Data or SensorType.SmallData && value >= 0)
                             metrics.Add(new(SystemMonitorMetricKind.GpuMemory, name,
@@ -75,7 +78,8 @@ public sealed class HardwareMonitorSensors : IDisposable
                     }
                     else if (hardware.HardwareType == HardwareType.Storage)
                     {
-                        if (sensor.SensorType == SensorType.Load && value is >= 0 and <= 100)
+                        if (sensor.SensorType == SensorType.Load && value is >= 0 and <= 100 &&
+                            !sensor.Name.Contains("Space", StringComparison.OrdinalIgnoreCase))
                             metrics.Add(new(SystemMonitorMetricKind.StorageActivity, name, value));
                         else if (sensor.SensorType == SensorType.Throughput && value >= 0)
                             metrics.Add(new(SystemMonitorMetricKind.StorageThroughput, name, value));

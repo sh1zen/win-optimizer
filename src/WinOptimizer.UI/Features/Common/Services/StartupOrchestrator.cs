@@ -1,5 +1,3 @@
-using System;
-using System.Threading.Tasks;
 using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Extensions;
 using WinOptimizer.Core.Features.Common.Interfaces;
@@ -57,8 +55,12 @@ public class StartupOrchestrator : IStartupOrchestrator
         StartupLogger.Log("StartupOrchestrator", "Phase 1: Initializing settings registry...");
         try
         {
-            await _settingsRegistry.InitializeAsync().ConfigureAwait(false);
-            await _settingsPreloader.PreloadAllSettingsAsync().ConfigureAwait(false);
+            // Return to the dispatcher for the WinUI bitmap after both catalogue passes.
+            await Task.Run(async () =>
+            {
+                await _settingsRegistry.InitializeAsync().ConfigureAwait(false);
+                await _settingsPreloader.PreloadAllSettingsAsync().ConfigureAwait(false);
+            });
             StartupLogger.Log("StartupOrchestrator", "Phase 1: Settings registry initialized");
 
             // Initialize tooltip event handler (constructor subscribes to EventBus)

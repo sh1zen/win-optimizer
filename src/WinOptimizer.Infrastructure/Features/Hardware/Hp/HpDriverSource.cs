@@ -46,7 +46,7 @@ internal sealed class HpDriverSource(OfficialDriverHttp http, string? temporaryD
         foreach (var package in softpaqs)
         {
             var category = Field(package, "Category");
-            if (!category.StartsWith("Driver", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!category.StartsWith("Driver", StringComparison.OrdinalIgnoreCase) && !FirmwareLabel.IsMatch(category)) continue;
             var idValue = Field(package, "Id");
             var raw = Field(package, "Url");
             if (raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) raw = "https://" + raw[7..];

@@ -1,4 +1,7 @@
 using System.Text;
+using Moq;
+using WinOptimizer.Core.Features.Common.Interfaces;
+using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.Infrastructure.Features.SoftwareApps.Services.WinGet.Utilities;
 using Xunit;
 
@@ -6,6 +9,17 @@ namespace WinOptimizer.Infrastructure.Tests.Utilities;
 
 public class WinGetOutputTests
 {
+    [Theory]
+    [InlineData("ReportIdentityFound Example [Example.App] ShowVersion 1.2", "Found: Example v1.2")]
+    [InlineData("InstallationDisclaimer1", "InstallationDisclaimer1")]
+    public void ProgressUsesTranslatedTextOrTheOriginalLine(string line, string expected)
+    {
+        var progress = new Mock<ITaskProgressService>();
+        WinGetOutputLines.ReportProgress(line, progress.Object, null);
+        progress.Verify(p => p.UpdateDetailedProgress(It.Is<TaskProgressDetail>(
+            detail => detail.IsProgressIndicator && detail.TerminalOutput == expected)), Times.Once);
+    }
+
     [Fact]
     public void CursorReset_PublishesFormattedProgressImmediatelyAndPromotesItOnceOnLineFeed()
     {

@@ -36,7 +36,7 @@ common locations. Cleaner reports unavailable profiles.
 | Privacy traces | Cleaner checks known browser cache and history locations and Windows and app traces. You can add Office and WinRAR history, jump lists, offline browser caches, and Defender support logs. Removal of jump lists also removes pinned items. The scan can miss portable apps and custom paths. |
 | Broken shortcuts | Cleaner checks selected desktop, Start menu, and recent-document locations for confirmed missing local targets. It keeps shortcuts with unresolved or unavailable network targets. The recent-document scan is on by default and has a separate switch from the privacy-history scan. Cleaner reports a result only once if two scans find it. |
 | Registry cleanup | Cleaner checks typed references in the applicable registry views. Select each registry value that you want to remove. Service, virtual-device, and firewall findings are diagnostic. Cleaner checks references and file evidence again before cleanup. |
-| Registry defragmentation | Cleaner checks the standard Windows system hives and the hives of the selected registry accounts. See the [maintenance boot procedure](#defragment-the-registry). |
+| Registry defragmentation | Cleaner checks the standard Windows system hives and the hives of the selected registry accounts. See the [compaction procedure](#defragment-the-registry). |
 | Disk optimization | Disk analysis shows the target drive and the full Windows report. You can select the report text. |
 
 Cleaner lists recent junk files and protects them by default if their
@@ -49,10 +49,16 @@ the file. Then scan again.
 
 ## Read results and restore a backup
 
-The cleanup report summarizes the results and shows a card for every category
-selected for the scan, including categories with no results. Select a card
-to see how many items were found, selected, completed, removed, failed, or
-left unprocessed. Partial or canceled cleanup keeps completed results.
+The cleanup report keeps the scan layout. Select a category on the left to
+see its totals on the right. The totals show how many items Cleaner found,
+how many you selected, and how many operations completed, failed, or did
+not start. Cleaner also shows how many items it removed.
+
+Expand a group below the totals to inspect the remaining items. The list
+includes items you left unchecked and selected items that failed or did
+not run. Protected items count toward the totals only. Completed operations
+stay out of the list even if you canceled the cleanup. Scan again to make
+a new selection.
 
 **Selected data size** includes file lengths and estimated registry-value data.
 The estimate excludes registry metadata and measures selected data only.
@@ -61,8 +67,8 @@ details show file space and removed registry data where applicable. The
 report counts maintenance as completed operations and shows sizes in B, KB,
 MB, or GB.
 
-Open **View details** while reviewing the scan to see any scan notices. Use
-the cleanup task's details for diagnostic output.
+Open **View details** during the scan. Keep the dialog open to read notices
+when the scan finishes. Use the cleanup task's details for diagnostic output.
 
 Cleaner enables file and registry-value backups by default. Use **Settings**
 to restore a backup. The restore keeps current data if there is a conflict.
@@ -73,50 +79,39 @@ See also [TimeMachine recovery](CONFIGURATION-RECOVERY.md#driver-package-and-cle
 The standard scan checks `SOFTWARE`, `SYSTEM`, `SAM`, `SECURITY`, and `.DEFAULT`.
 It also checks each selected account's `NTUSER.DAT` and `UsrClass.dat` when present.
 The results show the space estimate or the reason a hive could not be checked.
-Only `SOFTWARE`, `SYSTEM`, and `NTUSER.DAT` with significant savings can be
-selected for the maintenance boot.
+Select eligible `SOFTWARE`, `SYSTEM`, `.DEFAULT`, `NTUSER.DAT` and `UsrClass.dat`
+files with significant savings. `SAM` and `SECURITY` remain diagnostic only.
+Separate snapshots cannot guarantee a consistent account and security database.
 
-To schedule compaction, install the [Windows ADK Deployment Tools and matching Windows PE add-on](https://learn.microsoft.com/windows-hardware/get-started/adk-install)
-in their default locations. Use x64 Windows and local, fully decrypted NTFS
-volumes. Set the running Windows installation as the default boot entry.
+1. Scan **Defragment registry** with administrator rights.
+2. Review the space estimates. Select only the files you intend to compact.
+3. Close applications and finish updates before you apply the selection.
+4. For active hives, review the additional warning before you confirm.
+   Windows will use a copy prepared now. You can lose registry changes
+   made after the export, including changes made during shutdown.
+5. Check each result. If replacement is pending, restart Windows immediately.
+   Cleaner does not restart the computer. Scan again after restart to compare
+   file sizes. Cleaner checks the backup digest and compares current data
+   and permissions with the backup. Windows can legitimately change values
+   during restart. A difference does not establish corruption.
 
-1. Scan **Defragment registry**.
-2. Examine the results.
-3. Apply the selection to schedule one maintenance boot.
-4. When Cleaner shows **Awaiting restart**, restart Windows.
+Cleaner requires a protected backup directory on the same volume and
+savings of more than 4 KiB. It does not need ADK or Windows PE.
 
-Windows PE clears the temporary one-time boot and verifies the original default
-Windows entry. It checks the backups and compares the keys and values in each
-compacted hive before it replaces any files.
+For a signed-out profile, Cleaner releases its temporary mount and compacts
+a private copy of a clean `NTUSER.DAT` or `UsrClass.dat`. It compares keys, value types, data
+and security descriptors, including different permissions on child keys.
+It checks the original and installed files after replacement.
 
-If replacement or verification fails, Windows PE restores the original files
-and logs from verified backups. It retries a failed file recovery once. Before
-it requests a normal restart, it checks that the original Windows boot entry is
-still the default. If it cannot verify recovery or the boot entry, it keeps the
-backups available in Windows PE and stops.
+For active hives, Cleaner compares
+two exports before it requests replacement at the next Windows start.
+Pending requests do not count as completed operations. Each request is
+independent. There is no automatic recovery if Windows fails to start.
 
-If the same Windows PE job runs again after an interruption, it can attempt
-recovery once. It checks the affected files and logs for changes before it
-restores any backup. A completed job never runs compaction again.
-
-Scan **Defragment registry** again. Open **View details** in the scan review for the
-outcome. Cleaner reports if Windows PE has not yet reported a start or
-if temporary boot entries remain.
-
-### Recover hives offline
-
-Use this procedure when Windows PE cannot finish automatic recovery or when a
-power loss leaves Windows unable to start. The protected
-`WinOptimizer.RegistryDefrag-<job>` folders at the root of the affected volumes
-contain the backups and SHA-256 manifests.
-
-1. Open Windows Recovery Environment.
-2. Find the affected volume.
-3. Use the relative path in `backup.json` to identify the saved files.
-4. Verify the saved files against the hashes in `backup.json`.
-5. Save a separate copy of the current hive and logs.
-6. Restore `original.hiv` to the path in `Original`. Restore each saved log to
-   the same path with its original `.LOG`, `.LOG1`, or `.LOG2` extension.
+An error on one hive does not undo earlier successful operations. Keep
+the `.hiv`, `.source`, and `.sha256` files in the protected `hive-*` backup
+folder together. Recovery from a retained backup is manual. Verify the
+source and digest first. Restoring an old hive can discard later changes.
 
 ## Clear Windows event channels
 

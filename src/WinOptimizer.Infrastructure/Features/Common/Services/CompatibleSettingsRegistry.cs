@@ -1,14 +1,7 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
-using WinOptimizer.Core.Features.Customize.Models;
-using WinOptimizer.Core.Features.Optimize.Models;
 
 namespace WinOptimizer.Infrastructure.Features.Common.Services;
 
@@ -52,7 +45,8 @@ public class CompatibleSettingsRegistry : ICompatibleSettingsRegistry
 
             _logService.Log(LogLevel.Info, "Initializing compatible settings registry with auto-discovery");
 
-            await PreFilterAllFeatureSettingsAsync().ConfigureAwait(false);
+            // Catalogue factories and Windows probes can run synchronously before the first await.
+            await Task.Run(PreFilterAllFeatureSettingsAsync).ConfigureAwait(false);
 
             _filteredById = BuildIdIndex(_preFilteredSettings);
             _bypassedById = BuildIdIndex(_windowsFilterBypassedSettings, " (bypassed)");
@@ -65,7 +59,11 @@ public class CompatibleSettingsRegistry : ICompatibleSettingsRegistry
         }
     }
 
-    public SettingDefinition? GetById(string settingId)
+    public SettingDefinition? GetById(string settingId) => FindEntry(settingId)?.Setting;
+
+    public string? GetFeatureIdForSetting(string settingId) => FindEntry(settingId)?.FeatureId;
+
+    private (SettingDefinition Setting, string FeatureId)? FindEntry(string settingId)
     {
         if (!_isInitialized)
             throw new InvalidOperationException("Registry not initialized. Call InitializeAsync first.");
@@ -73,18 +71,7 @@ public class CompatibleSettingsRegistry : ICompatibleSettingsRegistry
         ArgumentNullException.ThrowIfNull(settingId);
 
         var index = _filterEnabled ? _filteredById : _bypassedById;
-        return index.TryGetValue(settingId, out var entry) ? entry.Setting : null;
-    }
-
-    public string? GetFeatureIdForSetting(string settingId)
-    {
-        if (!_isInitialized)
-            throw new InvalidOperationException("Registry not initialized. Call InitializeAsync first.");
-
-        ArgumentNullException.ThrowIfNull(settingId);
-
-        var index = _filterEnabled ? _filteredById : _bypassedById;
-        return index.TryGetValue(settingId, out var entry) ? entry.FeatureId : null;
+        return index.TryGetValue(settingId, out var entry) ? entry : null;
     }
 
     public IEnumerable<SettingDefinition> GetFilteredSettings(string featureId)
@@ -156,7 +143,7 @@ public class CompatibleSettingsRegistry : ICompatibleSettingsRegistry
     {
         _logService.Log(LogLevel.Info, "Pre-filtering settings for all features");
 
-        var featureProviders = GetKnownFeatureProviders();
+        var featureProviders = FeatureDefinitions.SettingProviders;
         _logService.Log(LogLevel.Info, $"Found {featureProviders.Count} feature providers");
 
         // Preparation of non-power catalogues can finish while the power catalogue awaits Windows.
@@ -175,12 +162,12 @@ public class CompatibleSettingsRegistry : ICompatibleSettingsRegistry
 
     /// <summary>Builds both views of one feature and isolates failures to that feature.</summary>
     private async Task<(SettingDefinition[] Filtered, SettingDefinition[] Bypassed)> PrepareFeatureAsync(
-        string featureId, Func<IEnumerable<SettingDefinition>> provider)
+        string featureId, Func<SettingGroup> provider)
     {
         try
         {
             _logService.Log(LogLevel.Info, $"Loading raw settings for {featureId}");
-            var rawSettings = provider().ToList();
+            var rawSettings = provider().Settings.ToList();
             _logService.Log(LogLevel.Info, $"Loaded {rawSettings.Count} raw settings for {featureId}");
 
             var filteredSettings = _windowsFilter.FilterSettingsByWindowsVersion(rawSettings);
@@ -201,30 +188,4 @@ public class CompatibleSettingsRegistry : ICompatibleSettingsRegistry
             return ([], []);
         }
     }
-
-    /// <summary>
-    /// Returns the explicit registry of all feature setting providers.
-    /// Each provider is a direct static method call — no reflection, no naming conventions.
-    /// To add a new feature, add a single entry here.
-    /// </summary>
-    private static Dictionary<string, Func<IEnumerable<SettingDefinition>>> GetKnownFeatureProviders()
-    {
-        return new Dictionary<string, Func<IEnumerable<SettingDefinition>>>
-        {
-            // Customize features
-            [FeatureIds.ExplorerCustomization] = () => ExplorerCustomizations.GetExplorerCustomizations().Settings,
-            [FeatureIds.StartMenu] = () => StartMenuCustomizations.GetStartMenuCustomizations().Settings,
-            [FeatureIds.Taskbar] = () => TaskbarCustomizations.GetTaskbarCustomizations().Settings,
-            [FeatureIds.WindowsTheme] = () => WindowsThemeCustomizations.GetWindowsThemeCustomizations().Settings,
-
-            // Optimize features
-            [FeatureIds.Power] = () => PowerOptimizations.GetPowerOptimizations().Settings,
-            [FeatureIds.GamingPerformance] = () => GamingAndPerformanceOptimizations.GetGamingAndPerformanceOptimizations().Settings,
-            [FeatureIds.Notifications] = () => NotificationOptimizations.GetNotificationOptimizations().Settings,
-            [FeatureIds.Privacy] = () => PrivacyAndSecurityOptimizations.GetPrivacyAndSecurityOptimizations().Settings,
-            [FeatureIds.Sound] = () => SoundOptimizations.GetSoundOptimizations().Settings,
-            [FeatureIds.Update] = () => UpdateOptimizations.GetUpdateOptimizations().Settings,
-        };
-    }
-
 }

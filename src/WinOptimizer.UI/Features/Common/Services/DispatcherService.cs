@@ -1,4 +1,3 @@
-using System.Threading;
 using Microsoft.UI.Dispatching;
 using WinOptimizer.UI.Features.Common.Interfaces;
 

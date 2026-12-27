@@ -145,7 +145,7 @@ public sealed class CleanerRegistrySessionsTests : IDisposable
             session.Reader.GetSubKeyNames(@"HKEY_USERS\" + Sid + @"\Software\Classes\CLSID", false);
             session.Reader.GetSubKeyNames(@"HKEY_USERS\" + Sid + @"\Software\Classes\CLSID", true);
             Assert.Equal(@"HKEY_USERS\" + Sid + "_Classes", session.UserClassesPath);
-            Assert.Equal(new CleanerRegistryHive(@"HKEY_USERS\owned-classes", classesHive), session.GetUserClassesHive());
+            Assert.Equal(new CleanerRegistryHive(@"HKEY_USERS\owned-classes", classesHive) { MountedBySession = true }, session.GetUserClassesHive());
         }
         _native.Verify(native => native.Mount(userHive), Times.Once);
         _native.Verify(native => native.Mount(classesHive), Times.Once);
@@ -167,35 +167,69 @@ public sealed class CleanerRegistrySessionsTests : IDisposable
             Assert.Equal(Path.Combine(_root, "Desktop"), session.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
             Assert.Equal(Path.Combine(_root, @"AppData\Roaming\Microsoft\Windows\Start Menu\Programs"), session.GetFolderPath(Environment.SpecialFolder.Programs));
             Assert.Equal(Path.Combine(_root, @"AppData\Roaming\Microsoft\Windows\Start Menu"), session.GetFolderPath(Environment.SpecialFolder.StartMenu));
-            Assert.Equal(new CleanerRegistryHive(@"HKEY_USERS\owned-user", original), session.GetUserHive());
+            Assert.Equal(new CleanerRegistryHive(@"HKEY_USERS\owned-user", original) { MountedBySession = true }, session.GetUserHive());
         }
         _native.Verify(native => native.Mount(original), Times.Once);
         _native.Verify(native => native.Unmount("owned-user"), Times.Once);
     }
 
-    [Fact]
-    public async Task OfflineCompactionRevalidatesTheProfileAndReleasesTheMountBeforeScheduling()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AlreadyLoadedAccountNeverUsesOfflineReplacement(bool classes)
+    {
+        var original = Path.Combine(_root, classes ? @"AppData\Local\Microsoft\Windows\UsrClass.dat" : "NTUSER.DAT");
+        Directory.CreateDirectory(Path.GetDirectoryName(original)!);
+        File.WriteAllBytes(original, new byte[16384]);
+        var name = classes ? Sid + "_Classes" : Sid;
+        _native.Setup(n => n.IsLoaded(name)).Returns(true);
+        var ops = new Mock<IRegistryHiveOperations>();
+        var key = @"HKEY_USERS\" + name;
+        Assert.True(RegistryHiveCompactor.CanSchedule(key));
+        ops.Setup(n => n.Save(key, It.IsAny<string>()))
+            .Callback<string, string>((_, path) => RegistryHiveCompactorTests.SaveFixture(path));
+        var compactor = new RegistryHiveCompactor(_sessions, new TestCleanerBackupVault(Path.Combine(_root, "vault")),
+            ops.Object);
+        ops.SetupGet(n => n.BootId).Returns("test");
+        compactor.Compact(new(key) { SourcePath = original, RequiresRestart = true }, default);
+        ops.Verify(n => n.ScheduleReplacement(key, It.IsAny<string>(), It.IsAny<string>()), Times.Once);
+        ops.Verify(n => n.ExportAndVerify(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _native.Verify(n => n.Unmount(It.IsAny<string>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CompactionReleasesOwnedMountBeforeReplacingOfflineProfile(bool classes)
     {
         Directory.CreateDirectory(_root);
-        var original = Path.Combine(_root, "NTUSER.DAT");
-        File.WriteAllBytes(original, new byte[16384]);
+        var original = Path.Combine(_root, classes ? @"AppData\Local\Microsoft\Windows\UsrClass.dat" : "NTUSER.DAT");
+        Directory.CreateDirectory(Path.GetDirectoryName(original)!);
+        RegistryHiveCompactorTests.SaveFixture(original);
+        using (var file = File.OpenWrite(original)) file.SetLength(16384);
+        var digest = System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(original));
         _native.SetupSequence(native => native.Mount(original)).Returns("scan-mount").Returns("apply-mount");
         var hives = new Mock<IRegistryHiveOperations>();
         hives.Setup(hives => hives.Save(It.IsAny<string>(), It.IsAny<string>()))
-            .Callback<string, string>((_, path) => File.WriteAllBytes(path, new byte[4096]));
-        var boot = new Mock<IRegistryDefragBoot>();
-        boot.Setup(x => x.ScheduleAsync(It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
-            .Callback(() => _native.Verify(native => native.Unmount("apply-mount"), Times.Once)).Returns(Task.CompletedTask);
-        var compactor = new RegistryHiveCompactor(_sessions, new TestCleanerBackupVault(Path.Combine(_root, "vault")), hives.Object, boot.Object,
+            .Callback<string, string>((_, path) => RegistryHiveCompactorTests.SaveFixture(path));
+        hives.Setup(x => x.ExportAndVerify(It.IsAny<string>(), It.IsAny<string>(), default))
+            .Callback<string, string, CancellationToken>((source, export, _) =>
+            {
+                _native.Verify(native => native.Unmount("apply-mount"), Times.Once);
+                Assert.Equal(digest, System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(source)));
+                RegistryHiveCompactorTests.SaveFixture(export);
+            });
+        var compactor = new RegistryHiveCompactor(_sessions, new TestCleanerBackupVault(Path.Combine(_root, "vault")), hives.Object,
             Path.Combine(_root, "system"));
         var result = compactor.Scan(new() { RegistryAccountSids = [Sid] }, default);
         var target = Assert.IsType<CleanerHiveTarget>(Assert.Single(result.Findings, finding => finding.CanClean).Target);
-        Assert.Equal(@"HKEY_USERS\" + Sid, target.KeyPath);
+        Assert.Equal(@"HKEY_USERS\" + Sid + (classes ? "_Classes" : ""), target.KeyPath);
         Assert.Equal(original, target.SourcePath);
-        await compactor.ScheduleAsync([target], default);
+        var backup = compactor.Compact(target, default);
+        Assert.Equal(8192, new FileInfo(original).Length);
+        Assert.Equal(digest, System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(backup)));
         hives.Verify(hives => hives.Save(@"HKEY_USERS\scan-mount", It.IsAny<string>()), Times.Once);
-        boot.Verify(x => x.ScheduleAsync(It.Is<IReadOnlyList<string>>(paths => paths.SequenceEqual(new[] { original })),
-            It.IsAny<CancellationToken>()), Times.Once);
+        hives.Verify(x => x.ScheduleReplacement(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
         _native.Verify(native => native.Unmount("scan-mount"), Times.Once);
         _native.Verify(native => native.Unmount("apply-mount"), Times.Once);
     }

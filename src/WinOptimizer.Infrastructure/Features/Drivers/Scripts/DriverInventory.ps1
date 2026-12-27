@@ -122,7 +122,11 @@ if (-not $measureSelectedOnly) {
         $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
         $version = [version]$os.Version
         $processors = [string[]]@(Get-CimInstance Win32_Processor -ErrorAction Stop | ForEach-Object { $_.Name } | Where-Object { $_ } | Select-Object -Unique)
+        $biosVersion = ''
+        try { $biosVersion = [string](Get-CimInstance Win32_BIOS -ErrorAction Stop).SMBIOSBIOSVersion }
+        catch { $notices.Add(('BIOS: {0}' -f $_.Exception.Message)) }
         $system = @{
+            BiosVersion = $biosVersion
             Manufacturer = [string]$computer.Manufacturer
             Model = [string]$computer.Model
             Sku = [string]$computer.SystemSKUNumber

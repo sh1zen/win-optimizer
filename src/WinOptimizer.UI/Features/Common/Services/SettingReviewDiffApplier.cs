@@ -1,5 +1,4 @@
 using WinOptimizer.Core.Features.Common.Enums;
-using WinOptimizer.Core.Features.Common.Events;
 using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.UI.Features.Common.Interfaces;

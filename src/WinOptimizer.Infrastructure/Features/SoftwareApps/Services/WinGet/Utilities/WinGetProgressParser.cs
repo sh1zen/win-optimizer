@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -86,8 +85,6 @@ public static class WinGetProgressParser
             var m = stepMatch.Groups[2].Value;
             var rest = stepMatch.Groups[3].Value;
             var translatedRest = TranslateCore(rest);
-            if (translatedRest == null)
-                return null;
             return string.IsNullOrEmpty(translatedRest) ? null : $"[{n}/{m}] {translatedRest}";
         }
 
@@ -126,10 +123,6 @@ public static class WinGetProgressParser
             // Empty string means suppress the line
             return string.IsNullOrEmpty(mapped) ? null : mapped;
         }
-
-        // Dependency detail lines (indented with "  - " or deep indent) — pass through
-        if (trimmed.StartsWith("  - ") || trimmed.StartsWith("      "))
-            return trimmed;
 
         // Hex error codes like "0x8a15000f : ..."
         var hexMatch = HexErrorRegex.Match(trimmed);

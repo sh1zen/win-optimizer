@@ -30,6 +30,9 @@ to restore the previous version through the same checks.
 
 ## Set a battery charge limit
 
+For a single battery, the charge display uses the Windows system percentage
+when available. Otherwise, it uses the battery inventory estimate.
+
 Open **Battery charge limit** and choose **Stop charging at**. The list includes
 60%, 70%, and 90% when supported. On compatible Dell firmware, use **Resume charging**
 to pick a fixed battery level, restart 10 or 20 percentage points below the
@@ -72,7 +75,8 @@ Open **Task Manager** below **TimeMachine** in the sidebar.
 - Use **Overview** to view live CPU, memory, storage, network and GPU charts
   above the process list. Search and sort the list as you work. The adjacent
   system panel shows local hardware and switches to process details when you
-  select a row. Storage and GPU readings depend on the available hardware sensors.
+  select a row. GPU usage shows engine load. If storage throughput is missing,
+  the app checks Windows for the combined read and write rate per physical disk.
 - Use **File usage** to find processes that have a local file or folder open.
   Drop a local file or folder from File Explorer onto the drop area above the
   results. You can also choose **Select file** or **Select folder**.

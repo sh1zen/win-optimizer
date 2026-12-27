@@ -4,7 +4,6 @@ using WinOptimizer.Core.Features.Common.Interfaces;
 using WinOptimizer.Core.Features.Common.Services;
 using WinOptimizer.UI.Features.AdvancedTools;
 using WinOptimizer.UI.Features.Benchmark;
-using WinOptimizer.UI.Features.Common.Controls;
 using WinOptimizer.UI.Features.Common.Interfaces;
 using WinOptimizer.UI.Features.Customize;
 using WinOptimizer.UI.Features.Optimize;
@@ -22,8 +21,6 @@ using WinOptimizer.UI.Features.Utilities;
 using WinOptimizer.UI.Features.Management;
 using WinOptimizer.UI.Features.SoftwareApps;
 using WinOptimizer.UI.Features.Dashboard;
-using System;
-using System.Collections.Generic;
 
 namespace WinOptimizer.UI.Helpers;
 

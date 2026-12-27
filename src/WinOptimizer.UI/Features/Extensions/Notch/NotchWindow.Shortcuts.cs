@@ -28,7 +28,7 @@ public sealed partial class NotchShortcutTemplateSelector : DataTemplateSelector
 public sealed partial class NotchWindow
 {
     private readonly IDesktopApplications _applications;
-    private readonly CancellationTokenSource _shortcutLifetime = new();
+    private readonly CancellationTokenSource _appIconLifetime = new();
     private readonly Dictionary<string, Task<WriteableBitmap?>> _shortcutIcons = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? _appPickerLoad;
 
@@ -162,7 +162,7 @@ public sealed partial class NotchWindow
         var image = (Image)sender;
         if (_closed || image.Tag is not NotchShortcut { AppName: not null } shortcut) return;
         if (!_shortcutIcons.TryGetValue(shortcut.Path, out var icon))
-            _shortcutIcons[shortcut.Path] = icon = ReadShortcutIconAsync(shortcut.Path, _shortcutLifetime.Token);
+            _shortcutIcons[shortcut.Path] = icon = ReadAppIconAsync(shortcut.Path, _appIconLifetime.Token);
         if (await icon is { } source && !_closed && image.IsLoaded && image.Tag is NotchShortcut current &&
             current == shortcut && image.Parent is Grid artwork)
         {
@@ -172,7 +172,7 @@ public sealed partial class NotchWindow
     }
 
     /// <summary>Copies shell pixels into a XAML-owned bitmap before releasing the shell bitmap.</summary>
-    private async Task<WriteableBitmap?> ReadShortcutIconAsync(string target, CancellationToken token)
+    private async Task<WriteableBitmap?> ReadAppIconAsync(string target, CancellationToken token)
     {
         try
         {
@@ -224,6 +224,6 @@ public sealed partial class NotchWindow
         bool centerEmpty = !_overviewLayout && empty;
         ShortcutsBody.VerticalAlignment = centerEmpty ? VerticalAlignment.Center : VerticalAlignment.Top;
         ShortcutItems.HorizontalAlignment = centerEmpty ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
-        ShortcutItems.MaxWidth = centerEmpty ? 156 : double.PositiveInfinity;
+        ShortcutItems.MaxWidth = centerEmpty ? 60 : double.PositiveInfinity;
     }
 }

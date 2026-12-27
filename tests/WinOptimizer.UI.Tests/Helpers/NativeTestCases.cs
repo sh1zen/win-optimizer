@@ -22,10 +22,15 @@ public static class NativeTestCases
                 var instance = Activator.CreateInstance(type);
                 try
                 {
-                    if (method.Invoke(instance, row) is Task task) await task;
+                    // InlineData(null) supplies a null params array for one null argument.
+                    if (method.Invoke(instance, row ?? [null]) is Task task) await task;
                     count++;
                 }
-                catch (TargetInvocationException ex) { throw new InvalidOperationException(type.Name + "." + method.Name, ex.InnerException); }
+                catch (Exception ex)
+                {
+                    throw new InvalidOperationException(type.Name + "." + method.Name,
+                        ex is TargetInvocationException { InnerException: { } inner } ? inner : ex);
+                }
                 finally { (instance as IDisposable)?.Dispose(); }
             }
         }

@@ -1,5 +1,3 @@
-using System;
-
 namespace WinOptimizer.Core.Features.Common.Helpers;
 
 /// <summary>
@@ -24,7 +22,6 @@ public static class ZoomLevels
     /// <summary>Snaps a factor to the nearest 10% grid stop, then clamps.</summary>
     public static double SnapToStep(double factor)
     {
-        if (double.IsNaN(factor)) return Min;
         var steps = Math.Round((factor - Min) / Step);
         return Clamp(Min + steps * Step);
     }

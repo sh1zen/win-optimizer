@@ -2,11 +2,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using FluentAssertions;
+using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.Core.Features.Common.Validation;
-using WinOptimizer.Core.Features.Customize.Models;
-using WinOptimizer.Core.Features.Optimize.Models;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -20,24 +19,24 @@ public class SettingCatalogValidatorTests
 
     public SettingCatalogValidatorTests(ITestOutputHelper output) => _output = output;
 
+    [Fact]
+    public void SettingProvidersCoverAllCustomizeAndOptimizeFeatures()
+    {
+        FeatureDefinitions.SettingProviders.Keys.Should().BeEquivalentTo(
+            FeatureDefinitions.CustomizeFeatures.Concat(FeatureDefinitions.OptimizeFeatures));
+    }
+
     public static IEnumerable<object[]> AllGroups()
     {
-        yield return new object[] { "GamingAndPerformance", GamingAndPerformanceOptimizations.GetGamingAndPerformanceOptimizations() };
-        yield return new object[] { "Notification", NotificationOptimizations.GetNotificationOptimizations() };
-        yield return new object[] { "Power", PowerOptimizations.GetPowerOptimizations() };
-        yield return new object[] { "PrivacyAndSecurity", PrivacyAndSecurityOptimizations.GetPrivacyAndSecurityOptimizations() };
-        yield return new object[] { "Sound", SoundOptimizations.GetSoundOptimizations() };
-        yield return new object[] { "Update", UpdateOptimizations.GetUpdateOptimizations() };
-        yield return new object[] { "Explorer", ExplorerCustomizations.GetExplorerCustomizations() };
-        yield return new object[] { "StartMenu", StartMenuCustomizations.GetStartMenuCustomizations() };
-        yield return new object[] { "Taskbar", TaskbarCustomizations.GetTaskbarCustomizations() };
-        yield return new object[] { "WindowsTheme", WindowsThemeCustomizations.GetWindowsThemeCustomizations() };
+        foreach (var (featureId, provider) in FeatureDefinitions.SettingProviders)
+            yield return new object[] { featureId, provider() };
     }
 
     [Theory]
     [MemberData(nameof(AllGroups))]
     public void Settings_satisfy_catalog_invariants(string featureName, SettingGroup group)
     {
+        group.FeatureId.Should().Be(featureName);
         var violations = SettingCatalogValidator.Validate(group);
 
         foreach (var v in violations)

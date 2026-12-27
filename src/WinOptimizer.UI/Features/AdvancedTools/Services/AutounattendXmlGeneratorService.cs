@@ -1,6 +1,4 @@
 using WinOptimizer.Application.Configuration;
-using System.Collections.Generic;
-using System.IO;
 using System.Reflection;
 using System.Text;
 using WinOptimizer.Core.Features.AdvancedTools.Interfaces;

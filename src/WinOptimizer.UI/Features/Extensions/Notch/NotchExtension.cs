@@ -16,6 +16,7 @@ internal interface INotchWindow
     void ApplyModules(NotchModule modules);
     void ApplyContent(NotchContent content);
     void ApplyPlacement(NotchPlacement placement);
+    void RefreshBackdrop();
     Task StopReadingsAsync();
     void Show();
     void Close();
@@ -32,6 +33,7 @@ public sealed partial class NotchExtension : ObservableObject, IDisposable
     internal const string CompactOrderPreferenceKey = "Extensions.Notch.CompactOrder";
     internal const string ContentPreferenceKey = "Extensions.Notch.Content";
     internal const string PlacementPreferenceKey = "Extensions.Notch.Placement";
+    internal const string BlurPreferenceKey = "Extensions.Notch.BlurBackground";
     internal const NotchModule DefaultModules = NotchModule.Media | NotchModule.Focus | NotchModule.Calendar | NotchModule.Clock;
     private const NotchModule DefaultPinnedModules = NotchModule.Clock;
     internal const NotchModule PinnableModules = NotchReadings.SystemModules | NotchModule.Batteries |
@@ -39,7 +41,7 @@ public sealed partial class NotchExtension : ObservableObject, IDisposable
     internal const NotchModule DashboardModules = NotchReadings.SystemModules | NotchModule.Uptime;
     private const NotchModule AllModules = DefaultModules | DashboardModules | NotchModule.Batteries |
         NotchModule.Shortcuts | NotchModule.Weather | NotchModule.AudioVisualizer |
-        NotchModule.StatusAlerts | NotchModule.FrameRate | NotchModule.QuickSettings;
+        NotchModule.StatusAlerts | NotchModule.FrameRate | NotchModule.QuickSettings | NotchModule.ScreenTime;
     private readonly IUserPreferencesService _preferences;
     private readonly ILocalizationService _localization;
     private readonly ILogService _log;
@@ -57,6 +59,7 @@ public sealed partial class NotchExtension : ObservableObject, IDisposable
 
     [ObservableProperty] public partial bool IsEnabled { get; private set; }
     [ObservableProperty] public partial bool StartWithWindows { get; private set; }
+    [ObservableProperty] public partial bool BlurBackground { get; private set; }
     [ObservableProperty] public partial bool IsSysInfoEnabled { get; private set; }
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanEdit))] public partial bool IsBusy { get; private set; }
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasError))] public partial string Error { get; private set; } = "";
@@ -78,6 +81,7 @@ public sealed partial class NotchExtension : ObservableObject, IDisposable
     public string Description => _localization.GetString("Notch_Description");
     public string EnableLabel => _localization.GetString("Notch_Enable");
     public string StartupLabel => Text("Notch_StartWithWindows");
+    public string BlurLabel => Text("Notch_BlurBackground");
     public string StartupDescription => Text("Notch_StartupDescription");
     public string ModulesLabel => _localization.GetString("Notch_Modules");
     public string ModulesDescription => _localization.GetString("Notch_ModulesDescription");
@@ -142,6 +146,7 @@ public sealed partial class NotchExtension : ObservableObject, IDisposable
             if (_disposed) return;
             IsEnabled = snapshot.Get(PreferenceKey, false);
             StartWithWindows = snapshot.Get(StartupPreferenceKey, false);
+            BlurBackground = snapshot.Get(BlurPreferenceKey, false);
             Modules = (NotchModule)snapshot.Get(ModulesPreferenceKey, (int)DefaultModules) & AllModules;
             var savedSysInfo = snapshot.Get<bool?>(SysInfoPreferenceKey, null);
             _hasSavedSysInfo = savedSysInfo.HasValue;
@@ -236,6 +241,16 @@ public sealed partial class NotchExtension : ObservableObject, IDisposable
     internal string DisplayLabel(int number, int width, int height) =>
         _localization.GetString("Notch_DisplayChoice", number, width, height);
 
+    partial void OnBlurBackgroundChanged(bool value) => _window?.RefreshBackdrop();
+
+    internal Task SetBlurBackgroundAsync(bool enabled) => _disposed || !CanEdit || enabled == BlurBackground
+        ? _change : _change = RunAsync(async () =>
+        {
+            var result = await _preferences.SetPreferenceAsync(BlurPreferenceKey, enabled);
+            if (result.Success) BlurBackground = enabled;
+            else Error = result.ErrorMessage ?? Text("Notch_UpdateError");
+        });
+
     /// <summary>Applies the placement to the existing window after the preference is saved.</summary>
     internal Task SetPlacementAsync(NotchPlacement placement)
     {
@@ -321,6 +336,7 @@ public sealed partial class NotchExtension : ObservableObject, IDisposable
         NotchView.Dashboard => (modules & DashboardModules) != 0,
         NotchView.Batteries => modules.HasFlag(NotchModule.Batteries),
         NotchView.QuickSettings => modules.HasFlag(NotchModule.QuickSettings),
+        NotchView.ScreenTime => modules.HasFlag(NotchModule.ScreenTime),
         _ => false
     };
 

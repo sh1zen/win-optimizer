@@ -112,12 +112,97 @@ public sealed class SystemMonitorTests
     }
 
     [Fact]
+    public void GpuTemperatureDoesNotMaskMissingCpuAndExistingFansArePreserved()
+    {
+        List<string> calls = [];
+        var result = WindowsSystemMonitorProbe.ReadSensors((provider, cpu, rpm) =>
+        {
+            calls.Add(provider);
+            Assert.True(cpu);
+            Assert.Equal(provider == "LibreHardwareMonitor", rpm);
+            return provider switch
+            {
+                "LibreHardwareMonitor" => ([new("GPU", 75)], [new("Fan", 2000)]),
+                "Acer" => ([new("CPU · Acer", 91)], []),
+                _ => ([], [])
+            };
+        }, default, [], existing: [new("GPU", 78)]);
+        Assert.Equal(new[] { "LibreHardwareMonitor", "OpenHardwareMonitor", "Acer" }, calls);
+        Assert.Equal(new double[] { 78, 91 }, result.Temperatures.Select(sensor => sensor.Value));
+        Assert.Equal(2000, Assert.Single(result.Fans).Value);
+    }
+
+    [Fact]
+    public void AcerUsesOnlyAdvertisedReadCommandsAndDecodesRpm()
+    {
+        List<SystemMonitorSensor> temperatures = [], fans = [];
+        List<string> notices = [];
+        FirmwareSensors.ReadAcer(command => command switch
+        {
+            0 => 551UL << 24, 0x101 => 91UL << 8, 0x201 => 3658UL << 8, 0x601 => 4285UL << 8,
+            _ => throw new InvalidOperationException()
+        }, temperatures, fans, notices, default);
+        Assert.Equal(91, Assert.Single(temperatures).Value);
+        Assert.Equal(new double[] { 3658, 4285 }, fans.Select(sensor => sensor.Value));
+        Assert.Empty(notices);
+    }
+
+    [Fact]
+    public void AcerSkipsUnrequestedAndUnsupportedSensorsAndRetainsStoppedFan()
+    {
+        List<SystemMonitorSensor> temperatures = [], fans = [];
+        FirmwareSensors.ReadAcer(command => command switch
+        {
+            0 => 3UL << 24, 0x201 => 0UL, _ => throw new InvalidOperationException()
+        }, temperatures, fans, [], default, needCpu: false);
+        Assert.Empty(temperatures);
+        Assert.Equal(0, Assert.Single(fans).Value);
+        FirmwareSensors.ReadAcer(command => command switch
+        {
+            0 => 551UL << 24, 0x101 => 83UL << 8, _ => throw new InvalidOperationException()
+        }, temperatures, fans, [], default, needFans: false);
+        Assert.Equal(83, Assert.Single(temperatures).Value);
+    }
+
+    [Fact]
+    public void InvalidAcerReadingsDoNotDiscardIndependentChannels()
+    {
+        List<SystemMonitorSensor> temperatures = [], fans = [];
+        List<string> notices = [];
+        FirmwareSensors.ReadAcer(command => command switch
+        {
+            0 => 551UL << 24, 0x101 => 0xffff00, 0x201 => throw new UnauthorizedAccessException(),
+            0x601 => 3500UL << 8, _ => throw new InvalidOperationException()
+        }, temperatures, fans, notices, default);
+        Assert.Empty(temperatures);
+        Assert.Equal(3500, Assert.Single(fans).Value);
+        Assert.Equal(2, notices.Count);
+        FirmwareSensors.ReadAcer(_ => 1, temperatures, fans, notices, default);
+        Assert.Equal(3, notices.Count);
+        Assert.Throws<OperationCanceledException>(() => FirmwareSensors.ReadAcer(_ => throw new InvalidOperationException(),
+            temperatures, fans, notices, new CancellationToken(true)));
+    }
+
+    [Fact]
+    public void HpRespectsDecimalScaleAndRejectsUnrelatedUnitsAndInvalidValues()
+    {
+        List<SystemMonitorSensor> temperatures = [], fans = [];
+        FirmwareSensors.AddHp("Processor", 2, 2, -1, 675, temperatures, fans);
+        FirmwareSensors.AddHp("CPU fan", 12, 19, 1, 245, temperatures, fans);
+        FirmwareSensors.AddHp("Flow", 12, 18, 0, 40, temperatures, fans);
+        FirmwareSensors.AddHp("CPU", 2, 2, -9, uint.MaxValue, temperatures, fans);
+        Assert.Equal(67.5, Assert.Single(temperatures).Value);
+        Assert.Contains("CPU", temperatures[0].Name);
+        Assert.Equal(2450, Assert.Single(fans).Value);
+    }
+
+    [Fact]
     public void EmptyOrPartialWmiProvidersDoNotHideTheNextProvidersReadings()
     {
         foreach (var firstHasTemperature in new[] { true, false })
         {
             List<string> calls = [], notices = [];
-            var readings = WindowsSystemMonitorProbe.ReadSensors(provider =>
+            var readings = WindowsSystemMonitorProbe.ReadSensors((provider, _, _) =>
             {
                 calls.Add(provider);
                 return provider == "LibreHardwareMonitor"
@@ -135,7 +220,7 @@ public sealed class SystemMonitorTests
     public void WmiAccessFailureIsReportedWhileTheNextProviderCanSucceed()
     {
         List<string> notices = [];
-        var readings = WindowsSystemMonitorProbe.ReadSensors(provider =>
+        var readings = WindowsSystemMonitorProbe.ReadSensors((provider, _, _) =>
         {
             if (provider == "LibreHardwareMonitor") throw new UnauthorizedAccessException("provider access denied");
             return ([new("CPU", 45)], [new("Fan", 1000)]);
@@ -151,7 +236,7 @@ public sealed class SystemMonitorTests
     public void WmiStopsOnceTheMissingSensorKindIsAvailable(bool needsTemperature)
     {
         var calls = new List<string>();
-        var readings = WindowsSystemMonitorProbe.ReadSensors(provider =>
+        var readings = WindowsSystemMonitorProbe.ReadSensors((provider, _, _) =>
         {
             calls.Add(provider);
             return needsTemperature ? ([new("CPU", 45)], []) : ([], [new("Fan", 1000)]);
@@ -194,7 +279,7 @@ public sealed class SystemMonitorTests
         public bool Disposed { get; private set; }
 
         public (IReadOnlyList<SystemMonitorSensor> Temperatures, IReadOnlyList<SystemMonitorSensor> Fans) Read(
-            CancellationToken token, List<string> notices)
+            CancellationToken token, List<string> notices, bool needCpu, bool needFans)
         {
             if (!Fail) return ([], [new("Fan", ++_samples)]);
             notices.Add("Interrupted reading");

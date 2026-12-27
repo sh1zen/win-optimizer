@@ -1,8 +1,6 @@
 // Native C# WinGet installer using PowerShell Add-AppxProvisionedPackage for machine-wide provisioning,
 // with PackageManager WinRT API fallback.
-using System.IO;
 using System.IO.Compression;
-using System.Net.Http;
 using System.Text;
 using Windows.Management.Deployment;
 using WinOptimizer.Core.Features.Common.Helpers;
@@ -144,7 +142,8 @@ public class WinGetInstaller
                         var displayLine = WinGetProgressParser.TranslateLine(line);
 
                         // Log the translated line (skip noise and suppressed lines)
-                        if (!IsWinGetOutputNoise(line) && displayLine != null)
+                        bool showLine = displayLine is not null && !IsWinGetOutputNoise(line);
+                        if (showLine)
                             _logService?.LogInformation($"[bundled-winget] {displayLine}");
 
                         // Parse progress and report it to the task output.
@@ -178,7 +177,7 @@ public class WinGetInstaller
                                 }
                             }
                         }
-                        else if (displayLine != null && !IsWinGetOutputNoise(line))
+                        else if (showLine)
                         {
                             // Non-progress meaningful lines bypass throttle (infrequent, contain important info)
                             _taskProgressService?.UpdateDetailedProgress(new TaskProgressDetail
@@ -209,22 +208,7 @@ public class WinGetInstaller
                 timeoutMs: 0,
                 idleTimeoutMs: 180_000,
                 exePathOverride: bundledPath,
-                onProgressLine: line =>
-                {
-                    try
-                    {
-                        var displayLine = WinGetProgressParser.TranslateLine(line);
-                        _taskProgressService?.UpdateDetailedProgress(new TaskProgressDetail
-                        {
-                            TerminalOutput = displayLine ?? line,
-                            IsProgressIndicator = true
-                        });
-                    }
-                    catch (Exception ex)
-                    {
-                        _logService?.LogWarning($"Progress reporting error (ignored): {ex.Message}");
-                    }
-                }).ConfigureAwait(false);
+                onProgressLine: line => WinGetOutputLines.ReportProgress(line, _taskProgressService, _logService)).ConfigureAwait(false);
 
             if (WinGetExitCodes.IsSuccess(result.ExitCode))
             {
@@ -254,27 +238,8 @@ public class WinGetInstaller
         }
     }
 
-    /// <summary>
-    /// Returns true if the winget output line is visual noise (progress bars, spinners, blank lines)
-    /// that should not be written to the log file.
-    /// </summary>
-    private static bool IsWinGetOutputNoise(string? line)
-    {
-        if (string.IsNullOrWhiteSpace(line))
-            return true;
-
-        var trimmed = line.Trim();
-
-        // Progress bar characters
-        if (trimmed.Contains('█') || trimmed.Contains('▒'))
-            return true;
-
-        // Spinner characters (single char lines like " - ", " \ ", " | ", " / ")
-        if (trimmed.Length <= 2 && (trimmed == "-" || trimmed == "\\" || trimmed == "|" || trimmed == "/"))
-            return true;
-
-        return false;
-    }
+    private static bool IsWinGetOutputNoise(string line) =>
+        line.Contains('▒') || line.Trim() is "-" or "\\" or "|" or "/";
 
     private async Task<(bool Success, string Message)> TryProvisionExistingPackageAsync(
         CancellationToken cancellationToken)

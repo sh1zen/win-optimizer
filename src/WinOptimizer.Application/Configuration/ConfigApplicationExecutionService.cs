@@ -1,5 +1,4 @@
 using WinOptimizer.Core.Features.SoftwareApps.Interfaces;
-using System.Threading;
 using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
@@ -161,25 +160,9 @@ public class ConfigApplicationExecutionService : IConfigApplicationExecutionServ
                 return;
             }
 
-            // Show overlay during config application
-            var overlayStatus = _localizationService.GetString("Config_Import_Status_Applying")
-                ?? "Sit back, relax and watch while win-optimizer enhances Windows with your desired settings...";
-            _overlayService.ShowOverlay(overlayStatus);
-
-            _configImportState.IsActive = true;
-            _configImportState.ImportSuppliesPowerValues = false;
-            var changeBatch = _changeHistoryService.BeginBatch(BuildImportBatchHeader());
-
-            try
+            using (new ConfigImportBatch(_configImportState, _overlayService, _localizationService, _changeHistoryService))
             {
                 await ApplyConfigurationWithOptionsAsync(config, selectedSections, importOptions);
-            }
-            finally
-            {
-                _configImportState.IsActive = false;
-                _configImportState.ImportSuppliesPowerValues = false;
-                changeBatch.Dispose();
-                _overlayService.HideOverlay();
             }
 
             // Show success message and wait for user dismissal
@@ -445,13 +428,6 @@ public class ConfigApplicationExecutionService : IConfigApplicationExecutionServ
         }
 
         return items;
-    }
-
-    private string BuildImportBatchHeader()
-    {
-        var label = _localizationService.GetString("ChangeHistory_ConfigImport");
-        var source = _configImportState.SourceName;
-        return string.IsNullOrEmpty(source) ? label : $"{label} ({source})";
     }
 
     private async Task ShowImportSuccessMessage()

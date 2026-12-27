@@ -1,8 +1,7 @@
 using FluentAssertions;
 using Moq;
-using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
-using WinOptimizer.Core.Features.Common.Models;
+using WinOptimizer.Core.Features.Customize.Models;
 using WinOptimizer.Infrastructure.Features.Common.Services;
 using Xunit;
 
@@ -31,71 +30,25 @@ public class SystemSettingsDiscoveryServiceTrayIconDetectionTests
             _systemRestore.Object);
     }
 
-    private static SettingDefinition TraySetting() => new()
+    [Theory]
+    [InlineData(new int[] { 1, 1 }, 0)]
+    [InlineData(new int[] { 0, 0 }, 1)]
+    [InlineData(new int[] { 1, 0 }, 2)]
+    [InlineData(new int[] { }, 2)]
+    public async Task TraySelectionReflectsPromotedIcons(int[] promoted, int expectedIndex)
     {
-        Id = "taskbar-system-tray-icons-11",
-        Name = "x",
-        Description = "x",
-        InputType = InputType.Selection,
-        DetectionType = DetectionType.SystemTrayIcons,
-        ComboBox = new ComboBoxMetadata
+        var setting = TaskbarCustomizations.GetTaskbarCustomizations().Settings
+            .Single(item => item.Id == "taskbar-system-tray-icons-11");
+        var names = Enumerable.Range(0, promoted.Length).Select(i => i.ToString()).ToArray();
+        _registry.Setup(r => r.GetSubKeyNames(TrayKeyPath)).Returns(names);
+        for (int i = 0; i < names.Length; i++)
         {
-            Options = new List<ComboBoxOption>
-            {
-                new() { DisplayName = "Show all", Script = ScriptOption.Enabled },
-                new() { DisplayName = "Hide all", Script = ScriptOption.Disabled },
-                new() { DisplayName = "Custom",   Script = ScriptOption.None },
-            }
-        },
-    };
+            var path = $@"{TrayKeyPath}\{names[i]}";
+            _registry.Setup(r => r.GetValue(path, "IsPromoted")).Returns((object)promoted[i]);
+        }
 
-    [Fact]
-    public async Task Detect_AllPromoted_ReturnsShowAllIndex()
-    {
-        _registry.Setup(r => r.GetSubKeyNames(TrayKeyPath)).Returns(new[] { "A", "B" });
-        _registry.Setup(r => r.GetValue($@"{TrayKeyPath}\A", "IsPromoted")).Returns((object?)1);
-        _registry.Setup(r => r.GetValue($@"{TrayKeyPath}\B", "IsPromoted")).Returns((object?)1);
+        var result = await NewService().GetSettingStatesAsync([setting]);
 
-        var service = NewService();
-        var result = await service.GetSettingStatesAsync(new[] { TraySetting() });
-
-        result["taskbar-system-tray-icons-11"].CurrentValue.Should().Be(0);
-    }
-
-    [Fact]
-    public async Task Detect_NonePromoted_ReturnsHideAllIndex()
-    {
-        _registry.Setup(r => r.GetSubKeyNames(TrayKeyPath)).Returns(new[] { "A", "B" });
-        _registry.Setup(r => r.GetValue($@"{TrayKeyPath}\A", "IsPromoted")).Returns((object?)0);
-        _registry.Setup(r => r.GetValue($@"{TrayKeyPath}\B", "IsPromoted")).Returns((object?)0);
-
-        var service = NewService();
-        var result = await service.GetSettingStatesAsync(new[] { TraySetting() });
-
-        result["taskbar-system-tray-icons-11"].CurrentValue.Should().Be(1);
-    }
-
-    [Fact]
-    public async Task Detect_Mixed_ReturnsCustomIndex()
-    {
-        _registry.Setup(r => r.GetSubKeyNames(TrayKeyPath)).Returns(new[] { "A", "B" });
-        _registry.Setup(r => r.GetValue($@"{TrayKeyPath}\A", "IsPromoted")).Returns((object?)1);
-        _registry.Setup(r => r.GetValue($@"{TrayKeyPath}\B", "IsPromoted")).Returns((object?)0);
-
-        var service = NewService();
-        var result = await service.GetSettingStatesAsync(new[] { TraySetting() });
-
-        result["taskbar-system-tray-icons-11"].CurrentValue.Should().Be(2);
-    }
-
-    [Fact]
-    public async Task Detect_NoSubKeys_ReturnsCustomIndex()
-    {
-        _registry.Setup(r => r.GetSubKeyNames(TrayKeyPath)).Returns(Array.Empty<string>());
-
-        var service = NewService();
-        var result = await service.GetSettingStatesAsync(new[] { TraySetting() });
-
-        result["taskbar-system-tray-icons-11"].CurrentValue.Should().Be(2);
+        result[setting.Id].CurrentValue.Should().Be(expectedIndex);
     }
 }

@@ -30,7 +30,7 @@ internal sealed class DellDriverSource(OfficialDriverHttp http, string? temporar
         {
             var index = await query.XmlAsync(Index, ct).ConfigureAwait(false);
             if (index.Root?.Name.LocalName != "ManifestIndex") throw new DriverScanException("Dell's client catalog index format changed.");
-            foreach (var group in Descendants(index, "GroupManifest").Where(group => Descendants(group, "Model").Any(model => Matches(model, system))).Take(2))
+            foreach (var group in Descendants(index, "GroupManifest").Where(group => Descendants(group, "Model").Any(model => Matches(model, system))))
             {
                 var latest = Attr(group, "latest");
                 var entry = Elements(group, "ManifestInformation").FirstOrDefault(element => Attr(element, "id") == latest);
@@ -63,13 +63,14 @@ internal sealed class DellDriverSource(OfficialDriverHttp http, string? temporar
             .Select(id => id.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in Descendants(document, "SoftwareComponent"))
         {
-            if (!Elements(entry, "ComponentType").Any(type => Attr(type, "value") == "DRVR")) continue;
+            var kind = Elements(entry, "ComponentType").Select(type => Attr(type, "value")).FirstOrDefault();
+            if (kind is not ("DRVR" or "BIOS" or "FRMW")) continue;
             var models = Descendants(entry, "Model").ToArray();
             if (!(modelScoped && models.Length == 0) && !models.Any(model => Matches(model, system))) continue;
             var relevantOs = Descendants(entry, "OperatingSystem").Where(os =>
                 Attr(os, "osArch").Equals(system.Architecture, StringComparison.OrdinalIgnoreCase) &&
                 Contains(Field(os, "Display"), Windows11(system) ? "Windows 11" : "Windows 10")).ToArray();
-            if (relevantOs.Length == 0) continue;
+            if (relevantOs.Length == 0 && (kind == "DRVR" || Descendants(entry, "OperatingSystem").Any())) continue;
             var hardware = Descendants(entry, "PCIInfo").Select(PciId).Where(value => value.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             if (hardware.Length > 0 && !hardware.Any(ids.Contains)) continue;
             var title = Elements(entry, "Name").Select(name => Field(name, "Display")).FirstOrDefault() ?? "";
@@ -84,7 +85,7 @@ internal sealed class DellDriverSource(OfficialDriverHttp http, string? temporar
             query.Add(sourceId, title, Group(title, @"\b(Intel|AMD|NVIDIA|Realtek|Dell|Qualcomm|Broadcom)\b"),
                 Attr(entry, "vendorVersion"), Attr(entry, "releaseDate"), category, ClientTarget(system, system.Manufacturer, system.Model)
                     with { Os = string.Join(", ", relevantOs.Select(os => Field(os, "Display")).Distinct()) },
-                OptionalLink(SupportPage, landing) ?? SupportPage, [new(url, PublishedHashes(entry))], Size(Attr(entry, "size")),
+                OptionalLink(SupportPage, landing) ?? SupportPage, kind == "DRVR" ? [new(url, PublishedHashes(entry))] : [], Size(Attr(entry, "size")),
                 criticality.Length > 0 ? "OEM · " + criticality : "OEM", descriptor, hardware,
                 revision: Attr(entry, "dellVersion") + "|" + Attr(entry, "dateTime"),
                 oemRecommended: criticality.Equals("Recommended", StringComparison.OrdinalIgnoreCase));

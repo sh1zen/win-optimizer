@@ -10,7 +10,6 @@ using WinOptimizer.Core.Features.SoftwareApps.Interfaces;
 using WinOptimizer.Core.Features.SoftwareApps.Models;
 using WinOptimizer.UI.Features.Common.Interfaces;
 using WinOptimizer.UI.Features.Common.ViewModels;
-using WinOptimizer.UI.Features.SoftwareApps;
 using WinOptimizer.UI.Features.SoftwareApps.Models;
 
 namespace WinOptimizer.UI.Features.SoftwareApps.ViewModels;

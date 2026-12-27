@@ -4,6 +4,7 @@
       xmlns:local="using:WinOptimizer.UI.Features.Management"
       xmlns:fluent="using:FluentIcons.WinUI"
       xmlns:common="using:WinOptimizer.UI.Features.Common.Controls"
+      xmlns:popups="using:WinOptimizer.UI.Features.Common.Helpers"
       xmlns:controls="using:CommunityToolkit.WinUI.Controls">
     <Grid RowSpacing="12">
         <Grid.RowDefinitions>
@@ -112,15 +113,14 @@
                                             <TextBlock Text="{x:Bind Details}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
                                                        Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                             <DropDownButton x:Name="MatchingPaths" Visibility="{x:Bind PathVisibility}" Margin="0,4,0,0"
+                                                            popups:PopupHandler.Placement="Bottom"
                                                             HorizontalAlignment="Left" HorizontalContentAlignment="Stretch">
                                                 <TextBlock Text="{x:Bind Path}" TextTrimming="CharacterEllipsis"/>
-                                                <DropDownButton.Flyout>
-                                                    <Flyout>
-                                                        <ScrollViewer MaxHeight="280" MaxWidth="420">
-                                                            <TextBlock Text="{x:Bind AllPaths}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                                                        </ScrollViewer>
-                                                    </Flyout>
-                                                </DropDownButton.Flyout>
+                                                <popups:PopupHandler.Content>
+                                                    <ScrollViewer MaxHeight="280" MaxWidth="420">
+                                                        <TextBlock Text="{x:Bind AllPaths}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                                                    </ScrollViewer>
+                                                </popups:PopupHandler.Content>
                                             </DropDownButton>
                                         </StackPanel>
                                         <Button x:Name="EndTask" Grid.Column="2" Content="{x:Bind EndTaskLabel}" Tag="{x:Bind Process}"

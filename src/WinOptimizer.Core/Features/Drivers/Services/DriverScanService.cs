@@ -45,6 +45,8 @@ public sealed class DriverScanService(IDriverInventorySource inventorySource, IE
 
         var candidates = DriverCatalogMatching.Deduplicate(searches.SelectMany(search => search.Updates)).ToArray();
         List<string> notices = [.. inventory.Notices];
+        if (!string.IsNullOrWhiteSpace(inventory.System.BiosVersion))
+            notices.Add($"BIOS · {inventory.System.BiosVersion}");
         ct.ThrowIfCancellationRequested();
         progress?.Report(new("Drivers_PreparingResults") { Phase = DriverScanPhase.PrepareResults });
         var rejected = candidates.Where(candidate => candidate.Catalog?.Verification is DriverVerification.Failed or DriverVerification.Unsupported)
@@ -66,7 +68,7 @@ public sealed class DriverScanService(IDriverInventorySource inventorySource, IE
         var (updates, excluded) = DriverCatalogMatching.ClassifyCandidates(candidates, inventory, options, ct);
         var (pending, eligibleOffers) = DriverCatalogMatching.PendingCandidates(candidates, inventory, ct);
         return new(inventory, unreferenced, disconnected, updates,
-            outcomes.Any(outcome => outcome.State is DriverSourceState.Success or DriverSourceState.Partial or DriverSourceState.VerificationFailed),
+            outcomes.Any(outcome => outcome.State is DriverSourceState.Success or DriverSourceState.Partial or DriverSourceState.Stale or DriverSourceState.VerificationFailed),
             excluded - eligibleOffers, notices, options)
         {
             Sources = outcomes,

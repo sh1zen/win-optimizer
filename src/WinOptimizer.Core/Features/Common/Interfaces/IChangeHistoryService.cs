@@ -1,4 +1,3 @@
-using System;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Models;
 

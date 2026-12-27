@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using FluentAssertions;
+using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.IntegrationTests.Helpers;
 using Xunit;
@@ -60,9 +61,10 @@ public class ConfigSchemaValidationTests
 
         void CheckItem(JsonElement item, string location)
         {
-            ValidateItemProperties(item, location, errors);
             foreach (var prop in item.EnumerateObject())
             {
+                if (ExpectedPropertyTypes.TryGetValue(prop.Name, out var allowedTypes) && !allowedTypes.Contains(prop.Value.ValueKind))
+                    errors.Add($"{location}.{prop.Name}: expected [{string.Join("|", allowedTypes)}], got {prop.Value.ValueKind}");
                 if (!knownProperties.Contains(prop.Name))
                     errors.Add($"{location}: unrecognized property '{prop.Name}' (not in ConfigurationItem model)");
             }
@@ -85,63 +87,46 @@ public class ConfigSchemaValidationTests
             }
         }
 
-        EnumerateAllItems(doc.RootElement, fileName, CheckItem);
-
-        errors.Should().BeEmpty("all configuration items must conform to the schema:\n" + string.Join("\n", errors));
-    }
-
-    private void ValidateItemProperties(JsonElement item, string location, List<string> errors)
-    {
-        foreach (var prop in item.EnumerateObject())
+        void CheckSection(JsonElement section, string name, HashSet<string>? settingIds = null)
         {
-            if (ExpectedPropertyTypes.TryGetValue(prop.Name, out var allowedTypes))
+            if (!section.TryGetProperty("Items", out var items)) return;
+
+            int index = 0;
+            foreach (var item in items.EnumerateArray())
             {
-                if (!allowedTypes.Contains(prop.Value.ValueKind))
-                {
-                    errors.Add(
-                        $"{location}.{prop.Name}: expected [{string.Join("|", allowedTypes)}], " +
-                        $"got {prop.Value.ValueKind}");
-                }
+                var id = item.TryGetProperty("Id", out var property) && property.ValueKind == JsonValueKind.String
+                    ? property.GetString() : null;
+                var location = $"{fileName} > {name} > {id ?? $"[{index}]"}";
+                if (settingIds != null && id != null && !settingIds.Contains(id))
+                    errors.Add($"{location}: unknown setting");
+                CheckItem(item, location);
+                index++;
             }
         }
-    }
 
-    private void EnumerateAllItems(JsonElement root, string fileName, Action<JsonElement, string> visitor)
-    {
-        foreach (var sectionName in new[] { "WindowsApps", "ExternalApps" })
-        {
-            if (root.TryGetProperty(sectionName, out var section) &&
-                section.TryGetProperty("Items", out var items))
-            {
-                int idx = 0;
-                foreach (var item in items.EnumerateArray())
-                {
-                    var itemId = item.TryGetProperty("Id", out var idProp) ? idProp.GetString() : $"[{idx}]";
-                    visitor(item, $"{fileName} > {sectionName} > {itemId}");
-                    idx++;
-                }
-            }
-        }
+        var root = doc.RootElement;
+        foreach (var name in new[] { "WindowsApps", "ExternalApps" })
+            if (root.TryGetProperty(name, out var section))
+                CheckSection(section, name);
 
         foreach (var groupName in new[] { "Customize", "Optimize" })
         {
-            if (root.TryGetProperty(groupName, out var group) &&
-                group.TryGetProperty("Features", out var features))
+            if (!root.TryGetProperty(groupName, out var group) || !group.TryGetProperty("Features", out var features))
+                continue;
+
+            foreach (var feature in features.EnumerateObject())
             {
-                foreach (var feature in features.EnumerateObject())
+                if (!FeatureDefinitions.SettingProviders.TryGetValue(feature.Name, out var provider))
                 {
-                    if (!feature.Value.TryGetProperty("Items", out var items))
-                        continue;
-                    int idx = 0;
-                    foreach (var item in items.EnumerateArray())
-                    {
-                        var itemId = item.TryGetProperty("Id", out var idProp) ? idProp.GetString() : $"[{idx}]";
-                        visitor(item, $"{fileName} > {groupName}.{feature.Name} > {itemId}");
-                        idx++;
-                    }
+                    errors.Add($"{fileName} > {groupName}: unknown feature '{feature.Name}'");
+                    continue;
                 }
+
+                CheckSection(feature.Value, $"{groupName}.{feature.Name}", provider().Settings.Select(s => s.Id).ToHashSet());
             }
         }
+
+        errors.Should().BeEmpty("all configuration items must conform to the schema:\n" + string.Join("\n", errors));
     }
 
     private static HashSet<string> GetConfigurationItemPropertyNames()

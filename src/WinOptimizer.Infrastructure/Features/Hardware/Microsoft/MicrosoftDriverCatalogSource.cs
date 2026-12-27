@@ -7,7 +7,7 @@ using WinOptimizer.Infrastructure.Features.Drivers;
 
 namespace WinOptimizer.Infrastructure.Features.Hardware.Microsoft;
 
-/// <summary>Searches a bounded set of Windows hardware IDs and resolves the Catalog's own download dialog.</summary>
+/// <summary>Searches distinct Windows hardware IDs and resolves the Catalog's own download dialog.</summary>
 internal sealed class MicrosoftDriverCatalogSource(OfficialDriverHttp http)
     : OfficialDriverSource(http, DriverSources.MicrosoftCatalog)
 {
@@ -16,47 +16,85 @@ internal sealed class MicrosoftDriverCatalogSource(OfficialDriverHttp http)
             "download.windowsupdate.com" or "download.microsoft.com" || host.EndsWith(".download.windowsupdate.com", StringComparison.Ordinal) ||
             host.EndsWith(".dl.delivery.mp.microsoft.com", StringComparison.Ordinal),
         Referrer: _ => new("https://www.catalog.update.microsoft.com/"),
-        CacheSchema: 2);
+        CacheSchema: 3);
 
     protected override Uri SupportPage { get; } = new("https://www.catalog.update.microsoft.com/");
     private static readonly Regex Row = Rx("""<tr\s+id=["']([0-9a-f-]{36})_R\d+["'][^>]*>(.*?)</tr>""");
     private static readonly Regex Cell = Rx(@"<td\b[^>]*>(.*?)</td>");
     private static readonly Regex Audience = Rx(@"\bWindows\s+(10|11)\b(.*?)(?=\bWindows\s+(?:10|11)\b|$)");
-    private static readonly Regex SearchableId = Rx(@"^(PCI\\VEN_|USB\\VID_|HDAUDIO\\FUNC_|INTELAUDIO\\FUNC_|ACPI\\)[A-Z0-9_&.\\-]+$");
+    // Send model IDs, never PnP instance paths, Bluetooth addresses or printer GUIDs.
+    private static readonly Regex SearchableId = Rx(
+        @"\A(?:(?:PCI\\VEN_|USB\\(?:VID_|ROOT_HUB)|HDAUDIO\\FUNC_|INTELAUDIO\\|ACPI\\|ACPI_HAL\\|HID\\(?:VID_|VEN_)|SWC\\|MONITOR\\|SCSI\\(?:DISK|NVME)|ROOT\\|STORAGE\\|BTH\\MS_|MMDEVAPI\\|PRINTENUM\\Local|ms_|1284_)[A-Z0-9_&.~-]+|acpiapic)\z");
+
+    private static string? SearchTerm(string id)
+    {
+        if (id.Length > 200) return null;
+        const string prefix = @"UEFI\RES_";
+        if (!id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return SearchableId.IsMatch(id) ? id : null;
+        var resource = id.AsSpan(prefix.Length);
+        var revision = resource.IndexOf('&');
+        if (revision >= 0) resource = resource[..revision];
+        return Guid.TryParseExact(resource, "B", out var guid) ? guid.ToString("D") : null;
+    }
+
+    // Include vendor/product pairs reported by Windows, never generic class or instance IDs.
+    private static readonly Regex CompatibleModel = Rx(
+        @"\A(?:PCI\\VEN_[0-9A-F]{4}&DEV_[0-9A-F]{4}|USB\\VID_[0-9A-F]{4}&PID_[0-9A-F]{4}(?:&MI_[0-9A-F]{2})?)\z");
+
+    private static IEnumerable<string> DeviceTerms(DriverDevice device) =>
+        device.HardwareIds.Select(SearchTerm).OfType<string>()
+            .OrderBy(id => Contains(id, "&REV_") ? 1 : 0)
+            .Concat(device.CompatibleIds.Where(id => CompatibleModel.IsMatch(id)));
 
     public override bool Supports(DriverInventory inventory) => Client(inventory.System) &&
-        inventory.Devices.Any(device => device.Present && device.HardwareIds.Any(SearchableId.IsMatch));
+        inventory.Devices.Any(device => device.Present && DeviceTerms(device).Any());
 
     protected override async Task CollectAsync(Query query, DriverInventory inventory, DriverScanOptions options, CancellationToken ct)
     {
         if (!Client(inventory.System)) { query.Unsupported("The adapter targets Windows 10 and 11 clients."); return; }
-        var hardware = inventory.Devices.Where(device => device.Present)
-            .OrderBy(device => DevicePriority(device.ClassName))
-            .SelectMany(device => device.HardwareIds.Where(id => SearchableId.IsMatch(id))
-                .OrderBy(id => Contains(id, "&REV_") ? 1 : 0).Take(1))
+        // Give every device a first lookup before cycling through alternate identifiers.
+        var present = inventory.Devices.Where(device => device.Present).ToArray();
+        var hardware = present
+            .SelectMany(device => DeviceTerms(device).Select((term, rank) => (device, term, rank)))
+            .OrderBy(item => item.rank).ThenBy(item => DevicePriority(item.device.ClassName)).Select(item => item.term)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if (hardware.Length == 0) { query.Unsupported("No supported PnP hardware identifiers were detected."); return; }
-        if (hardware.Length > 12) query.Partial($"Searched up to 12 of {hardware.Length} relevant hardware IDs.");
+        var completed = 0;
+        var failures = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var checkedRecords = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var system = inventory.System;
-        var presentIds = inventory.Devices.Where(device => device.Present).SelectMany(DriverCatalogMatching.Identifiers)
+        var presentIds = present.SelectMany(DriverCatalogMatching.Identifiers)
             .Select(identifier => identifier.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var batch in hardware.Take(12).Chunk(3))
+        try
         {
-            var pages = await Task.WhenAll(batch.Select(FetchSearchPageAsync)).ConfigureAwait(false);
-            for (var index = 0; index < batch.Length; index++)
+            foreach (var batch in hardware.Chunk(3))
             {
-                ct.ThrowIfCancellationRequested();
-                var (url, metadata, error) = pages[index];
-                var id = batch[index];
-                if (metadata is null)
+                var pages = await Task.WhenAll(batch.Select(FetchSearchPageAsync)).ConfigureAwait(false);
+                for (var index = 0; index < batch.Length; index++)
                 {
-                    query.Failure($"{id}: {error}");
-                    continue;
+                    ct.ThrowIfCancellationRequested();
+                    var (url, metadata, error) = pages[index];
+                    var id = batch[index];
+                    if (metadata is null)
+                    {
+                        var reason = error ?? "Microsoft Update Catalog did not return a response.";
+                        if (!failures.TryGetValue(reason, out var ids)) failures[reason] = ids = [];
+                        ids.Add(id);
+                        continue;
+                    }
+                    query.RecordFetch(url, metadata);
+                    await CollectListingsAsync(id, metadata.Text).ConfigureAwait(false);
                 }
-                query.RecordFetch(url, metadata);
-                await CollectListingsAsync(id, metadata.Text).ConfigureAwait(false);
             }
+        }
+        finally
+        {
+            query.Notices.Add($"Microsoft Update Catalog: {completed}/{hardware.Length} hardware searches completed.");
+            foreach (var (error, ids) in failures)
+                query.Failure(ids.Count == 1 ? $"{ids[0]}: {error}" : $"{ids.Count} hardware searches: {error}");
+            foreach (var version in query.Updates.Where(update => update.Catalog?.Family == "Firmware")
+                         .Select(update => update.Catalog!.PackageVersion).Distinct())
+                query.Notices.Add($"UEFI firmware · {version}");
         }
 
         async Task<(Uri Url, OfficialDriverHttp.Metadata? Metadata, string? Error)> FetchSearchPageAsync(string id)
@@ -72,6 +110,7 @@ internal sealed class MicrosoftDriverCatalogSource(OfficialDriverHttp http)
             try
             {
                 var rows = ParseRows(html);
+                completed++;
                 var candidates = rows.Select(row => (Row: row, Audiences: Audience.Matches(row.Os).Cast<Match>()
                         .Where(audience => audience.Groups[1].Value == (Windows11(system) ? "11" : "10")).ToArray()))
                     .Where(entry => entry.Audiences.Length > 0)
@@ -79,14 +118,13 @@ internal sealed class MicrosoftDriverCatalogSource(OfficialDriverHttp http)
                     .Where(entry => DriverCatalogMatching.Targets(entry.Target, system))
                     .OrderByDescending(entry => DateOnly.TryParse(entry.Row.Date, CultureInfo.InvariantCulture, out var date) ? date : default).ToArray();
                 if (Contains(html, "data-commandName=\"next\"") || candidates.Length > 2)
-                    query.Partial($"{id}: examined at most six listings on the first page and retained up to two candidates.");
+                    query.Partial($"{id}: checked the first page for up to two matching releases.");
                 var found = 0;
-                var inspectedCount = Math.Min(6, candidates.Length);
-                for (var index = 0; index < inspectedCount && found < 2;)
+                for (var index = 0; index < candidates.Length && found < 2;)
                 {
                     // Start only as many lookups as there are open result slots. Commit in listing order.
                     List<Task<Query>> lookups = [];
-                    while (index < inspectedCount && lookups.Count < 2 - found)
+                    while (index < candidates.Length && lookups.Count < 2 - found)
                     {
                         var (row, target) = candidates[index++];
                         if (checkedRecords.Add(row.Id)) lookups.Add(ResolveListingAsync(id, row, target));
@@ -122,6 +160,12 @@ internal sealed class MicrosoftDriverCatalogSource(OfficialDriverHttp http)
                 if (arch.Length == 0) throw new DriverScanException($"Microsoft Catalog reported an unknown architecture: {architecture}.");
                 var target = windowsTarget with { Architecture = arch };
                 if (!DriverCatalogMatching.Targets(target, system) || !ids.Any(presentIds.Contains)) return result;
+                if (ids.Any(id => id.StartsWith(@"UEFI\RES_", StringComparison.OrdinalIgnoreCase) && presentIds.Contains(id)))
+                {
+                    result.Add(row.Id, row.Title, manufacturer, row.Version, row.Date, "Firmware", target, landing,
+                        [], row.Size, ids: ids, revision: row.Version + "|" + row.Date);
+                    return result;
+                }
                 var form = "updateIDs=" + Arg(JsonSerializer.Serialize(new[] { new { size = 0, updateID = row.Id, uidInfo = row.Id } }));
                 var payloads = ParsePayloads(await result.HtmlAsync(descriptor, ct, form).ConfigureAwait(false), row.Id);
                 if (payloads.Any(payload => !DriverDistributionPolicy.Approved(Source, payload.Url)))
@@ -164,8 +208,11 @@ internal sealed class MicrosoftDriverCatalogSource(OfficialDriverHttp http)
         return files;
     }
 
-    private static int DevicePriority(string className) => className switch
-    { "Display" => 0, "Net" => 1, "Bluetooth" => 2, "Media" => 3, "SCSIAdapter" => 4, _ => 5 };
+    private static int DevicePriority(string className) => className.ToUpperInvariant() switch
+    {
+        "FIRMWARE" => 0, "DISPLAY" => 1, "NET" => 2, "BLUETOOTH" => 3, "MEDIA" => 4,
+        "SCSIADAPTER" or "DISKDRIVE" => 5, "SOFTWARECOMPONENT" or "AUDIOPROCESSINGOBJECT" => 6, _ => 7
+    };
     private static int? MinimumBuild(Match[] audiences)
     {
         // An unrestricted audience for this Windows generation makes its restricted alternatives optional.

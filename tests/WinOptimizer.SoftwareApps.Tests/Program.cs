@@ -99,7 +99,6 @@ public sealed partial class SortingTestApplication(string resultPath) : WinOptim
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         UnhandledException += (_, error) => Finish(error.Exception.ToString());
-        InitializeComponent();
         InitializeShellResources();
         var shell = new Grid();
         _window = new Window { Content = shell };

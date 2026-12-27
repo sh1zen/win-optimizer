@@ -222,7 +222,7 @@ public class WimStep1ViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task StartIsoExtractionCommand_DisablesCardsWhileExtracting()
+    public async Task StartIsoExtractionCommand_DisablesCardsDuringExtractionAndCompletesTask()
     {
         _sut.SelectedIsoPath = "C:\\test.iso";
         bool isoCardEnabledDuringExtraction = true;
@@ -248,26 +248,8 @@ public class WimStep1ViewModelTests : IDisposable
 
         isoCardEnabledDuringExtraction.Should().BeFalse();
         dirCardEnabledDuringExtraction.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task StartIsoExtractionCommand_AlwaysCallsCompleteTask()
-    {
-        _sut.SelectedIsoPath = "C:\\test.iso";
-        _mockTaskProgressService
-            .Setup(t => t.CreatePowerShellProgress())
-            .Returns(new Progress<Core.Features.Common.Models.TaskProgressDetail>());
-
-        _mockIsoService
-            .Setup(i => i.ExtractIsoAsync(
-                It.IsAny<string>(), It.IsAny<string>(),
-                It.IsAny<IProgress<Core.Features.Common.Models.TaskProgressDetail>>(),
-                It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-
-        await _sut.StartIsoExtractionCommand.ExecuteAsync(null);
-
         _mockTaskProgressService.Verify(t => t.CompleteTask(), Times.Once);
     }
+
     public void Dispose() => _currentTask?.Dispose();
 }

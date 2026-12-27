@@ -42,7 +42,7 @@ public sealed class DriverScanServiceTests
     [Fact]
     public async Task DetectAndScanUseTheSameLocalSupportChecksAndHonorManualSelection()
     {
-        var pc = new DriverInventory([], [], true, []) { System = new() { Manufacturer = "Acer", Model = "Nitro AN515-58" } };
+        var pc = new DriverInventory([], [], true, []) { System = new() { Manufacturer = "Acer", Model = "Nitro AN515-58", BiosVersion = "V1.22" } };
         _inventory.Setup(source => source.ReadForSourceDetectionAsync(It.IsAny<CancellationToken>())).ReturnsAsync(pc);
         _inventory.Setup(source => source.ReadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(pc);
         var acer = new Mock<IDriverUpdateSource>();
@@ -60,15 +60,53 @@ public sealed class DriverScanServiceTests
         _inventory.Verify(source => source.ReadAsync(It.IsAny<CancellationToken>()), Times.Never);
         acer.Verify(source => source.SearchAsync(It.IsAny<DriverDiscoveryContext>(), null, It.IsAny<CancellationToken>()), Times.Never);
         var automatic = await scanner.ScanAsync(new(), null, default);
+        Assert.Contains("BIOS · V1.22", automatic.Notices);
         Assert.Equal([DriverSources.WindowsUpdate, DriverSources.Acer], automatic.Sources.Select(outcome => outcome.Source));
         asus.Verify(source => source.SearchAsync(It.IsAny<DriverDiscoveryContext>(), null, It.IsAny<CancellationToken>()), Times.Never);
 
-        var manual = await scanner.ScanAsync(new() { Sources = DriverSources.Asus }, null, default);
+        var manual = await scanner.ScanAsync(new() { Sources = DriverSources.Asus | (DriverSources)int.MinValue }, null, default);
+        Assert.Equal(DriverSources.Asus, manual.Options.Sources);
         Assert.Equal(DriverSources.Asus, Assert.Single(manual.Sources).Source);
 
         var withoutAcer = await scanner.ScanAsync(new() { Sources = DriverSources.All & ~DriverSources.Acer }, null, default);
         Assert.Equal([DriverSources.WindowsUpdate, DriverSources.Asus], withoutAcer.Sources.Select(outcome => outcome.Source));
         acer.Verify(source => source.SearchAsync(It.IsAny<DriverDiscoveryContext>(), null, It.IsAny<CancellationToken>()), Times.Once);
+
+        var withoutWindows = await scanner.ScanAsync(new() { Sources = DriverSources.All & ~DriverSources.WindowsUpdate }, null, default);
+        Assert.Equal([DriverSources.Acer, DriverSources.Asus], withoutWindows.Sources.Select(outcome => outcome.Source));
+    }
+
+    [Fact]
+    public async Task CachedSourcePreservesCandidatesAndReportsStaleCoverage()
+    {
+        Inventory([Device("oem1.inf")], []);
+        _updates.SetupGet(source => source.Source).Returns(DriverSources.MicrosoftCatalog);
+        var offer = Update();
+        var catalog = offer.Catalog!;
+        offer = offer with { Catalog = catalog with
+        {
+            References = [catalog.References[0] with { Source = DriverSources.MicrosoftCatalog }],
+            Verification = DriverVerification.Metadata, Components = []
+        } };
+        _updates.Setup(source => source.SearchAsync(It.IsAny<DriverDiscoveryContext>(), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DriverUpdateSearchResult([offer], ["offline"]) { State = DriverSourceState.Stale });
+
+        var report = await Scan();
+
+        Assert.True(report.UpdatesChecked);
+        Assert.Equal(DriverSourceState.Stale, Assert.Single(report.Sources).State);
+        Assert.Equal(offer.Id, Assert.Single(report.PendingUpdates).Update.Id);
+    }
+
+    [Fact]
+    public async Task DisabledSourcesLeaveInventoryAvailableWithoutQueryingProviders()
+    {
+        Inventory([Device("oem1.inf")], []);
+        var report = await Scan(new() { Sources = 0, UseAutomaticSources = false });
+        Assert.Single(report.Inventory.Devices);
+        Assert.Empty(report.Sources);
+        Assert.False(report.UpdatesChecked);
+        _updates.Verify(source => source.SearchAsync(It.IsAny<DriverDiscoveryContext>(), null, It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

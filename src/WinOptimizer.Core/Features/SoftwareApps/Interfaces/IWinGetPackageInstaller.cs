@@ -1,6 +1,3 @@
-using System.Threading;
-using System.Threading.Tasks;
-
 namespace WinOptimizer.Core.Features.SoftwareApps.Interfaces;
 
 /// <summary>

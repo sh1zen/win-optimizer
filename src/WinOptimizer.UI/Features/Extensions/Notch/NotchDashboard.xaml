@@ -14,8 +14,6 @@
                                HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Grid>
                 <TextBlock Text="{x:Bind Title, Mode=OneWay}" Foreground="#F6F6F7" FontSize="14" TextWrapping="Wrap" TextAlignment="Center"/>
-                <TextBlock Text="{x:Bind Detail, Mode=OneWay}" Foreground="#B6B7BC" FontSize="11" TextWrapping="Wrap" TextAlignment="Center"
-                           Visibility="{x:Bind DetailVisibility, Mode=OneWay}"/>
             </StackPanel>
         </DataTemplate>
         <Style x:Key="UptimeUnit" TargetType="TextBlock">
@@ -56,13 +54,13 @@
                 </StackPanel>
             </Grid>
             <Grid x:Name="NetworkRow" ColumnDefinitions="*,*,*" ColumnSpacing="12" Visibility="Collapsed">
-                <TextBlock x:Name="NetworkTitle" Foreground="#B6B7BC" FontSize="13" TextTrimming="CharacterEllipsis"/>
-                <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="5">
+                <TextBlock x:Name="NetworkTitle" HorizontalAlignment="Center" Foreground="#B6B7BC" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                <Grid Grid.Column="1" HorizontalAlignment="Center" ColumnDefinitions="Auto,*" ColumnSpacing="5">
                     <TextBlock Text="↓" Foreground="#35E3CA" FontSize="13" AutomationProperties.AccessibilityView="Raw"/>
                     <TextBlock x:Name="DownloadRate" Grid.Column="1" Foreground="#F6F6F7" FontSize="13"
                                TextTrimming="CharacterEllipsis"/>
                 </Grid>
-                <Grid Grid.Column="2" ColumnDefinitions="Auto,*" ColumnSpacing="5">
+                <Grid Grid.Column="2" HorizontalAlignment="Center" ColumnDefinitions="Auto,*" ColumnSpacing="5">
                     <TextBlock Text="↑" Foreground="#5EA4FE" FontSize="13" AutomationProperties.AccessibilityView="Raw"/>
                     <TextBlock x:Name="UploadRate" Grid.Column="1" Foreground="#F6F6F7" FontSize="13"
                                TextTrimming="CharacterEllipsis"/>

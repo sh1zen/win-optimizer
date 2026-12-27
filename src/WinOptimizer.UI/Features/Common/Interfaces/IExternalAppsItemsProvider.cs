@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Threading.Tasks;
 using WinOptimizer.UI.Features.SoftwareApps.ViewModels;
 
 namespace WinOptimizer.UI.Features.Common.Interfaces;

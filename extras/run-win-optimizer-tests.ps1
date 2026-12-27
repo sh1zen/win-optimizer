@@ -45,7 +45,11 @@ function Run-TestProject {
         $exitCode = $LASTEXITCODE
     }
     finally {
-        [Environment]::SetEnvironmentVariable('DOTNET_CLI_TELEMETRY_OPTOUT', $originalTelemetry, 'Process')
+        if ($null -eq $originalTelemetry) {
+            Remove-Item -LiteralPath Env:DOTNET_CLI_TELEMETRY_OPTOUT
+        } else {
+            [Environment]::SetEnvironmentVariable('DOTNET_CLI_TELEMETRY_OPTOUT', $originalTelemetry, 'Process')
+        }
         $ErrorActionPreference = $originalErrorAction
     }
     if ($output.Trim()) { Write-Host $output -ForegroundColor DarkGray }
@@ -159,11 +163,8 @@ if (-not $IntegrationOnly) {
             else {
                 Write-Host "  Build succeeded" -ForegroundColor Green
 
-                # WinUI test projects require Visual Studio Test Explorer to run.
-                # The native Windows App SDK runtime DLLs cannot be loaded by
-                # the command-line test host (dotnet test or vstest.console.exe).
-                # The build-only check above confirms the tests still compile.
-                Write-Host "  UI Tests: Build verified (run via VS Test Explorer)" -ForegroundColor Green
+                # The native host supplies the WinUI dispatcher on interactive desktops.
+                Write-Host "  UI tests built. Run ./tests/run-startup-tests.ps1 -All to execute them." -ForegroundColor Green
             }
         }
         catch {

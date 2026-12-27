@@ -7,6 +7,8 @@ using Windows.Media.Devices;
 
 namespace WinOptimizer.Infrastructure.Features.Extensions;
 
+public delegate int? BatteryPercentageReader();
+
 public readonly record struct DesktopPower(bool OnAc, int Percent, bool IsCharging);
 public readonly record struct DesktopDiskCapacity(long TotalBytes, long FreeBytes);
 public sealed record DesktopBluetoothDevice(string Id, string Name, int? Percent = null, string? BatteryEndpointId = null);
@@ -37,6 +39,12 @@ public static class WindowsDesktopStatus
             (status.BatteryFlag & noBattery) != 0 || status.Percent > 100
             ? null
             : new DesktopPower(status.AcLineStatus == 1, status.Percent, (status.BatteryFlag & charging) != 0);
+    }
+
+    public static int? ReadBatteryPercentage()
+    {
+        try { return ReadPower()?.Percent; }
+        catch (Win32Exception) { return null; }
     }
 
     public static int? ReadBrightness()

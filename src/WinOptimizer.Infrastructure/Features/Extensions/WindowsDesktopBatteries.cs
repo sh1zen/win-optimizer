@@ -20,7 +20,7 @@ public static class WindowsDesktopBatteries
         {
             var report = Battery.AggregateBattery.GetReport();
             if (report is { RemainingCapacityInMilliwattHours: int remaining, FullChargeCapacityInMilliwattHours: > 0 and int capacity })
-                batteries.Add(new(null, (int)Math.Round(Math.Clamp(100d * remaining / capacity, 0, 100)),
+                batteries.Add(new(null, WindowsDesktopStatus.ReadBatteryPercentage() ?? (int)Math.Round(Math.Clamp(100d * remaining / capacity, 0, 100)),
                     report.Status == Windows.System.Power.BatteryStatus.Charging));
         }
         catch (Exception ex) when (ex is COMException or UnauthorizedAccessException)

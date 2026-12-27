@@ -38,7 +38,7 @@ internal static class CleanerVisuals
 /// <summary>Selectable scan result; diagnostic entries cannot be applied.</summary>
 public sealed class CleanerResultItem(CleanerFinding finding, ILocalizationService localization) : ObservableObject, ISelectableResultItem
 {
-    public bool ShowSelection => true;
+    public bool ShowSelection { get; internal set; } = true;
     public int DetailMaxLines => Finding.Area == CleanerArea.Disk ? 0 : HasDiagnostic ? 2 : 1;
     public CleanerFinding Finding { get; } = finding;
     public ResultReport? Report { get; } = finding is { Area: CleanerArea.Disk, Target: CleanerDiskTarget disk }
@@ -63,7 +63,7 @@ public sealed class CleanerResultItem(CleanerFinding finding, ILocalizationServi
     public string Size => Finding.Bytes > 0 ? CleanerVisuals.FormatSize(Finding.Bytes) : "";
     public FluentIcons.Common.Icon Icon => CleanerVisuals.IconFor(Finding.Area);
     private bool _isSelected = finding.CanClean && finding.Area != CleanerArea.Registry;
-    public bool IsSelected { get => _isSelected; set => SetProperty(ref _isSelected, CanClean && value); }
+    public bool IsSelected { get => _isSelected; set { if (ShowSelection) SetProperty(ref _isSelected, CanClean && value); } }
     public void RefreshText()
     {
         OnPropertyChanged(nameof(Title));
@@ -102,15 +102,17 @@ public partial class CleanerViewModel : ObservableObject, IDisposable
     public ObservableCollection<SelectableResultGroup> ResultGroups { get; } = [];
     public ObservableCollection<CleanerCategoryReport> CategoryReports { get; } = [];
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SelectedCategoryGroups), nameof(HasCategoryItems), nameof(HasEmptyCategory))]
+    [NotifyPropertyChangedFor(nameof(SelectedCategoryGroups), nameof(HasCategoryItems), nameof(HasEmptyCategory), nameof(ShowFileSpace), nameof(ShowRegistryData))]
     public partial CleanerCategoryReport? SelectedCategory { get; set; }
     public IReadOnlyList<SelectableResultGroup> SelectedCategoryGroups => SelectedCategory?.ReviewGroups ?? [];
     public bool HasCategoryItems => SelectedCategory is { ReviewGroups.Count: > 0 };
     public bool HasEmptyCategory => SelectedCategory is { ReviewGroups.Count: 0 };
-    public bool ShowCategoryReview => HasScanned && !HasCleanupReport;
+    public bool ShowFileSpace => HasCleanupReport && SelectedCategory is { HasFileSelection: true };
+    public bool ShowRegistryData => HasCleanupReport && SelectedCategory is { HasRegistrySelection: true };
+    public bool CanBrowseResults => HasCleanupReport ? IsIdle : CanSelectResults;
     public string CategoriesLabel => Text("SystemInfo_Categories");
     public string NoSelectableItemsLabel => Text("Cleaner_NoSelectableResults");
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsIdle), nameof(CanChooseAreas), nameof(CanSelectResults), nameof(HasStatus), nameof(HasScanStatus), nameof(ReportDescription))]
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsIdle), nameof(CanChooseAreas), nameof(CanSelectResults), nameof(CanBrowseResults), nameof(HasStatus), nameof(HasScanStatus), nameof(ReportDescription))]
     [NotifyCanExecuteChangedFor(nameof(ScanCommand), nameof(ApplyCommand))]
     public partial bool IsBusy { get; set; }
     [ObservableProperty]
@@ -133,15 +135,13 @@ public partial class CleanerViewModel : ObservableObject, IDisposable
     public bool HasAreaSelectionError => !string.IsNullOrEmpty(AreaSelectionError);
     public bool CanChooseAreas => IsIdle && !IsLoadingSelection;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasStatus), nameof(HasScanStatus))] public partial string Status { get; set; } = "";
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasNotices), nameof(ShowScanNotices))] public partial string Notices { get; set; } = "";
-    [ObservableProperty] public partial bool AreDetailsExpanded { get; set; }
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowScanNotices))] public partial bool HasCleanupReport { get; private set; }
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasNotices))] public partial string Notices { get; set; } = "";
+    [ObservableProperty] public partial bool HasCleanupReport { get; private set; }
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasScanStatus), nameof(HasEmptyResults), nameof(RequiresRescan), nameof(CanSelectResults))] public partial bool HasScanned { get; private set; }
     public bool IsIdle => !IsBusy;
     public bool HasStatus => IsIdle && !string.IsNullOrWhiteSpace(Status);
     public bool HasScanStatus => HasStatus && !HasScanned && !HasCleanupReport;
     public bool HasNotices => !string.IsNullOrWhiteSpace(Notices);
-    public bool ShowScanNotices => !HasCleanupReport && HasNotices;
     public bool HasResults => Results.Count > 0;
     public bool HasEmptyResults => HasScanned && !HasResults;
     public bool RequiresRescan => HasScanned && !ReferenceEquals(_scannedOptions, Settings.Options);
@@ -168,10 +168,9 @@ public partial class CleanerViewModel : ObservableObject, IDisposable
     public string CategorySummary => string.Format(Text("Cleaner_CategorySummary"),
         IsScanning ? _scanSelection.Count : Areas.Count(area => area.IsSelected), Areas.Count);
     public string ReviewDescription => Text("Cleaner_ReviewDescription");
-    public string CloseLabel => Text("Button_Close");
     public string ReviewLabel => Text("Cleaner_ReviewResults");
     public string ScanAreasLabel => Text("Cleaner_ScanAreas");
-    public string AreasLabel => Text(IsScanning ? "Cleaner_ScanAreas" : "Cleaner_Areas");
+    public string AreasLabel => IsScanning ? ScanAreasLabel : Text("Cleaner_Areas");
     public string FoundLabel => Text("Cleaner_Found");
     public string SelectedLabel => Text("Cleaner_Selected");
     public string SpaceLabel => Text(HasCleanupReport ? "Cleaner_ReportFreed" : "Cleaner_SelectedSpace");
@@ -346,19 +345,8 @@ public partial class CleanerViewModel : ObservableObject, IDisposable
                 if (Results.Count % 128 == 0) await Task.Yield();
             }
             ct.ThrowIfCancellationRequested();
-            // Registry defragmentation includes diagnostics in scan order alongside selectable hives.
-            var groupsByArea = new Dictionary<CleanerArea, List<SelectableResultGroup>>();
-            foreach (var group in Results.Where(item => item.CanClean || item.Finding.Area == CleanerArea.RegistryDefrag)
-                         .GroupBy(item => (item.Finding.Area, item.Finding.LabelKey)))
-            {
-                var bytes = group.Where(item => item.CanClean).Sum(item => item.Finding.Bytes);
-                var resultGroup = new SelectableResultGroup(group.Key.LabelKey, group.ToArray(),
-                    bytes > 0 ? CleanerVisuals.FormatSize(bytes) : "", CleanerVisuals.IconFor(group.Key.Area), _localization);
-                ResultGroups.Add(resultGroup);
-                if (!groupsByArea.TryGetValue(group.Key.Area, out var categoryGroups))
-                    groupsByArea.Add(group.Key.Area, categoryGroups = []);
-                categoryGroups.Add(resultGroup);
-            }
+            // Include diagnostic hives alongside the selectable ones during review.
+            var groupsByArea = BuildGroups(Results.Where(item => item.CanClean || item.Finding.Area == CleanerArea.RegistryDefrag));
             var itemsByArea = Results.GroupBy(item => item.Finding.Area).ToDictionary(group => group.Key, group => group.ToArray());
             foreach (var area in selectedAreas)
             {
@@ -373,6 +361,8 @@ public partial class CleanerViewModel : ObservableObject, IDisposable
             var bytesFound = Results.Where(item => item.CanClean || item.Finding.Area != CleanerArea.RegistryDefrag)
                 .Sum(item => item.Finding.Bytes);
             Status = string.Format(Text("Cleaner_ScanComplete"), Results.Count, CleanerVisuals.FormatSize(bytesFound), report.CheckedItems);
+            if (HasNotices)
+                _tasks.UpdateDetailedProgress(new TaskProgressDetail { StatusText = Status, TerminalOutput = Notices });
         });
         // Publish review availability only after the entire operation has stopped successfully.
         if (completed == RunResult.Completed)
@@ -464,6 +454,18 @@ public partial class CleanerViewModel : ObservableObject, IDisposable
                 ConfirmButtonText = ApplyLabel, CancelButtonText = CancelLabel
             });
             if (!answer.Confirmed) return;
+            var active = selected.Where(item => item.Target is CleanerHiveTarget { RequiresRestart: true })
+                .Select(item => item.Detail).ToArray();
+            if (active.Length > 0)
+            {
+                var restart = await _dialogs.ShowConfirmationAsync(new ConfirmationRequest
+                {
+                    Title = Text("WindowsStatus_RestartRequiredTitle"),
+                    Message = Text("Cleaner_HiveRestartWarning") + Environment.NewLine + string.Join(Environment.NewLine, active),
+                    ConfirmButtonText = ApplyLabel, CancelButtonText = CancelLabel
+                });
+                if (!restart.Confirmed) return;
+            }
             if (IsTrialMode) { Status = Text("TrialMode_Blocked"); return; }
             if (!ReferenceEquals(_scannedOptions, Settings.Options) || _tasks.IsTaskRunning) { Status = Text("Cleaner_Rescan"); return; }
         }
@@ -477,19 +479,16 @@ public partial class CleanerViewModel : ObservableObject, IDisposable
         var confirmed = ids.ToHashSet();
         foreach (var category in CategoryReports) category.SnapshotSelection(confirmed);
         HasCleanupReport = true;
-        AreDetailsExpanded = false;
         RefreshReport();
-        var scheduled = false;
+        IReadOnlyList<CleanerItemResult> outcomes = [];
         var run = await RunAsync(async ct =>
         {
             var result = await _cleaner.ApplyAsync(ids, CreateProgress(), ct);
-            var outcomes = result.Items.GroupBy(item => item.Finding.Area).ToDictionary(group => group.Key, group => group.ToArray());
-            foreach (var category in CategoryReports) category.SetOutcomes(outcomes.GetValueOrDefault(category.Area) ?? []);
+            outcomes = result.Items;
             _reportErrorCount = result.Errors.Count;
             _reportCancelled = result.IsCancelled;
             Status = result.IsCancelled ? Text("Cleaner_Cancelled") : string.Format(Text("Cleaner_ApplyComplete"), result.Completed, result.Errors.Count);
-            scheduled = result.Scheduled > 0;
-            if (scheduled) Status += $"{Environment.NewLine}{Text("Cleaner_RegistryDefragScheduled")}";
+            if (outcomes.Any(item => item.PendingRestart)) Status += Environment.NewLine + Text("Common_RestartRequired");
             Notices = string.Join(Environment.NewLine, new[] { Notices }.Concat(result.Errors).Where(text => !string.IsNullOrWhiteSpace(text)));
             // Record the final outcome independently of coalesced progress updates.
             var output = result.Errors.Count > 0 ? $"{Status}{Environment.NewLine}{Notices}" : Status;
@@ -504,12 +503,49 @@ public partial class CleanerViewModel : ObservableObject, IDisposable
         if (run == RunResult.Cancelled)
         {
             _reportCancelled = true;
-            if (scheduled) Status += $"{Environment.NewLine}{Text("Cleaner_RegistryDefragScheduled")}";
         }
         if (run == RunResult.Failed) _reportErrorCount++;
+        ShowRemainingItems(outcomes);
         _scannedOptions = null;
         RefreshReviewState();
         RefreshReport();
+    }
+
+    private Dictionary<CleanerArea, List<SelectableResultGroup>> BuildGroups(IEnumerable<CleanerResultItem> items)
+    {
+        var groupsByArea = new Dictionary<CleanerArea, List<SelectableResultGroup>>();
+        foreach (var group in items
+                     .GroupBy(item => (item.Finding.Area, item.Finding.LabelKey)))
+        {
+            var bytes = group.Where(item => item.CanClean).Sum(item => item.Finding.Bytes);
+            var resultGroup = new SelectableResultGroup(group.Key.LabelKey, group.ToArray(),
+                bytes > 0 ? CleanerVisuals.FormatSize(bytes) : "", CleanerVisuals.IconFor(group.Key.Area), _localization);
+            ResultGroups.Add(resultGroup);
+            if (!groupsByArea.TryGetValue(group.Key.Area, out var categoryGroups))
+                groupsByArea.Add(group.Key.Area, categoryGroups = []);
+            categoryGroups.Add(resultGroup);
+        }
+        return groupsByArea;
+    }
+
+    /// <summary>Keep the original scan totals and show only unfinished work, even after cancellation or backup failure.</summary>
+    private void ShowRemainingItems(IReadOnlyList<CleanerItemResult> outcomes)
+    {
+        var completed = outcomes.Where(item => item.Succeeded).Select(item => item.Finding.Id).ToHashSet();
+        var byArea = outcomes.ToLookup(item => item.Finding.Area);
+        ClearGroups();
+        foreach (var item in Results) item.ShowSelection = false;
+        var groups = BuildGroups(Results.Where(item => item.CanClean && !completed.Contains(item.Finding.Id)));
+        foreach (var category in CategoryReports)
+        {
+            category.ReviewGroups = groups.GetValueOrDefault(category.Area) ?? [];
+            category.SetOutcomes(byArea[category.Area]);
+        }
+        if (!HasCategoryItems)
+            SelectedCategory = CategoryReports.FirstOrDefault(category => category.ReviewGroups.Count > 0) ?? SelectedCategory;
+        OnPropertyChanged(nameof(SelectedCategoryGroups));
+        OnPropertyChanged(nameof(HasCategoryItems));
+        OnPropertyChanged(nameof(HasEmptyCategory));
     }
 
     private async Task<RunResult> RunAsync(Func<CancellationToken, Task> operation)
@@ -585,17 +621,21 @@ public partial class CleanerViewModel : ObservableObject, IDisposable
 
     [RelayCommand] private void SelectAll() { if (CanSelectResults) foreach (var result in Results) result.IsSelected = true; }
     [RelayCommand] private void ClearSelection() { if (CanSelectResults) foreach (var result in Results) result.IsSelected = false; }
-    private void ClearResults()
+    private void ClearGroups()
     {
         foreach (var group in ResultGroups) group.Dispose();
         ResultGroups.Clear();
+    }
+
+    private void ClearResults()
+    {
+        ClearGroups();
         foreach (var result in Results) result.PropertyChanged -= OnSelectionChanged;
         Results.Clear();
         CategoryReports.Clear();
         SelectedCategory = null;
         _reportsByArea.Clear();
         HasCleanupReport = false;
-        AreDetailsExpanded = false;
         _reportCancelled = false;
         _reportErrorCount = 0;
         _selectedCount = 0;
@@ -613,7 +653,6 @@ public partial class CleanerViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(SelectedCount));
         OnPropertyChanged(nameof(SelectedSize));
         OnPropertyChanged(nameof(ShowReviewItems));
-        OnPropertyChanged(nameof(ShowCategoryReview));
     }
     private void OnSelectionChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -645,6 +684,7 @@ public partial class CleanerViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(RequiresRescan));
         OnPropertyChanged(nameof(CanSelectResults));
+        OnPropertyChanged(nameof(CanBrowseResults));
         ApplyCommand.NotifyCanExecuteChanged();
     }
     private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
@@ -662,7 +702,7 @@ public partial class CleanerViewModel : ObservableObject, IDisposable
     /// <summary>Publishes numerical scan/cleanup snapshots independently from technical diagnostic text.</summary>
     private void RefreshReport()
     {
-        foreach (var property in new[] { nameof(HasCleanupReport), nameof(HasSummary), nameof(ShowReviewItems), nameof(ShowCategoryReview),
+        foreach (var property in new[] { nameof(HasCleanupReport), nameof(HasSummary), nameof(ShowReviewItems), nameof(ShowFileSpace), nameof(ShowRegistryData),
             nameof(RemovedCount), nameof(ReportErrorCount), nameof(ReportTitle), nameof(ReportDescription), nameof(OutcomeLabel),
             nameof(OutcomeCount), nameof(IssueLabel), nameof(IssueCount), nameof(ReportSpace), nameof(SpaceLabel),
             nameof(HasScanStatus) }) OnPropertyChanged(property);

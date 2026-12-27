@@ -204,6 +204,10 @@ public sealed class DriverPackageAcquisitionTests : IDisposable
         candidate = candidate with { Catalog = candidate.Catalog! with { LicenseRequired = true } };
         var error = await Assert.ThrowsAsync<DriverScanException>(() => Service(http).AcquireAsync(candidate, Inventory, new(), null, default));
         Assert.Contains("license", error.Message);
+        var noPage = candidate with { Catalog = candidate.Catalog! with
+            { References = [candidate.Catalog!.References[0] with { LandingPage = null }], LicensePage = null } };
+        await Assert.ThrowsAsync<DriverScanException>(() =>
+            Service(http).AcquireAsync(noPage, Inventory, new(), null, default, licenseAccepted: true));
     }
 
     [Fact]
@@ -233,7 +237,7 @@ public sealed class DriverPackageAcquisitionTests : IDisposable
     }
 
     private OfficialDriverHttp Transport(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) =>
-        new(new HttpClient(new Handler(respond)), Path.Combine(_workspace.Root, "metadata-cache"));
+        new(new HttpClient(new Handler(respond)), Mock.Of<IProcessExecutor>(), Path.Combine(_workspace.Root, "metadata-cache"));
 
     private OfficialDriverPackageService Service(OfficialDriverHttp http, DriverCertification certification = DriverCertification.Whql)
     {

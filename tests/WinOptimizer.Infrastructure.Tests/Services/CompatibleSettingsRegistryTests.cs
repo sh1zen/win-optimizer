@@ -154,82 +154,35 @@ public class CompatibleSettingsRegistryTests
     }
 
     [Fact]
-    public void GetFilteredSettings_BeforeInitialization_ThrowsInvalidOperationException()
+    public void CatalogueReadsRequireInitialization()
     {
-        var action = () => _sut.GetFilteredSettings("SomeFeature");
-
-        action.Should().Throw<InvalidOperationException>()
-            .WithMessage("*not initialized*");
+        Assert.Throws<InvalidOperationException>(() => _sut.GetFilteredSettings("SomeFeature"))
+            .Message.Should().Contain("not initialized");
+        Assert.Throws<InvalidOperationException>(() => _sut.GetAllFilteredSettings())
+            .Message.Should().Contain("not initialized");
+        Assert.Throws<InvalidOperationException>(() => _sut.GetBypassedSettings("SomeFeature"))
+            .Message.Should().Contain("not initialized");
+        Assert.Throws<InvalidOperationException>(() => _sut.GetAllBypassedSettings())
+            .Message.Should().Contain("not initialized");
+        Assert.Throws<InvalidOperationException>(() => _sut.GetById("any-id"));
+        Assert.Throws<InvalidOperationException>(() => _sut.GetFeatureIdForSetting("any-id"));
     }
 
     [Fact]
-    public void GetAllFilteredSettings_BeforeInitialization_ThrowsInvalidOperationException()
-    {
-        var action = () => _sut.GetAllFilteredSettings();
-
-        action.Should().Throw<InvalidOperationException>()
-            .WithMessage("*not initialized*");
-    }
-
-    [Fact]
-    public void GetBypassedSettings_BeforeInitialization_ThrowsInvalidOperationException()
-    {
-        var action = () => _sut.GetBypassedSettings("SomeFeature");
-
-        action.Should().Throw<InvalidOperationException>()
-            .WithMessage("*not initialized*");
-    }
-
-    [Fact]
-    public void GetAllBypassedSettings_BeforeInitialization_ThrowsInvalidOperationException()
-    {
-        var action = () => _sut.GetAllBypassedSettings();
-
-        action.Should().Throw<InvalidOperationException>()
-            .WithMessage("*not initialized*");
-    }
-
-    [Fact]
-    public void GetById_BeforeInitialize_ThrowsInvalidOperationException()
-    {
-        Action act = () => _sut.GetById("any-id");
-        act.Should().Throw<InvalidOperationException>();
-    }
-
-    [Fact]
-    public async Task GetById_MissingId_ReturnsNull()
+    public async Task MissingSettingHasNeitherDefinitionNorOwner()
     {
         await _sut.InitializeAsync();
 
         _sut.GetById("does-not-exist").Should().BeNull();
-    }
-
-    [Fact]
-    public async Task GetFeatureIdForSetting_MissingId_ReturnsNull()
-    {
-        await _sut.InitializeAsync();
-
         _sut.GetFeatureIdForSetting("does-not-exist").Should().BeNull();
     }
 
     [Fact]
-    public async Task GetById_NullSettingId_ThrowsArgumentNullException()
+    public async Task IndexedLookupsRejectNullIds()
     {
-        // Must be initialized first so we exercise the null-guard rather than the not-init throw.
         await _sut.InitializeAsync();
 
-        Action act = () => _sut.GetById(null!);
-        act.Should().Throw<ArgumentNullException>();
+        Assert.Throws<ArgumentNullException>(() => _sut.GetById(null!));
+        Assert.Throws<ArgumentNullException>(() => _sut.GetFeatureIdForSetting(null!));
     }
-
-    [Fact]
-    public async Task GetFeatureIdForSetting_NullSettingId_ThrowsArgumentNullException()
-    {
-        // Must be initialized first so we exercise the null-guard rather than the not-init throw.
-        await _sut.InitializeAsync();
-
-        Action act = () => _sut.GetFeatureIdForSetting(null!);
-        act.Should().Throw<ArgumentNullException>();
-    }
-
 }

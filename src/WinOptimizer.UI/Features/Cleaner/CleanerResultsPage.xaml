@@ -7,19 +7,6 @@
       xmlns:vm="using:WinOptimizer.UI.Features.Cleaner.ViewModels"
       x:Class="WinOptimizer.UI.Features.Cleaner.CleanerResultsPage">
     <Page.Resources>
-        <Style x:Key="ReportCardButtonStyle" TargetType="Button">
-            <Setter Property="HorizontalAlignment" Value="Stretch"/>
-            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-            <Setter Property="Padding" Value="14,12"/>
-            <Setter Property="CornerRadius" Value="{StaticResource PageSurfaceCornerRadius}"/>
-            <Setter Property="Background" Value="{ThemeResource AppSurfaceBrush}"/>
-            <Setter Property="BorderBrush" Value="{ThemeResource AppSurfaceStrokeBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-        </Style>
-        <Style x:Key="ReportMetricCardStyle" TargetType="Border" BasedOn="{StaticResource PageCardStyle}">
-            <Setter Property="Padding" Value="12"/>
-            <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}"/>
-        </Style>
         <Style x:Key="ReportMetricLabelStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
@@ -30,66 +17,6 @@
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
-        <DataTemplate x:Key="CategoryDetailsTemplate" x:DataType="vm:CleanerCategoryReport">
-            <ScrollViewer x:Name="CategoryDetailsScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
-                          HorizontalContentAlignment="Stretch">
-                <StackPanel Spacing="12" Padding="0,0,8,0">
-                    <Border CornerRadius="{StaticResource OverlayCornerRadius}" Padding="14"
-                            Background="{ThemeResource AccentFillColorDefaultBrush}">
-                        <Grid ColumnSpacing="12">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <fluent:FluentIcon Icon="{x:Bind Icon}" FontSize="24" VerticalAlignment="Center"
-                                               Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"/>
-                            <TextBlock x:Name="CategoryDetailsOverview" Grid.Column="1" Text="{x:Bind Overview, Mode=OneWay}"
-                                       FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"
-                                       Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"/>
-                        </Grid>
-                    </Border>
-                    <common:UniformWrapPanel ItemWidth="126" MaxColumns="3" StretchItems="True" ColumnSpacing="8" RowSpacing="8">
-                        <Border Style="{StaticResource ReportMetricCardStyle}"><StackPanel Spacing="3">
-                            <TextBlock Text="{x:Bind FoundCount}" Style="{StaticResource ReportMetricValueStyle}"/>
-                            <TextBlock Text="{x:Bind FoundLabel, Mode=OneWay}" Style="{StaticResource ReportMetricLabelStyle}"/>
-                        </StackPanel></Border>
-                        <Border Style="{StaticResource ReportMetricCardStyle}"><StackPanel Spacing="3">
-                            <TextBlock Text="{x:Bind SelectedCount, Mode=OneWay}" Style="{StaticResource ReportMetricValueStyle}"/>
-                            <TextBlock Text="{x:Bind SelectedLabel, Mode=OneWay}" Style="{StaticResource ReportMetricLabelStyle}"/>
-                        </StackPanel></Border>
-                        <Border Style="{StaticResource ReportMetricCardStyle}"><StackPanel Spacing="3">
-                            <TextBlock Text="{x:Bind CompletedCount, Mode=OneWay}" Style="{StaticResource ReportMetricValueStyle}"/>
-                            <TextBlock Text="{x:Bind CompletedLabel, Mode=OneWay}" Style="{StaticResource ReportMetricLabelStyle}"/>
-                        </StackPanel></Border>
-                        <Border Style="{StaticResource ReportMetricCardStyle}"><StackPanel Spacing="3">
-                            <TextBlock Text="{x:Bind RemovedCount, Mode=OneWay}" Style="{StaticResource ReportMetricValueStyle}"/>
-                            <TextBlock Text="{x:Bind RemovedLabel, Mode=OneWay}" Style="{StaticResource ReportMetricLabelStyle}"/>
-                        </StackPanel></Border>
-                        <Border Style="{StaticResource ReportMetricCardStyle}"><StackPanel Spacing="3">
-                            <TextBlock Text="{x:Bind FailedCount, Mode=OneWay}" Style="{StaticResource ReportMetricValueStyle}"/>
-                            <TextBlock Text="{x:Bind FailedLabel, Mode=OneWay}" Style="{StaticResource ReportMetricLabelStyle}"/>
-                        </StackPanel></Border>
-                        <Border Style="{StaticResource ReportMetricCardStyle}"><StackPanel Spacing="3">
-                            <TextBlock Text="{x:Bind UnprocessedCount, Mode=OneWay}" Style="{StaticResource ReportMetricValueStyle}"/>
-                            <TextBlock Text="{x:Bind UnprocessedLabel, Mode=OneWay}" Style="{StaticResource ReportMetricLabelStyle}"/>
-                        </StackPanel></Border>
-                    </common:UniformWrapPanel>
-                    <Border x:Name="CategoryFileSpace" Style="{StaticResource ReportMetricCardStyle}"
-                            Visibility="{x:Bind HasFileSelection, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
-                        <StackPanel Spacing="3">
-                            <TextBlock Text="{x:Bind FreedSize, Mode=OneWay}" Style="{StaticResource ReportMetricValueStyle}"
-                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-                            <TextBlock Text="{x:Bind FreedLabel, Mode=OneWay}" Style="{StaticResource ReportMetricLabelStyle}"/>
-                        </StackPanel>
-                    </Border>
-                    <Border x:Name="CategoryRegistryData" Style="{StaticResource ReportMetricCardStyle}"
-                            Visibility="{x:Bind HasRegistrySelection, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
-                        <StackPanel Spacing="3">
-                            <TextBlock Text="{x:Bind RegistrySize, Mode=OneWay}" Style="{StaticResource ReportMetricValueStyle}"
-                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-                            <TextBlock Text="{x:Bind RegistryLabel, Mode=OneWay}" Style="{StaticResource ReportMetricLabelStyle}"/>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-            </ScrollViewer>
-        </DataTemplate>
     </Page.Resources>
     <Grid x:Name="LayoutRoot" SizeChanged="LayoutRoot_SizeChanged" Style="{StaticResource PageGridStyle}">
         <VisualStateManager.VisualStateGroups>
@@ -116,7 +43,7 @@
                 </VisualState>
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <StackPanel Spacing="12">
             <Grid ColumnSpacing="16">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -155,44 +82,7 @@
                 </Grid>
             </Grid>
         </StackPanel>
-        <ScrollViewer x:Name="CategoryReportViewport" Grid.Row="1" Style="{StaticResource PageScrollViewerStyle}" Padding="0"
-                      VerticalContentAlignment="Top"
-                      Visibility="{x:Bind ViewModel.HasCleanupReport, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
-            <ItemsControl x:Name="CategoryReportList" ItemsSource="{x:Bind ViewModel.CategoryReports}" VerticalAlignment="Top"
-                          IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <common:UniformWrapPanel ItemWidth="320" MaxColumns="2" StretchItems="True"
-                                                 ColumnSpacing="{StaticResource PageCardSpacing}" RowSpacing="{StaticResource PageCardSpacing}"/>
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:CleanerCategoryReport">
-                        <Button Style="{StaticResource ReportCardButtonStyle}" Click="ShowCategoryDetails_Click"
-                                CommandParameter="{x:Bind}" AutomationProperties.Name="{x:Bind Title, Mode=OneWay}"
-                                AutomationProperties.HelpText="{x:Bind Overview, Mode=OneWay}">
-                            <Grid ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <Border Width="40" Height="40" CornerRadius="{StaticResource ControlCornerRadius}"
-                                        Background="{ThemeResource PageIconBackgroundBrush}">
-                                    <fluent:FluentIcon Icon="{x:Bind Icon}" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                       Foreground="{ThemeResource PageIconForegroundBrush}"/>
-                                </Border>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-                                    <TextBlock Text="{x:Bind Title, Mode=OneWay}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                    <TextBlock Text="{x:Bind Overview, Mode=OneWay}" Style="{StaticResource ReportMetricLabelStyle}"/>
-                                </StackPanel>
-                                <fluent:FluentIcon Grid.Column="2" Icon="ChevronRight" FontSize="14" VerticalAlignment="Center"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AccessibilityView="Raw"/>
-                            </Grid>
-                        </Button>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </ScrollViewer>
-        <Grid x:Name="ResultsRegion" Grid.Row="1" ColumnSpacing="{StaticResource PageCardSpacing}" Visibility="{x:Bind ViewModel.ShowCategoryReview, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+        <Grid x:Name="ResultsRegion" Grid.Row="1" ColumnSpacing="{StaticResource PageCardSpacing}" Visibility="{x:Bind ViewModel.HasScanned, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
             <Grid.ColumnDefinitions><ColumnDefinition x:Name="CategoryColumn" Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <Border Style="{StaticResource PageCardStyle}" Padding="8">
                 <Grid RowSpacing="8">
@@ -227,28 +117,46 @@
                 <Border Style="{StaticResource PageCardStyle}" Padding="16">
                     <StackPanel Spacing="10">
                         <TextBlock Text="{x:Bind ViewModel.SelectedCategory.Title, Mode=OneWay}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                        <toolkit:WrapPanel HorizontalSpacing="24" VerticalSpacing="8">
+                        <toolkit:WrapPanel HorizontalSpacing="20" VerticalSpacing="8">
                             <StackPanel Spacing="2"><TextBlock Text="{x:Bind ViewModel.FoundLabel, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/><TextBlock Text="{x:Bind ViewModel.SelectedCategory.FoundCount, Mode=OneWay}" FontWeight="SemiBold"/></StackPanel>
                             <StackPanel Spacing="2"><TextBlock Text="{x:Bind ViewModel.SelectedCategory.ProtectedLabel, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/><TextBlock Text="{x:Bind ViewModel.SelectedCategory.ProtectedCount, Mode=OneWay}" FontWeight="SemiBold"/></StackPanel>
                             <StackPanel Spacing="2"><TextBlock Text="{x:Bind ViewModel.SelectedLabel, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/><TextBlock Text="{x:Bind ViewModel.SelectedCategory.SelectedCount, Mode=OneWay}" FontWeight="SemiBold"/></StackPanel>
-                            <StackPanel Spacing="2"><TextBlock Text="{x:Bind ViewModel.SpaceLabel, Mode=OneWay}" FontSize="11" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/><TextBlock Text="{x:Bind ViewModel.SelectedCategory.SelectedSize, Mode=OneWay}" FontWeight="SemiBold"/></StackPanel>
+                            <StackPanel Spacing="2" Visibility="{x:Bind ViewModel.HasCleanupReport, Mode=OneWay, Converter={StaticResource InverseBooleanToVisibilityConverter}}"><TextBlock Text="{x:Bind ViewModel.SpaceLabel, Mode=OneWay}" FontSize="11" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/><TextBlock Text="{x:Bind ViewModel.SelectedCategory.SelectedSize, Mode=OneWay}" FontWeight="SemiBold"/></StackPanel>
+                            <StackPanel x:Name="CategoryCompleted" Spacing="2" Visibility="{x:Bind ViewModel.HasCleanupReport, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <TextBlock Text="{x:Bind ViewModel.SelectedCategory.CompletedLabel, Mode=OneWay}" FontSize="11" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <TextBlock x:Name="CategoryCompletedCount" Text="{x:Bind ViewModel.SelectedCategory.CompletedCount, Mode=OneWay}" FontWeight="SemiBold"/>
+                                <TextBlock Text="{x:Bind ViewModel.SelectedCategory.PendingText, Mode=OneWay}" FontSize="11" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.SelectedCategory.HasPending, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                            </StackPanel>
+                            <StackPanel x:Name="CategoryRemoved" Spacing="2" Visibility="{x:Bind ViewModel.HasCleanupReport, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <TextBlock Text="{x:Bind ViewModel.SelectedCategory.RemovedLabel, Mode=OneWay}" FontSize="11" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <TextBlock x:Name="CategoryRemovedCount" Text="{x:Bind ViewModel.SelectedCategory.RemovedCount, Mode=OneWay}" FontWeight="SemiBold"/>
+                            </StackPanel>
+                            <StackPanel x:Name="CategoryFailed" Spacing="2" Visibility="{x:Bind ViewModel.HasCleanupReport, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <TextBlock Text="{x:Bind ViewModel.SelectedCategory.FailedLabel, Mode=OneWay}" FontSize="11" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <TextBlock x:Name="CategoryFailedCount" Text="{x:Bind ViewModel.SelectedCategory.FailedCount, Mode=OneWay}" FontWeight="SemiBold"/>
+                            </StackPanel>
+                            <StackPanel x:Name="CategoryUnprocessed" Spacing="2" Visibility="{x:Bind ViewModel.HasCleanupReport, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <TextBlock Text="{x:Bind ViewModel.SelectedCategory.UnprocessedLabel, Mode=OneWay}" FontSize="11" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <TextBlock x:Name="CategoryUnprocessedCount" Text="{x:Bind ViewModel.SelectedCategory.UnprocessedCount, Mode=OneWay}" FontWeight="SemiBold"/>
+                            </StackPanel>
+                            <StackPanel x:Name="CategoryFreed" Spacing="2" Visibility="{x:Bind ViewModel.ShowFileSpace, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <TextBlock Text="{x:Bind ViewModel.SelectedCategory.FreedLabel, Mode=OneWay}" FontSize="11" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <TextBlock x:Name="CategoryFreedSize" Text="{x:Bind ViewModel.SelectedCategory.FreedSize, Mode=OneWay}" FontWeight="SemiBold"/>
+                            </StackPanel>
+                            <StackPanel x:Name="CategoryRegistry" Spacing="2" Visibility="{x:Bind ViewModel.ShowRegistryData, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <TextBlock Text="{x:Bind ViewModel.SelectedCategory.RegistryLabel, Mode=OneWay}" FontSize="11" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <TextBlock x:Name="CategoryRegistrySize" Text="{x:Bind ViewModel.SelectedCategory.RegistrySize, Mode=OneWay}" FontWeight="SemiBold"/>
+                            </StackPanel>
                         </toolkit:WrapPanel>
                     </StackPanel>
                 </Border>
-                <common:GroupedResultsList x:Name="ResultsList" Grid.Row="1" ItemsSource="{x:Bind ViewModel.SelectedCategoryGroups, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.CanSelectResults, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasCategoryItems, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                <common:GroupedResultsList x:Name="ResultsList" Grid.Row="1" ItemsSource="{x:Bind ViewModel.SelectedCategoryGroups, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.CanBrowseResults, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasCategoryItems, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                 <Border x:Name="EmptyResults" Grid.Row="1" Style="{StaticResource PageCardStyle}" VerticalAlignment="Top" Visibility="{x:Bind ViewModel.HasEmptyCategory, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
                     <TextBlock Text="{x:Bind ViewModel.NoSelectableItemsLabel, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                 </Border>
             </Grid>
         </Grid>
-        <Expander x:Name="NoticeDetails" Grid.Row="2" Header="{x:Bind ViewModel.ScanDetailsLabel, Mode=OneWay}" HorizontalAlignment="Stretch"
-                  IsExpanded="{x:Bind ViewModel.AreDetailsExpanded, Mode=TwoWay}"
-                  Visibility="{x:Bind ViewModel.ShowScanNotices, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
-            <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <TextBlock x:Name="NoticesText" Text="{x:Bind ViewModel.Notices, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-            </ScrollViewer>
-        </Expander>
-        <Border x:Name="ActionBar" Grid.Row="3" Padding="16,12" Style="{StaticResource PageCardStyle}" Visibility="{x:Bind ViewModel.ShowReviewItems, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+        <Border x:Name="ActionBar" Grid.Row="2" Padding="16,12" Style="{StaticResource PageCardStyle}" Visibility="{x:Bind ViewModel.ShowReviewItems, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
             <Grid x:Name="ActionLayout" ColumnSpacing="16" RowSpacing="12">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>

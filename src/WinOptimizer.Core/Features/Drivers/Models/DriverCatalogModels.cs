@@ -21,6 +21,7 @@ public sealed record DriverSystemContext
     public string Sku { get; init; } = "";
     public string BoardManufacturer { get; init; } = "";
     public string BoardProduct { get; init; } = "";
+    public string BiosVersion { get; init; } = "";
     public string BoardVersion { get; init; } = "";
     public string DisplayVersion { get; init; } = "";
     public string[] ProcessorNames { get; init; } = [];

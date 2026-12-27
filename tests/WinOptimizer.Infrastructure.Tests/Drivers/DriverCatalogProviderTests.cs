@@ -1,3 +1,6 @@
+using Moq;
+using WinOptimizer.Core.Features.Common.Interfaces;
+using WinOptimizer.Core.Features.Common.Models;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -104,7 +107,11 @@ public sealed class DriverCatalogProviderTests : IDisposable
         var result = await provider.SearchAsync(context, null, default);
 
         Assert.Equal(DriverSourceState.Success, result.State);
-        var update = Assert.Single(result.Updates);
+        Assert.Equal(2, result.Updates.Count);
+        var bios = Assert.Single(result.Updates, item => item.Catalog!.Family == "BIOS");
+        Assert.Empty(bios.Catalog!.Payloads);
+        Assert.Equal(model, bios.Catalog.Target.Model);
+        var update = Assert.Single(result.Updates, item => item.Catalog!.Family == "Audio");
         Assert.Equal("Acer:638688151640163141", update.Id);
         Assert.Equal("Audio Driver(ALC287)", update.Title);
         Assert.Equal("2024-12-03", update.Date);
@@ -181,10 +188,7 @@ public sealed class DriverCatalogProviderTests : IDisposable
     public async Task IntelUsesScopedDownloadAndKeepsItsOwnPublishedDigest()
     {
         var digest = new string('a', 128);
-        using var http = Transport(request =>
-        {
-            Assert.Contains("/19351/", request.RequestUri!.AbsolutePath);
-            return Response($"""
+        using var http = IntelTransport("/19351/", $"""
                 <p>Version: 24.80.0</p>
                 <ul id="button-list-items-0"><li>Windows 11*</li><li>Windows 10, 64-bit*</li></ul>
                 <div id="sha-key-panel-0"><p><span>SHA512: </span>{digest}</p></div>
@@ -193,7 +197,6 @@ public sealed class DriverCatalogProviderTests : IDisposable
                 <button>I accept the terms in the license agreement</button>
                 <p>This download is valid for the product(s) listed below.</p><ul><li>Intel® Wi-Fi 6E AX210</li></ul>
                 """);
-        });
         var inventory = new DriverInventory([new("wireless", "Intel Wi-Fi 6E AX210", "Net", "", true, "", ["PCI\\VEN_8086&DEV_2725"])],
             [], true, []) { System = Windows };
         var result = await new IntelDriverSource(http).SearchAsync(new(inventory, new()), null, default);
@@ -251,6 +254,123 @@ public sealed class DriverCatalogProviderTests : IDisposable
         Assert.Equal(DriverSourceState.Success, result.State);
         Assert.Equal(model, catalog.Target.Model);
         Assert.Equal(payload, Assert.Single(catalog.Payloads).Url.AbsoluteUri);
+    }
+
+    private OfficialDriverHttp IntelTransport(string expectedPath, string html)
+    {
+        var processes = new Mock<IProcessExecutor>(MockBehavior.Strict);
+        processes.Setup(p => p.ExecuteAsync(Path.Combine(Environment.SystemDirectory, "curl.exe"),
+            It.Is<string>(args => args.StartsWith("--disable --proto =https") &&
+                args.Contains("--url https://www.intel.com/content/www/us/en/download" + expectedPath) &&
+                !args.Contains("--location")), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProcessExecutionResult { StandardOutput = html + "\n200" });
+        return new(new HttpClient(new FakeHttp((_, _) => throw new InvalidOperationException())),
+            processes.Object, Path.Combine(_workspace.Root, "cache"));
+    }
+
+    [Fact]
+    public async Task KillerChecksWirelessVariantAndEthernetModelAgainstTheSuite()
+    {
+        using var http = IntelTransport("/19779/", """
+            <p>Version 50.26.1103.2762</p>
+            <a id="button-download-0" href="https://downloadmirror.intel.com/1/suite.exe">Download</a>
+            <p>This download is valid for the product(s) listed below.</p>
+            <ul><li>Killer AX1650 (i/s)</li></ul><p>Ethernet E2600</p>
+            """);
+        var inventory = new DriverInventory([
+            new("wifi", "Killer Wi-Fi AX1650i", "Net", "", true, "", [@"PCI\VEN_8086&DEV_43F0"]),
+            new("other", "Killer Wi-Fi AX1650x", "Net", "", true, "", [@"PCI\VEN_8086&DEV_9999"]),
+            new("lan", "Killer E2600", "Net", "", true, "", [@"PCI\VEN_10EC&DEV_2600"])], [], true, []) { System = Windows };
+        var result = await new IntelDriverSource(http).SearchAsync(new(inventory, new()), null, default);
+        Assert.Equal([@"PCI\VEN_8086&DEV_43F0", @"PCI\VEN_10EC&DEV_2600"],
+            Assert.Single(result.Updates).Catalog!.ListedHardwareIds);
+    }
+
+    [Fact]
+    public async Task IntelChipsetReadsTheButtonAndItsOwnDigest()
+    {
+        var digest = new string('b', 64);
+        using var http = IntelTransport("/19347/", $"""
+            <meta name="DownloadVersion" content="10.1.20658.8883"/>
+            <button data-modal-id="1" data-href="https://downloadmirror.intel.com/1/SetupChipset.exe">Download</button>
+            <ul><li>SHA256: {digest}</li></ul>
+            """);
+        var inventory = new DriverInventory([
+            new("chipset", "Intel SMBus", "System", "", true, "", [@"PCI\VEN_8086&DEV_43A3"])], [], true, []) { System = Windows };
+        var result = await new IntelDriverSource(http).SearchAsync(new(inventory, new()), null, default);
+        var catalog = Assert.Single(result.Updates).Catalog!;
+        Assert.Equal("10.1.20658.8883", catalog.PackageVersion);
+        Assert.Equal(new DriverHash("SHA256", digest), Assert.Single(Assert.Single(catalog.Payloads).Hashes));
+    }
+
+    [Fact]
+    public async Task MicrosoftSearchRetriesAfterThrottleAndCachesOnlyTheUsablePage()
+    {
+        var clock = new TestClock();
+        var start = clock.Now;
+        var calls = 0;
+        using var http = Transport(_ => Response(++calls == 1
+            ? "<div id=\"ctl00_catalogBody_searchThrottled\">Too many search requests.</div>"
+            : "No results found"), clock);
+        var url = new Uri("https://www.catalog.update.microsoft.com/Search.aspx?q=ACPI%5CTEST");
+        for (var n = 0; n < 2; n++)
+            Assert.Equal("No results found", (await http.ReadAsync(DriverSources.MicrosoftCatalog, url, default)).Text);
+        Assert.Equal(2, calls);
+        Assert.Equal(TimeSpan.FromMinutes(2), clock.Now - start);
+    }
+
+    [Fact]
+    public async Task MicrosoftSearchesAllDistinctDeviceModelsAndChecksUefiWithoutDownloading()
+    {
+        const string guid = "11111111-2222-3333-4444-555555555555";
+        const string firmware = @"UEFI\RES_{" + guid + "}";
+        var terms = new System.Collections.Concurrent.ConcurrentBag<string>();
+        using var http = Transport(request =>
+        {
+            var url = request.RequestUri!;
+            if (url.AbsolutePath == "/ScopedViewInline.aspx")
+                return Response($"""
+                    <div id="archDiv"><span>Architecture:</span>AMD64</div>
+                    <div id="driverhwIDs"><div>{firmware}</div></div>
+                    """);
+            Assert.Equal("/Search.aspx", url.AbsolutePath);
+            var term = Uri.UnescapeDataString(url.Query[3..]);
+            terms.Add(term);
+            return Response(term != guid ? "no results found" : $"""
+                <tr id="{guid}_R0"><td></td><td>System Firmware</td><td>Windows 11</td>
+                <td>Drivers (Firmware)</td><td>7/14/2026</td><td>5.43.1.17</td><td>Package</td></tr>
+                """);
+        }, new TestClock());
+        var devices = Enumerable.Range(0, 15).Select(n => new DriverDevice($"device{n}", "Device", "System",
+            "", true, "", [$@"ACPI\DEV{n}"])).ToList();
+        devices.Add(new("firmware", "Firmware", "Firmware", "", true, "", [firmware, firmware + "&REV_123"]));
+        devices.Add(new("audio", "Audio", "SoftwareComponent", "", true, "",
+            [@"SWC\VEN_1234", @"swc\ven_1234", @"INTELAUDIO\DSP_CTLR_DEV_1234", @"BTHLE\Dev_123456789ABC"]));
+        devices.Add(new("other", "Screen", "Monitor", "", false, "", [@"MONITOR\ABC0001"]));
+        devices.Add(new("network", "Network", "Net", "", true, "", [@"PCI\VEN_1234&DEV_5678&SUBSYS_12345678"])
+        {
+            CompatibleIds = [@"PCI\VEN_1234&DEV_5678", @"PCI\CC_0200", @"PCI\VEN_1234&DEV_5678\INSTANCE"]
+        });
+        devices.Add(new("usb", "Unknown", "", "", true, "", [])
+        {
+            CompatibleIds = [@"USB\VID_ABCD&PID_1234&MI_01", @"USB\Class_03", @"USB\VID_ABCD&PID_1234\SERIAL"]
+        });
+        var inventory = new DriverInventory(devices, [], true, []) { System = Windows };
+        var source = new MicrosoftDriverCatalogSource(http);
+        Assert.False(source.Supports(inventory with { Devices = devices.Where(device => !device.Present).ToArray() }));
+        var result = await source.SearchAsync(new(inventory, new()), null, default);
+        Assert.Equal(21, terms.Count);
+        Assert.Contains(@"PCI\VEN_1234&DEV_5678&SUBSYS_12345678", terms);
+        Assert.Contains(@"PCI\VEN_1234&DEV_5678", terms);
+        Assert.Contains(@"USB\VID_ABCD&PID_1234&MI_01", terms);
+        Assert.Contains(@"ACPI\DEV14", terms);
+        Assert.DoesNotContain(@"MONITOR\ABC0001", terms);
+        Assert.Contains(@"SWC\VEN_1234", terms);
+        Assert.Contains(@"INTELAUDIO\DSP_CTLR_DEV_1234", terms);
+        var update = Assert.Single(result.Updates);
+        Assert.Equal(firmware, update.HardwareId);
+        Assert.Empty(update.Catalog!.Payloads);
+        Assert.Equal("5.43.1.17", update.Catalog.PackageVersion);
     }
 
     [Fact]
@@ -327,7 +447,7 @@ public sealed class DriverCatalogProviderTests : IDisposable
                         """);
                 default: throw new InvalidOperationException(request.RequestUri.AbsolutePath);
             }
-        })), Path.Combine(_workspace.Root, "cache"));
+        })), Mock.Of<IProcessExecutor>(), Path.Combine(_workspace.Root, "cache"));
 
         using var cancellation = new CancellationTokenSource();
         var scan = new MicrosoftDriverCatalogSource(http).SearchAsync(new(inventory, new()), null, cancellation.Token);
@@ -429,7 +549,7 @@ public sealed class DriverCatalogProviderTests : IDisposable
                 downloadInformation[0].updateID ='{requested}';
                 downloadInformation[0].files[0].url = 'https://catalog.s.download.windowsupdate.com/drivers/a.cab';
                 """);
-        })), Path.Combine(_workspace.Root, "cache"));
+        })), Mock.Of<IProcessExecutor>(), Path.Combine(_workspace.Root, "cache"));
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
         var result = await new MicrosoftDriverCatalogSource(http).SearchAsync(new(Inventory(Windows), new()), null, cancellation.Token);
@@ -488,6 +608,30 @@ public sealed class DriverCatalogProviderTests : IDisposable
         Assert.Equal(DriverSourceState.Stale, offline.State);
         Assert.Equal(firstRecord.Id, Assert.Single(offline.Updates).Id);
         Assert.Contains(offline.Notices, reason => reason.Contains("CAPTCHA", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task MetadataDeadlineStopsUnresponsiveAcerAndKeepsCallerCancellationDistinct()
+    {
+        var clock = new TestClock();
+        using var caller = new CancellationTokenSource();
+        var expire = true;
+        using var http = new OfficialDriverHttp(new HttpClient(new FakeHttp((_, token) =>
+        {
+            if (expire) clock.Expire();
+            else caller.Cancel();
+            token.ThrowIfCancellationRequested();
+            throw new InvalidOperationException("The HTTP request is still running.");
+        })), Mock.Of<IProcessExecutor>(), Path.Combine(_workspace.Root, "cache"), clock);
+        var inventory = Inventory(Windows with { Manufacturer = "Acer", Model = "Nitro AN515-58" });
+        var source = new AcerDriverSource(http);
+        var result = await source.SearchAsync(new(inventory, new()), null, caller.Token);
+        Assert.Equal(DriverSourceState.Unavailable, result.State);
+        Assert.Contains(result.Notices, note => note.Contains("25 seconds", StringComparison.Ordinal));
+        Assert.False(caller.IsCancellationRequested);
+        expire = false;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            source.SearchAsync(new(inventory, new()), null, caller.Token));
     }
 
     [Fact]
@@ -550,7 +694,7 @@ public sealed class DriverCatalogProviderTests : IDisposable
     private static HttpResponseMessage Response(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8) };
 
     private OfficialDriverHttp Transport(Func<HttpRequestMessage, HttpResponseMessage> handler, TimeProvider? clock = null) =>
-        new(new HttpClient(new FakeHttp((request, _) => Task.FromResult(handler(request)))), Path.Combine(_workspace.Root, "cache"), clock);
+        new(new HttpClient(new FakeHttp((request, _) => Task.FromResult(handler(request)))), Mock.Of<IProcessExecutor>(), Path.Combine(_workspace.Root, "cache"), clock);
 
     public void Dispose() => _workspace.Dispose();
 
@@ -564,5 +708,16 @@ public sealed class DriverCatalogProviderTests : IDisposable
     {
         public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
         public override DateTimeOffset GetUtcNow() => Now;
+        public Action Expire { get; private set; } = () => throw new InvalidOperationException("Missing deadline.");
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            if (dueTime != TimeSpan.FromSeconds(25))
+            {
+                Now += dueTime;
+                return base.CreateTimer(callback, state, TimeSpan.Zero, period);
+            }
+            Expire = () => callback(state);
+            return Mock.Of<ITimer>();
+        }
     }
 }

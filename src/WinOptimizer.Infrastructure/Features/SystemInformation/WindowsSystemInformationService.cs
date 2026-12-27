@@ -1,13 +1,16 @@
 using System.Globalization;
 using System.Management;
+using WinOptimizer.Infrastructure.Features.Extensions;
 using WinOptimizer.Core.Features.SystemInformation.Interfaces;
 using WinOptimizer.Core.Features.SystemInformation.Models;
 
 namespace WinOptimizer.Infrastructure.Features.SystemInformation;
 
 /// <summary>Collects one typed snapshot; each category retains its own availability and errors.</summary>
-public sealed class WindowsSystemInformationService(ISystemInformationQuery query) : ISystemInformationService
+public sealed class WindowsSystemInformationService(ISystemInformationQuery query, BatteryPercentageReader? readPercentage) : ISystemInformationService
 {
+    public WindowsSystemInformationService(ISystemInformationQuery query) : this(query, null) { }
+
     private SystemInformationSnapshot? _cachedSnapshot;
 
     /// <summary>Shares the completed snapshot for this singleton service's lifetime without querying Windows.</summary>
@@ -93,10 +96,12 @@ public sealed class WindowsSystemInformationService(ISystemInformationQuery quer
         try
         {
             var properties = category.Fields.Select(field => field.Property).Prepend(category.Title).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if (category.Id == SystemInformationCategory.Network) properties = [.. properties, "NetConnectionStatus"];
             var rows = await query.ReadAsync(category.Class, properties, ct).ConfigureAwait(false);
+            var percent = category.Id == SystemInformationCategory.Battery && rows.Count == 1 ? readPercentage?.Invoke() : null;
             var items = rows.Select(row => new SystemInformationItem(ReadText(row, category.Title),
                 category.Fields.Select(field => new SystemInformationProperty("SystemInfo_Field_" + field.Label,
-                    ReadValue(row, field))).ToArray())).ToArray();
+                    ReadValue(row, field, percent))).ToArray())).ToArray();
             return new(category.Id, items, null);
         }
         catch (Exception ex) when (ex is SystemInformationException or FormatException or OverflowException or InvalidCastException or ArgumentOutOfRangeException)
@@ -107,7 +112,7 @@ public sealed class WindowsSystemInformationService(ISystemInformationQuery quer
         row.TryGetValue(property, out var value) ? Convert.ToString(value, CultureInfo.InvariantCulture)?.Trim() : null;
 
     /// <summary>Normalizes WMI's typed scalars and DMTF dates without adding guessed hardware values.</summary>
-    private static SystemInformationValue ReadValue(IReadOnlyDictionary<string, object?> row, Field field)
+    private static SystemInformationValue ReadValue(IReadOnlyDictionary<string, object?> row, Field field, int? percent)
     {
         row.TryGetValue(field.Property, out var value);
         if (field.Kind == FieldKind.Text) return new SystemInformationText(ReadText(row, field.Property));
@@ -118,7 +123,13 @@ public sealed class WindowsSystemInformationService(ISystemInformationQuery quer
             // WMI uses wildcard DMTF fields for unknown dates; these do not establish a real timestamp.
             return new SystemInformationDate(string.IsNullOrWhiteSpace(text) || text.Contains('*') ? null : ManagementDateTimeConverter.ToDateTime(text));
         }
+        if (field.Kind == FieldKind.Percent && percent is >= 0 and <= 100) value = percent;
         ulong? number = value is null ? null : Convert.ToUInt64(value, CultureInfo.InvariantCulture);
+        if (field.Kind == FieldKind.BitsPerSecond && number is > 0 &&
+            (number is long.MaxValue or ulong.MaxValue || row.GetValueOrDefault("NetEnabled") is false ||
+             row.GetValueOrDefault("NetConnectionStatus") is { } status && Convert.ToInt32(status, CultureInfo.InvariantCulture) != 2))
+            number = null;
+        if (field.Kind == FieldKind.Percent && number > 100) number = null;
         if (field.Kind == FieldKind.Kilobytes && number is not null) number = checked(number.Value * 1024);
         var unit = field.Kind switch
         {

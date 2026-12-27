@@ -211,6 +211,14 @@ public sealed partial class NotchSettingsPage : Page
         toggle.IsOn = ViewModel.StartWithWindows;
     }
 
+    private async void OnBlurToggled(object sender, RoutedEventArgs args)
+    {
+        var toggle = (ToggleSwitch)sender;
+        if (toggle.IsOn == ViewModel.BlurBackground) return;
+        await ViewModel.SetBlurBackgroundAsync(toggle.IsOn);
+        toggle.IsOn = ViewModel.BlurBackground;
+    }
+
     private async void OnOverviewToggled(object sender, RoutedEventArgs args)
     {
         var toggle = (ToggleSwitch)sender;
