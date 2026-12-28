@@ -14,6 +14,7 @@ namespace WinOptimizer.UI.Tests.ViewModels;
 public class ExternalAppsViewModelTests
 {
     private readonly Mock<IExternalAppsService> _externalAppsService = new();
+    private readonly Mock<Func<IEnumerable<ItemDefinition>, Task<Dictionary<string, bool>>>> _readStatus = new();
     private readonly Mock<IAppUninstallWorkflow> _uninstallWorkflow = new();
     private readonly Mock<ILogService> _logService = new();
     private readonly Mock<IDialogService> _dialogService = new();
@@ -48,7 +49,7 @@ public class ExternalAppsViewModelTests
         iconResolver: _icons.Object);
 
     private ExternalAppInventory Inventory(params ItemDefinition[] items) =>
-        new(items, _externalAppsService.Object.CheckBatchInstalledAsync);
+        new(items, _readStatus.Object);
 
     [Fact]
     public async Task RefreshPassesTheCapturedDesktopRegistrationsToIconResolution()
@@ -75,7 +76,7 @@ public class ExternalAppsViewModelTests
         var first = CreateTestItem("first", isInstalled: true);
         var added = CreateTestItem("added", isInstalled: true);
         _externalAppsService.SetupSequence(source => source.ReadInventoryAsync()).ReturnsAsync(Inventory(first)).ReturnsAsync(Inventory(first, added));
-        _externalAppsService.Setup(source => source.CheckBatchInstalledAsync(It.IsAny<IEnumerable<ItemDefinition>>()))
+        _readStatus.Setup(source => source(It.IsAny<IEnumerable<ItemDefinition>>()))
             .ReturnsAsync(new Dictionary<string, bool> { [first.Id] = true, [added.Id] = true });
         _icons.Setup(source => source.ResolveBatchAsync(It.IsAny<IEnumerable<ItemDefinition>>(), false, It.IsAny<CancellationToken>()))
             .Callback((IEnumerable<ItemDefinition> definitions, bool _, CancellationToken _) =>
@@ -99,7 +100,7 @@ public class ExternalAppsViewModelTests
         var apps = Enumerable.Range(0, 100).Select(index => CreateTestItem($"app{index}")).ToArray();
         var installed = true;
         _externalAppsService.Setup(service => service.ReadInventoryAsync()).ReturnsAsync(Inventory(apps));
-        _externalAppsService.Setup(service => service.CheckBatchInstalledAsync(It.IsAny<IEnumerable<ItemDefinition>>()))
+        _readStatus.Setup(service => service(It.IsAny<IEnumerable<ItemDefinition>>()))
             .ReturnsAsync(() => apps.ToDictionary(app => app.Id, _ => installed));
         using var sut = CreateSut();
         await sut.LoadAppsAndCheckInstallationStatusAsync();
@@ -121,7 +122,7 @@ public class ExternalAppsViewModelTests
         var app = CreateTestItem("chosen", isInstalled: true) with { RegistryUninstallKeyPath = @"HKCU\Fixture\Chosen" };
         var installed = true;
         _externalAppsService.Setup(service => service.ReadInventoryAsync()).ReturnsAsync(() => Inventory(installed ? [app] : []));
-        _externalAppsService.Setup(service => service.CheckBatchInstalledAsync(It.IsAny<IEnumerable<ItemDefinition>>()))
+        _readStatus.Setup(service => service(It.IsAny<IEnumerable<ItemDefinition>>()))
             .ReturnsAsync(() => new Dictionary<string, bool> { [app.Id] = installed });
         _dialogService.Setup(dialog => dialog.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>())).ReturnsAsync(new ConfirmationResponse { Confirmed = true });
         using var sut = CreateSut();
@@ -130,7 +131,7 @@ public class ExternalAppsViewModelTests
         var workflowFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var refreshStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var refreshedStatus = new TaskCompletionSource<Dictionary<string, bool>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _externalAppsService.Setup(service => service.CheckBatchInstalledAsync(It.IsAny<IEnumerable<ItemDefinition>>()))
+        _readStatus.Setup(service => service(It.IsAny<IEnumerable<ItemDefinition>>()))
             .Callback(() => refreshStarted.SetResult()).Returns(refreshedStatus.Task);
         _uninstallWorkflow.Setup(workflow => workflow.UninstallAsync(It.IsAny<IReadOnlyList<ItemDefinition>>(), AppUninstallKind.External, true,
             It.IsAny<CancellationToken>(), It.IsAny<Func<AppUninstallResult, Task>>()))
@@ -143,7 +144,7 @@ public class ExternalAppsViewModelTests
                 Assert.Empty(sut.ItemsView);
                 Assert.True(sut.IsTaskRunning);
                 _externalAppsService.Verify(service => service.ReadInventoryAsync(), Times.Once);
-                _externalAppsService.Verify(service => service.CheckBatchInstalledAsync(It.IsAny<IEnumerable<ItemDefinition>>()), Times.Once);
+                _readStatus.Verify(service => service(It.IsAny<IEnumerable<ItemDefinition>>()), Times.Once);
                 await workflowFinished.Task;
                 return result;
             });
@@ -164,7 +165,7 @@ public class ExternalAppsViewModelTests
         Assert.False(sut.IsLoading);
         _externalAppsService.Verify(service => service.InvalidateStatusCache(), Times.Once);
         _externalAppsService.Verify(service => service.ReadInventoryAsync(), Times.Exactly(2));
-        _externalAppsService.Verify(service => service.CheckBatchInstalledAsync(It.IsAny<IEnumerable<ItemDefinition>>()), Times.Exactly(2));
+        _readStatus.Verify(service => service(It.IsAny<IEnumerable<ItemDefinition>>()), Times.Exactly(2));
         _icons.Verify(service => service.ResolveBatchAsync(It.IsAny<IEnumerable<ItemDefinition>>(), false, It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
@@ -176,7 +177,7 @@ public class ExternalAppsViewModelTests
         var app = CreateTestItem("chosen", isInstalled: true);
         var installed = true;
         _externalAppsService.Setup(service => service.ReadInventoryAsync()).ReturnsAsync(() => Inventory(installed ? [app] : []));
-        _externalAppsService.Setup(service => service.CheckBatchInstalledAsync(It.IsAny<IEnumerable<ItemDefinition>>()))
+        _readStatus.Setup(service => service(It.IsAny<IEnumerable<ItemDefinition>>()))
             .ReturnsAsync(() => new Dictionary<string, bool> { [app.Id] = installed });
         _dialogService.Setup(dialog => dialog.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>())).ReturnsAsync(new ConfirmationResponse { Confirmed = true });
         _uninstallWorkflow.Setup(workflow => workflow.UninstallAsync(It.IsAny<IReadOnlyList<ItemDefinition>>(), AppUninstallKind.External, true,
@@ -194,7 +195,7 @@ public class ExternalAppsViewModelTests
         Assert.False(sut.IsLoading);
         _externalAppsService.Verify(service => service.InvalidateStatusCache(), Times.Once);
         _externalAppsService.Verify(service => service.ReadInventoryAsync(), Times.Exactly(2));
-        _externalAppsService.Verify(service => service.CheckBatchInstalledAsync(It.IsAny<IEnumerable<ItemDefinition>>()), Times.Exactly(2));
+        _readStatus.Verify(service => service(It.IsAny<IEnumerable<ItemDefinition>>()), Times.Exactly(2));
     }
 
     [Fact]
@@ -202,7 +203,7 @@ public class ExternalAppsViewModelTests
     {
         var app = CreateTestItem("chosen", isInstalled: true);
         _externalAppsService.Setup(service => service.ReadInventoryAsync()).ReturnsAsync(Inventory(app));
-        _externalAppsService.SetupSequence(service => service.CheckBatchInstalledAsync(It.IsAny<IEnumerable<ItemDefinition>>()))
+        _readStatus.SetupSequence(service => service(It.IsAny<IEnumerable<ItemDefinition>>()))
             .ReturnsAsync(new Dictionary<string, bool> { [app.Id] = true })
             .ThrowsAsync(new IOException("Inventory unavailable"));
         _dialogService.Setup(dialog => dialog.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>()))
@@ -233,7 +234,7 @@ public class ExternalAppsViewModelTests
         var chosen = CreateTestItem("chosen", isInstalled: true);
         var other = CreateTestItem("other", isInstalled: true);
         _externalAppsService.Setup(service => service.ReadInventoryAsync()).ReturnsAsync(Inventory(chosen, other));
-        _externalAppsService.Setup(service => service.CheckBatchInstalledAsync(It.IsAny<IEnumerable<ItemDefinition>>()))
+        _readStatus.Setup(service => service(It.IsAny<IEnumerable<ItemDefinition>>()))
             .ReturnsAsync(new Dictionary<string, bool> { [chosen.Id] = true, [other.Id] = true });
         _dialogService.Setup(dialog => dialog.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>()))
             .ReturnsAsync(new ConfirmationResponse { Confirmed = true });
@@ -264,14 +265,14 @@ public class ExternalAppsViewModelTests
         Assert.Same(metadata, other.Metadata);
         Assert.All(sut.Items, item => Assert.False(item.IsSelected));
         _externalAppsService.Verify(service => service.ReadInventoryAsync(), Times.Exactly(2));
-        _externalAppsService.Verify(service => service.CheckBatchInstalledAsync(It.IsAny<IEnumerable<ItemDefinition>>()), Times.Exactly(2));
+        _readStatus.Verify(service => service(It.IsAny<IEnumerable<ItemDefinition>>()), Times.Exactly(2));
     }
 
     [Fact]
     public async Task UninstallApps_RequiresConfirmationBeforeCallingWorkflow()
     {
         _externalAppsService.Setup(service => service.ReadInventoryAsync()).ReturnsAsync(Inventory(CreateTestItem("chosen", isInstalled: true)));
-        _externalAppsService.Setup(service => service.CheckBatchInstalledAsync(It.IsAny<IEnumerable<ItemDefinition>>())).ReturnsAsync(new Dictionary<string, bool> { ["chosen"] = true });
+        _readStatus.Setup(service => service(It.IsAny<IEnumerable<ItemDefinition>>())).ReturnsAsync(new Dictionary<string, bool> { ["chosen"] = true });
         _dialogService.Setup(dialog => dialog.ShowConfirmationAsync(It.IsAny<ConfirmationRequest>())).ReturnsAsync(new ConfirmationResponse { Confirmed = false });
         var sut = CreateSut();
         await sut.LoadAppsAndCheckInstallationStatusAsync();
@@ -326,7 +327,7 @@ public class ExternalAppsViewModelTests
     public async Task UninstallAppsAsync_WhenNoItemsSelected_WarnsWithoutRunningWorkflow()
     {
         _externalAppsService.Setup(s => s.ReadInventoryAsync()).ReturnsAsync(Inventory(CreateTestItem("app1")));
-        _externalAppsService.Setup(s => s.CheckBatchInstalledAsync(It.IsAny<IEnumerable<ItemDefinition>>()))
+        _readStatus.Setup(s => s(It.IsAny<IEnumerable<ItemDefinition>>()))
             .ReturnsAsync(new Dictionary<string, bool> { ["app1"] = true });
 
         var sut = CreateSut();
@@ -346,7 +347,7 @@ public class ExternalAppsViewModelTests
         _externalAppsService.Setup(s => s.ReadInventoryAsync())
             .ReturnsAsync(Inventory(CreateTestItem("app1"), CreateTestItem("app2")));
         var status = new Dictionary<string, bool> { ["app1"] = true, ["app2"] = false };
-        _externalAppsService.Setup(s => s.CheckBatchInstalledAsync(It.IsAny<IEnumerable<ItemDefinition>>()))
+        _readStatus.Setup(s => s(It.IsAny<IEnumerable<ItemDefinition>>()))
             .ReturnsAsync(() => status);
         var sut = CreateSut();
         await sut.LoadAppsAndCheckInstallationStatusAsync();
@@ -378,7 +379,7 @@ public class ExternalAppsViewModelTests
             .ReturnsAsync(Inventory(existing))
             .ReturnsAsync(Inventory(existing with { }, poedit))
             .ReturnsAsync(Inventory(existing with { }));
-        _externalAppsService.Setup(service => service.CheckBatchInstalledAsync(It.IsAny<IEnumerable<ItemDefinition>>()))
+        _readStatus.Setup(service => service(It.IsAny<IEnumerable<ItemDefinition>>()))
             .ReturnsAsync((IEnumerable<ItemDefinition> items) => items.ToDictionary(item => item.Id, _ => true));
         using var sut = CreateSut();
         await sut.LoadAppsAndCheckInstallationStatusAsync();
@@ -412,7 +413,7 @@ public class ExternalAppsViewModelTests
                 CreateTestItem("app1", "Matching Installed"),
                 CreateTestItem("app2", "Matching Available"),
                 CreateTestItem("app3", "Other Installed")));
-        _externalAppsService.Setup(s => s.CheckBatchInstalledAsync(It.IsAny<IEnumerable<ItemDefinition>>()))
+        _readStatus.Setup(s => s(It.IsAny<IEnumerable<ItemDefinition>>()))
             .ReturnsAsync(new Dictionary<string, bool>
             {
                 ["app1"] = true, ["app2"] = false, ["app3"] = true

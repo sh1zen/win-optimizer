@@ -65,12 +65,6 @@ public sealed partial class AdvancedToolsPage : Page, ISectionNavigationPage
         }
     }
 
-    /// <summary>Opens this section's home as a native journal destination.</summary>
-    public void NavigateToOverview()
-    {
-        NavigationRouter.NavigateWithinSection(Frame);
-    }
-
     private void InnerContentFrame_Navigated(object sender, NavigationEventArgs e)
     {
         ViewModel.CurrentSectionKey = e.SourcePageType.Name switch

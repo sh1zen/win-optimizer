@@ -28,14 +28,8 @@ public interface IChangeHistoryService
     /// </summary>
     IDisposable BeginBatch(string localizedHeader);
 
-    /// <summary>Ensures the structured history file exists and returns its full path. Never throws.</summary>
-    string GetFilePath();
-
     /// <summary>Lists structured history and any existing text receipt.</summary>
     Task<IReadOnlyList<LogFileInfo>> GetFilesAsync(CancellationToken cancellationToken = default);
-
-    /// <summary>Reads a bounded page from a history file returned by GetFilesAsync.</summary>
-    Task<LogPage<ChangeHistoryEntry>> ReadAsync(string fileName, long offset = 0, int pageSize = 200, CancellationToken cancellationToken = default);
 
     /// <summary>Reads newest receipts first, continuing before the returned byte cursor.</summary>
     Task<LogPage<ChangeHistoryEntry>> ReadRecentAsync(string fileName, long? beforeOffset = null, int pageSize = 200, CancellationToken cancellationToken = default);

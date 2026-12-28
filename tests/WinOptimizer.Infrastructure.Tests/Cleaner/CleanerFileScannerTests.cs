@@ -85,8 +85,9 @@ public sealed class CleanerFileScannerTests : IDisposable
         scan.Findings.Where(x => x.CanClean).Select(x => x.Detail).Should().BeEquivalentTo(temp, cache);
         scan.Findings.Single(x => x.Detail == temp).LabelKey.Should().Be("Cleaner_UserTemp");
         scan.Findings.Single(x => x.Detail == cache).LabelKey.Should().Be("Cleaner_ApplicationCaches");
-        var applications = await _scanner.GetApplicationsAsync(default);
-        applications.Select(x => x.Id).Should().Equal("Installed.App_publisher");
+        var inventory = await _scanner.GetApplicationsAsync(new CleanerOptions(), default);
+        inventory.Notices.Should().BeEmpty();
+        inventory.Applications.Select(x => x.Id).Should().Equal("Installed.App_publisher");
     }
     [Fact]
     public async Task FilesHeldByAnotherProcess_RemainVisibleAndBecomeActionableAfterRescan()

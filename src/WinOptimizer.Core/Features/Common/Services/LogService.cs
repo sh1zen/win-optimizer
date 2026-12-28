@@ -79,9 +79,6 @@ public class LogService : ILogService, IDisposable
 
     }
 
-    /// <summary>Starts a session and waits for its diagnostic header for synchronous callers.</summary>
-    public void StartLog() => StartLogAsync().GetAwaiter().GetResult();
-
     /// <summary>Opens the writer immediately and collects hardware diagnostics without blocking log writes.</summary>
     public Task StartLogAsync()
     {
@@ -194,11 +191,6 @@ public class LogService : ILogService, IDisposable
         WriteLog(message, LogLevel.Success);
     }
 
-    public string GetLogPath()
-    {
-        return _logPath;
-    }
-
     /// <summary>Lists only application-owned diagnostic sessions, newest first.</summary>
     public Task<IReadOnlyList<LogFileInfo>> GetFilesAsync(CancellationToken cancellationToken = default) => Task.Run<IReadOnlyList<LogFileInfo>>(() =>
     {
@@ -215,15 +207,8 @@ public class LogService : ILogService, IDisposable
     }, cancellationToken);
 
     /// <summary>Captures a complete-write boundary before asynchronously reading a page.</summary>
-    public Task<LogPage<AppLogEntry>> ReadAsync(string fileName, long offset = 0, int pageSize = 200,
-        CancellationToken cancellationToken = default) => ReadPageAsync(fileName, offset, pageSize, false, cancellationToken);
-
     public Task<LogPage<AppLogEntry>> ReadRecentAsync(string fileName, long? beforeOffset = null, int pageSize = 200,
-        CancellationToken cancellationToken = default) => ReadPageAsync(fileName, beforeOffset, pageSize, true, cancellationToken);
-
-    /// <summary>Shares file validation, snapshot and handle lifetime for either reading direction.</summary>
-    private Task<LogPage<AppLogEntry>> ReadPageAsync(string fileName, long? offset, int pageSize, bool newest,
-        CancellationToken cancellationToken) => Task.Run(async () =>
+        CancellationToken cancellationToken = default) => Task.Run(async () =>
     {
         var path = ResolveLogPath(fileName);
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
@@ -234,9 +219,7 @@ public class LogService : ILogService, IDisposable
             _logWriter?.Flush();
             length = stream.Length;
         }
-        return newest
-            ? await LogPageReader.ReadNewestAsync(stream, offset, length, pageSize, ReadStructuredEntry, cancellationToken).ConfigureAwait(false)
-            : await LogPageReader.ReadAsync(stream, offset ?? 0, length, pageSize, ReadStructuredEntry, cancellationToken).ConfigureAwait(false);
+        return await LogPageReader.ReadNewestAsync(stream, beforeOffset, length, pageSize, ReadStructuredEntry, cancellationToken).ConfigureAwait(false);
     }, cancellationToken);
 
     private static AppLogEntry ReadStructuredEntry(string line)

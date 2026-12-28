@@ -219,7 +219,7 @@ public partial class WindowsAppsViewModel : BaseViewModel, IWindowsAppsItemsProv
     }
 
     /// <summary>
-    /// Loads items - alias for LoadAppsAndCheckInstallationStatusAsync for ConfigurationService compatibility.
+    /// Shares the page inventory with configuration operations.
     /// </summary>
     public Task LoadItemsAsync() => LoadAppsAndCheckInstallationStatusAsync();
 
@@ -231,7 +231,6 @@ public partial class WindowsAppsViewModel : BaseViewModel, IWindowsAppsItemsProv
     /// UI navigation and first-run backup share the same task. The dispatcher keeps
     /// collection updates and continuations on the UI thread regardless of the caller.
     /// </summary>
-    [RelayCommand]
     public Task LoadAppsAndCheckInstallationStatusAsync()
     {
         lock (_loadGate)
@@ -352,7 +351,6 @@ public partial class WindowsAppsViewModel : BaseViewModel, IWindowsAppsItemsProv
         NotifySelectionStateChanged();
     }
 
-    [RelayCommand]
     /// <summary>
     /// Resolves AppX icons for installed entries and notifies their ViewModels.
     /// Failures are logged and swallowed — icon resolution must never block the load flow.
@@ -437,7 +435,6 @@ public partial class WindowsAppsViewModel : BaseViewModel, IWindowsAppsItemsProv
         }
     }
 
-    [RelayCommand]
     public async Task RefreshInstallationStatusAsync()
     {
         if (!IsInitialized)
@@ -500,7 +497,7 @@ public partial class WindowsAppsViewModel : BaseViewModel, IWindowsAppsItemsProv
     }
 
     /// <summary>
-    /// Removes selected apps with optional confirmation skip (for ConfigurationService compatibility).
+    /// Removes the selected apps during configuration review.
     /// </summary>
     public async Task<OperationResult<AppUninstallResult>> RemoveApps(bool skipConfirmation = false, bool saveRemovalScripts = true)
     {
@@ -522,7 +519,6 @@ public partial class WindowsAppsViewModel : BaseViewModel, IWindowsAppsItemsProv
         return await RemoveAppsInternalAsync(selectedItems, saveRemovalScripts);
     }
 
-    [RelayCommand]
     public async Task RemoveAppsAsync()
     {
         var selectedItems = Items.Where(a => a.IsSelected).ToList();
@@ -610,7 +606,6 @@ public partial class WindowsAppsViewModel : BaseViewModel, IWindowsAppsItemsProv
         finally { _statusCheckGate.Release(); }
     }
 
-    [RelayCommand]
     public void ClearSelections()
     {
         foreach (var item in Items)

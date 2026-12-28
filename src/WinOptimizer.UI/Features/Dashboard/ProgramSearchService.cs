@@ -71,14 +71,30 @@ internal sealed class ProgramSearchService(ILocalizationService localization, IC
             token.ThrowIfCancellationRequested();
             var entry = candidate.Entry;
             var title = GetTitle(entry.TitleKey, entry.FallbackTitle);
+            // Equal ranks keep the shorter title, then the earlier catalogue entry.
+            var maxRank = 3;
+            if (matches.Count == ResultLimit)
+            {
+                var cutoff = matches[^1];
+                maxRank = title.Length < cutoff.Title.Length ? cutoff.Rank : cutoff.Rank - 1;
+                if (maxRank < 0) continue;
+            }
             var rank = RankTitle(title, query, terms);
             foreach (var translation in candidate.Titles)
             {
                 if (rank == 0) break;
-                rank = Math.Min(rank, RankTitle(translation, query, terms));
+                if (translation != title) rank = Math.Min(rank, RankTitle(translation, query, terms));
             }
-            if (rank == int.MaxValue && candidate.Details.Any(detail => ContainsTerms(detail, terms))) rank = 3;
-            if (rank == int.MaxValue || !CanOpen(entry)) continue;
+            if (rank == int.MaxValue && maxRank == 3)
+            {
+                foreach (var detail in candidate.Details)
+                {
+                    if (!ContainsTerms(detail, terms)) continue;
+                    rank = 3;
+                    break;
+                }
+            }
+            if (rank > maxRank || !CanOpen(entry)) continue;
 
             int position = 0;
             while (position < matches.Count)
@@ -87,8 +103,6 @@ internal sealed class ProgramSearchService(ILocalizationService localization, IC
                 if (rank < match.Rank || rank == match.Rank && title.Length < match.Title.Length) break;
                 position++;
             }
-            if (position == ResultLimit) continue;
-
             int duplicate = 0;
             while (duplicate < matches.Count)
             {
@@ -123,8 +137,12 @@ internal sealed class ProgramSearchService(ILocalizationService localization, IC
         return ContainsTerms(text, terms) ? 2 : int.MaxValue;
     }
 
-    private static bool ContainsTerms(string text, string[] terms) =>
-        terms.All(term => Comparer.IndexOf(text, term, MatchOptions) >= 0);
+    private static bool ContainsTerms(string text, string[] terms)
+    {
+        foreach (var term in terms)
+            if (Comparer.IndexOf(text, term, MatchOptions) < 0) return false;
+        return true;
+    }
 
     private sealed record IndexedEntry(ProgramSearchEntry Entry, string[] Titles, string[] Details);
 }

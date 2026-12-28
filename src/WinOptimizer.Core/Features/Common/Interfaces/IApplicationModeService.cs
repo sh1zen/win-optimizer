@@ -45,13 +45,6 @@ public interface IApplicationModeService
     void EnterBuilderMode(BuilderTarget target);
 
     /// <summary>
-    /// Switch the Builder target without leaving Builder mode. Authored UI state
-    /// is preserved; only card visibility and Save output change. No-op if not in
-    /// Builder mode.
-    /// </summary>
-    void SetBuilderTarget(BuilderTarget target);
-
-    /// <summary>
     /// Return to Normal mode from Builder (or any non-review mode). Config Review
     /// has its own exit path (<see cref="IConfigReviewModeService.ExitReviewMode"/>).
     /// </summary>

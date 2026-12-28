@@ -30,11 +30,6 @@ public interface ISettingsFeatureViewModel : INotifyPropertyChanged, IDisposable
     bool HasVisibleSettings { get; }
 
     /// <summary>
-    /// Indicates whether this feature section is expanded.
-    /// </summary>
-    bool IsExpanded { get; set; }
-
-    /// <summary>
     /// Indicates whether settings are currently loading.
     /// </summary>
     bool IsLoading { get; }

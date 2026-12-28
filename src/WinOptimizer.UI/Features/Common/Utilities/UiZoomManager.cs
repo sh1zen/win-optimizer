@@ -38,10 +38,10 @@ public class UiZoomManager
         _scale = new ScaleTransform();
         _zoomHost.RenderTransform = _scale;
         _zoomHost.RenderTransformOrigin = new Point(0, 0);
-        _zoomHost.HorizontalAlignment = HorizontalAlignment.Left;
-        _zoomHost.VerticalAlignment = VerticalAlignment.Top;
-
-        _viewport.SizeChanged += (_, _) => Apply();
+        _viewport.SizeChanged += (_, e) =>
+        {
+            if (_factor != ZoomLevels.Default) ResizeHost(e.NewSize);
+        };
     }
 
     public double Factor => _factor;
@@ -86,15 +86,28 @@ public class UiZoomManager
     /// <summary>Inverse-sizes the host to the current viewport and applies the scale.</summary>
     public void Apply()
     {
-        var w = _viewport.ActualWidth;
-        var h = _viewport.ActualHeight;
-        if (w <= 0 || h <= 0)
-            return; // not measured yet; SizeChanged re-runs this once laid out
-
-        _zoomHost.Width = w / _factor;
-        _zoomHost.Height = h / _factor;
         _scale.ScaleX = _factor;
         _scale.ScaleY = _factor;
+        if (_factor == ZoomLevels.Default)
+        {
+            // Let Grid size the content in the same layout pass as its viewport.
+            _zoomHost.Width = double.NaN;
+            _zoomHost.Height = double.NaN;
+            _zoomHost.HorizontalAlignment = HorizontalAlignment.Stretch;
+            _zoomHost.VerticalAlignment = VerticalAlignment.Stretch;
+            return;
+        }
+
+        _zoomHost.HorizontalAlignment = HorizontalAlignment.Left;
+        _zoomHost.VerticalAlignment = VerticalAlignment.Top;
+        ResizeHost(new Size(_viewport.ActualWidth, _viewport.ActualHeight));
+    }
+
+    private void ResizeHost(Size size)
+    {
+        if (size.Width <= 0 || size.Height <= 0) return;
+        _zoomHost.Width = size.Width / _factor;
+        _zoomHost.Height = size.Height / _factor;
     }
 
     private async void Persist()

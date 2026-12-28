@@ -2,7 +2,6 @@ using System.Text.Json;
 using Xunit;
 using Moq;
 using WinOptimizer.Application.Configuration;
-using WinOptimizer.Core.Features.AdvancedTools.Interfaces;
 using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
@@ -34,7 +33,7 @@ public sealed class ConfigExportBackupTests
         _export = new ConfigExportService(_log.Object, Mock.Of<IDialogService>(), Mock.Of<ILocalizationService>(),
             _registry.Object, preloader.Object, Mock.Of<ISystemSettingsDiscoveryService>(), account.Object, apps.Object,
             _files.Object, Mock.Of<IConfigurationFilePicker>(), Mock.Of<IApplicationModeService>(),
-            Mock.Of<IAutounattendXmlGeneratorService>(), Mock.Of<IPowerPlanComboBoxService>());
+            Mock.Of<IPowerPlanComboBoxService>());
     }
 
     [Fact]

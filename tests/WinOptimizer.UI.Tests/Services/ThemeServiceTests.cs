@@ -61,13 +61,9 @@ public class ThemeServiceTests
     [InlineData("LightNative", WinOptimizerTheme.LightNative)]
     public void LoadSavedTheme_WithValidPreference_SetsCurrentTheme(string savedTheme, WinOptimizerTheme theme)
     {
-        _mockUserPreferences
-            .Setup(u => u.GetPreference<string>("Theme", string.Empty))
-            .Returns(savedTheme);
-
         var service = CreateService();
 
-        service.LoadSavedTheme();
+        service.LoadSavedTheme(new UserPreferencesSnapshot(new Dictionary<string, object> { ["Theme"] = savedTheme }, Mock.Of<ILogService>()));
 
         service.CurrentTheme.Should().Be(theme);
     }

@@ -195,11 +195,12 @@ public class AppSortingTests
         items.Add(second);
         vm.ApplySortMode(AppSortMode.Size);
         _external.Setup(service => service.ReadInventoryAsync())
-            .ReturnsAsync(new ExternalAppInventory([first.Definition, second.Definition], _external.Object.CheckBatchInstalledAsync));
+            .ReturnsAsync(new ExternalAppInventory([first.Definition, second.Definition], _ =>
+            {
+                first.Definition.Metadata = new AppMetadata(null, 3, null);
+                return Task.FromResult(new Dictionary<string, bool> { ["a"] = true, ["b"] = true });
+            }));
         _windows.Setup(service => service.CheckBatchInstalledAsync(It.IsAny<IEnumerable<ItemDefinition>>()))
-            .Callback(() => first.Definition.Metadata = new AppMetadata(null, 3, null))
-            .ReturnsAsync(new Dictionary<string, bool> { ["a"] = true, ["b"] = true });
-        _external.Setup(service => service.CheckBatchInstalledAsync(It.IsAny<IEnumerable<ItemDefinition>>()))
             .Callback(() => first.Definition.Metadata = new AppMetadata(null, 3, null))
             .ReturnsAsync(new Dictionary<string, bool> { ["a"] = true, ["b"] = true });
         if (external) await vm.ExternalAppsViewModel.CheckInstallationStatusAsync();

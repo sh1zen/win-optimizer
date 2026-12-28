@@ -14,9 +14,6 @@ public class TooltipDataService(
     private readonly ILogService _logService = logService ?? throw new ArgumentNullException(nameof(logService));
     private readonly IPowerSettingsQueryService _powerSettingsQueryService = powerSettingsQueryService ?? throw new ArgumentNullException(nameof(powerSettingsQueryService));
 
-    public Task<IReadOnlyDictionary<string, SettingTooltipData>> GetTooltipDataAsync(IEnumerable<SettingDefinition> settings) =>
-        ReadTooltipDataAsync(settings, "Error fetching bulk tooltip data");
-
     public async Task<SettingTooltipData?> RefreshTooltipDataAsync(string settingId, SettingDefinition setting)
     {
         try
@@ -28,29 +25,6 @@ public class TooltipDataService(
             _logService.LogWarning($"[TooltipDataService] Error refreshing tooltip for '{settingId}': {ex.Message}");
             return null;
         }
-    }
-
-    public Task<IReadOnlyDictionary<string, SettingTooltipData>> RefreshMultipleTooltipDataAsync(IEnumerable<SettingDefinition> settings) =>
-        ReadTooltipDataAsync(settings, "Error refreshing multiple tooltips");
-
-    /// <summary>Reads settings in order and retains completed results if enumeration fails.</summary>
-    private async Task<IReadOnlyDictionary<string, SettingTooltipData>> ReadTooltipDataAsync(
-        IEnumerable<SettingDefinition> settings, string errorMessage)
-    {
-        var tooltipData = new Dictionary<string, SettingTooltipData>();
-        try
-        {
-            foreach (var setting in settings)
-            {
-                var data = await GetTooltipDataForSettingAsync(setting).ConfigureAwait(false);
-                if (data != null) tooltipData[setting.Id] = data;
-            }
-        }
-        catch (Exception ex)
-        {
-            _logService.LogWarning($"[TooltipDataService] {errorMessage}: {ex.Message}");
-        }
-        return tooltipData;
     }
 
     /// <summary>Checks whether technical details can render any of the definition's operations.</summary>

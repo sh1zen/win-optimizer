@@ -19,7 +19,6 @@ public interface IOptimizationToolsService
     Task<IReadOnlyList<NetworkTuningState>> ReadNetworkTuningsAsync();
     /// <summary>Checks the expected live value, changes one setting and returns verified native readback.</summary>
     Task<IReadOnlyList<NetworkTuningState>> SetNetworkTuningAsync(string id, string? value, string? expectedValue);
-    Task ApplyFeatureAsync(WindowsFeatureOptimization feature);
     /// <summary>Reads whether all applicable restrictions are on; null means no optional targets are installed.</summary>
     Task<bool?> ReadFeatureAsync(WindowsFeatureOptimization feature);
     /// <summary>Applies restrictions when on, or restores enabled policies and default service startup choices when off.</summary>

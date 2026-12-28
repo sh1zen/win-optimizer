@@ -13,7 +13,6 @@ public class AppStatusDiscoveryService(
     IWinGetBootstrapper winGetBootstrapper,
     IWinGetDetectionService winGetDetectionService,
     IChocolateyService chocolateyService,
-    IInstalledProgramSource installedPrograms,
     IAppxPackageSource appxPackageSource,
     IWindowsComponentStatusSource componentStatusSource,
     IAppMetadataSource metadataSource,
@@ -290,11 +289,8 @@ public class AppStatusDiscoveryService(
 
     #region External Apps Detection
 
-    public Task<Dictionary<string, bool>> GetExternalAppsInstallationStatusAsync(IEnumerable<ItemDefinition> definitions) =>
-        GetExternalAppsInstallationStatusAsync(definitions, registry: null);
-
     public async Task<Dictionary<string, bool>> GetExternalAppsInstallationStatusAsync(IEnumerable<ItemDefinition> definitions,
-        AppRegistrySnapshot? registry)
+        AppRegistrySnapshot registry)
     {
         using var logTopic = logService.BeginTopic(LogTopic.Software);
         var result = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -307,34 +303,19 @@ public class AppStatusDiscoveryService(
         {
             int wingetCount = 0, chocoCount = 0, appxCount = 0, registryCount = 0, fileSystemCount = 0;
 
-            // Reused in Phase 4 so registry disambiguation never scans twice.
-            var sharedRegInfo = registry;
-
             // Phase 1: WinGet detection for apps with WinGetPackageId or MsStoreId
             var appsWithWinGetId = definitionList.Where(HasWinGetIdentity).ToList();
-            Task<AppRegistrySnapshot>? registryTask = null;
             var unknown = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             if (appsWithWinGetId.Count != 0)
             {
-                var winGetTask = GetOrFetchWinGetPackageIdsAsync();
-                // Discovered registry-only entries always need a fresh registration
-                // inventory. Overlap that required read with WinGet enumeration.
-                if (sharedRegInfo is null && definitionList.Any(d => d.RegistryUninstallKeyPath is not null &&
-                    d.WinGetPackageId is not { Length: > 0 } && string.IsNullOrEmpty(d.MsStoreId) &&
-                    string.IsNullOrEmpty(d.ChocoPackageId) && d.AppxPackageName is not { Length: > 0 }))
-                    registryTask = GetRegistryUninstallInfoAsync();
-                await Task.WhenAll(winGetTask, registryTask is null ? Task.CompletedTask : registryTask).ConfigureAwait(false);
-                var winGetIds = await winGetTask.ConfigureAwait(false);
+                var winGetIds = await GetOrFetchWinGetPackageIdsAsync().ConfigureAwait(false);
 
                 if (winGetIds != null)
                 {
                     // WinGet's installed-package list can false-positive when a sibling build
                     // (e.g. AutoHotkey v1 installed via direct URL) shares the vendor's uninstall
                     // entry that winget uses to fingerprint "AutoHotkey.AutoHotkey" (v2).
-                    if (appsWithWinGetId.Any(d => !string.IsNullOrEmpty(d.RegistryDisplayName) ||
-                        !string.IsNullOrEmpty(d.RegistrySubKeyName)))
-                        sharedRegInfo ??= await (registryTask ??= GetRegistryUninstallInfoAsync()).ConfigureAwait(false);
                     foreach (var def in appsWithWinGetId)
                     {
                         var matchedById = def.WinGetPackageId?.Any(pkgId => winGetIds.Contains(pkgId)) == true;
@@ -344,14 +325,14 @@ public class AppStatusDiscoveryService(
                         // When the definition provides registry fingerprints, require registry
                         // agreement to accept a WinGet match. Rejected items fall through to
                         // later phases rather than being marked installed on a false positive.
-                        if (isInstalled && sharedRegInfo != null &&
+                        if (isInstalled &&
                             (!string.IsNullOrEmpty(def.RegistryDisplayName) || !string.IsNullOrEmpty(def.RegistrySubKeyName)))
                         {
                             bool registryAgrees =
                                 (!string.IsNullOrEmpty(def.RegistryDisplayName)
-                                    && sharedRegInfo.DisplayNames.Any(dn => MatchesPattern(dn, def.RegistryDisplayName!)))
+                                    && registry.DisplayNames.Any(dn => MatchesPattern(dn, def.RegistryDisplayName!)))
                                 || (!string.IsNullOrEmpty(def.RegistrySubKeyName)
-                                    && sharedRegInfo.AllKeyNames.Any(k => MatchesPattern(k, def.RegistrySubKeyName!)));
+                                    && registry.AllKeyNames.Any(k => MatchesPattern(k, def.RegistrySubKeyName!)));
 
                             if (!registryAgrees)
                             {
@@ -460,13 +441,11 @@ public class AppStatusDiscoveryService(
 
             if (appsForRegistryCheck.Count != 0)
             {
-                var regInfo = sharedRegInfo ?? await (registryTask ??= GetRegistryUninstallInfoAsync()).ConfigureAwait(false);
-
                 // Discovered entries require their exact registration, even when another installation has the same name.
                 foreach (var def in appsForRegistryCheck.Where(d => d.RegistryUninstallKeyPath != null))
                 {
                     unknown.Remove(def.Id);
-                    if (regInfo.KeyPaths.Contains(def.RegistryUninstallKeyPath!))
+                    if (registry.KeyPaths.Contains(def.RegistryUninstallKeyPath!))
                     {
                         result[def.Id] = true;
                         def.DetectedVia = DetectionSource.Registry;
@@ -478,7 +457,7 @@ public class AppStatusDiscoveryService(
                 // Pass 1: Exact def.Name match against KeyNames
                 foreach (var def in catalogueRegistryCheck.Where(d => !result.GetValueOrDefault(d.Id)))
                 {
-                    if (regInfo.KeyNames.Contains(def.Name))
+                    if (registry.KeyNames.Contains(def.Name))
                     {
                         result[def.Id] = true;
                         def.DetectedVia = DetectionSource.Registry;
@@ -490,7 +469,7 @@ public class AppStatusDiscoveryService(
                 // Pass 2: Exact def.Name match against DisplayNames
                 foreach (var def in catalogueRegistryCheck.Where(d => !result.GetValueOrDefault(d.Id)))
                 {
-                    if (regInfo.DisplayNames.Contains(def.Name))
+                    if (registry.DisplayNames.Contains(def.Name))
                     {
                         result[def.Id] = true;
                         def.DetectedVia = DetectionSource.Registry;
@@ -504,7 +483,7 @@ public class AppStatusDiscoveryService(
                     .Where(d => !string.IsNullOrEmpty(d.RegistrySubKeyName))
                     .Where(d => !result.GetValueOrDefault(d.Id)))
                 {
-                    var matchedKey3 = regInfo.AllKeyNames.FirstOrDefault(k => MatchesPattern(k, def.RegistrySubKeyName!));
+                    var matchedKey3 = registry.AllKeyNames.FirstOrDefault(k => MatchesPattern(k, def.RegistrySubKeyName!));
                     if (matchedKey3 != null)
                     {
                         result[def.Id] = true;
@@ -519,7 +498,7 @@ public class AppStatusDiscoveryService(
                     .Where(d => !string.IsNullOrEmpty(d.RegistryDisplayName))
                     .Where(d => !result.GetValueOrDefault(d.Id)))
                 {
-                    var matchedDn4 = regInfo.DisplayNames.FirstOrDefault(dn => MatchesPattern(dn, def.RegistryDisplayName!));
+                    var matchedDn4 = registry.DisplayNames.FirstOrDefault(dn => MatchesPattern(dn, def.RegistryDisplayName!));
                     if (matchedDn4 != null)
                     {
                         result[def.Id] = true;
@@ -601,9 +580,6 @@ public class AppStatusDiscoveryService(
     }
 
     /// <summary>Builds catalogue fingerprints and exact installed-program identities from one registry inventory.</summary>
-    private async Task<AppRegistrySnapshot> GetRegistryUninstallInfoAsync() =>
-        BuildRegistrySnapshot(await installedPrograms.ReadAsync().ConfigureAwait(false));
-
     internal static AppRegistrySnapshot BuildRegistrySnapshot(IReadOnlyList<InstalledProgram> registrations)
     {
         var visible = registrations.Where(program => !program.IsSystemComponent).ToList();

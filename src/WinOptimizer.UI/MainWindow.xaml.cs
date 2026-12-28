@@ -33,7 +33,7 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
 {
     private MainWindowViewModel? _viewModel;
     private WindowSizeManager? _windowSizeManager;
-    private Task? _windowPlacementInitialization;
+    private bool _windowPlacementInitialized;
     private UiZoomManager? _uiZoomManager;
     private IConfigReviewService? _configReviewService;
     private INavBadgeService? _navBadgeService;
@@ -51,6 +51,7 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
     private PageFadeTransition? _pageFadeTransition;
     private UISettings? _uiSettings;
     private TitleBarManager? _titleBarManager;
+    private bool _titleBarRegionsPending;
 
     /// <summary>
     /// ViewModel exposed for x:Bind in XAML. Raises PropertyChanged so bindings update
@@ -155,6 +156,10 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
 
         // Set up title bar after loaded
         AppTitleBar.Loaded += AppTitleBar_Loaded;
+        AppTitleBar.SizeChanged += TitleBarElement_SizeChanged;
+        TitleBarLeadingContent.SizeChanged += TitleBarElement_SizeChanged;
+        TitleBarSearch.SizeChanged += TitleBarElement_SizeChanged;
+        TitleBarButtons.SizeChanged += TitleBarElement_SizeChanged;
         NavSidebar.SizeChanged += (_, _) => UpdateSidebarLayout();
 
         // Set default navigation after sidebar is loaded
@@ -168,13 +173,15 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
     internal void InitializeLoadingPresentation(ILocalizationService localization) => _loadingView.ApplyLocalization(localization);
 
     /// <summary>Restores placement once, before the loader's first visible frame.</summary>
-    internal Task InitializeWindowPlacementAsync(IUserPreferencesService preferences, ILogService logService,
-        UserPreferencesSnapshot? snapshot = null)
+    internal void InitializeWindowPlacement(IUserPreferencesService preferences, ILogService logService,
+        UserPreferencesSnapshot snapshot)
     {
+        if (_windowPlacementInitialized) return;
         _logService = logService;
         _titleBarManager ??= new TitleBarManager(AppWindow, logService);
         _windowSizeManager ??= new WindowSizeManager(AppWindow, preferences, logService);
-        return _windowPlacementInitialization ??= _windowSizeManager.InitializeAsync(snapshot);
+        _windowSizeManager.Initialize(snapshot);
+        _windowPlacementInitialized = true;
     }
 
     #region Startup & Initialization
@@ -213,7 +220,7 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
             if (_isStartupLoading) _extensionDestinationAfterStartup = destination;
             else _navigationRouter?.NavigateToPage(ContentFrame, destination);
         }
-        if (_windowPlacementInitialization?.IsCompletedSuccessfully != true) return;
+        if (!_windowPlacementInitialized) return;
         StartStartupOperations();
         AppWindow.Show();
         Activate();
@@ -378,7 +385,7 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
             _titleBarManager?.SetTitleBarPadding(
                 LeftPaddingColumn, RightPaddingColumn, AppTitleBar, RootGrid.FlowDirection);
             UpdateSidebarLayout();
-            DispatcherQueue.TryEnqueue(UpdateTitleBarInputRegions);
+            ScheduleTitleBarInputRegions();
         }
     }
 
@@ -438,12 +445,7 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
         UpdateSidebarLayout();
 
         // Defer passthrough region setup to ensure all elements are laid out
-        DispatcherQueue.TryEnqueue(UpdateTitleBarInputRegions);
-
-        AppTitleBar.SizeChanged += (_, _) => UpdateTitleBarInputRegions();
-        TitleBarLeadingContent.SizeChanged += (_, _) => UpdateTitleBarInputRegions();
-        TitleBarSearch.SizeChanged += (_, _) => UpdateTitleBarInputRegions();
-        TitleBarButtons.SizeChanged += (_, _) => UpdateTitleBarInputRegions();
+        ScheduleTitleBarInputRegions();
 
         // Initialize ViewModel and wire up bindings
         InitializeViewModel();
@@ -460,9 +462,19 @@ public sealed partial class MainWindow : Window, INotifyPropertyChanged
         TitleBarLeadingContent.MinWidth = Math.Max(0, width - LeftPaddingColumn.Width.Value);
     }
 
-    /// <summary>Keeps the search field and buttons clickable within the window drag region.</summary>
-    private void UpdateTitleBarInputRegions() =>
-        _titleBarManager?.SetPassthroughRegions(AppTitleBar, TitleBarNavigation, TitleBarSearch, TitleBarButtons);
+    private void TitleBarElement_SizeChanged(object sender, SizeChangedEventArgs e) => ScheduleTitleBarInputRegions();
+
+    /// <summary>Publish the final clickable bounds once when several title bar elements resize together.</summary>
+    private void ScheduleTitleBarInputRegions()
+    {
+        if (_titleBarRegionsPending || IsClosed) return;
+        _titleBarRegionsPending = DispatcherQueue.TryEnqueue(() =>
+        {
+            _titleBarRegionsPending = false;
+            if (!IsClosed && AppTitleBar.IsLoaded)
+                _titleBarManager?.SetPassthroughRegions(AppTitleBar, TitleBarNavigation, TitleBarSearch, TitleBarButtons);
+        });
+    }
 
     /// <summary>Records search destinations in the same journal as the other shell routes.</summary>
     private void NavigateToSearchResult(ProgramSearchEntry entry) =>

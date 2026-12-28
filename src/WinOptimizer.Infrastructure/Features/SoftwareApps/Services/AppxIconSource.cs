@@ -33,17 +33,11 @@ public class AppxIconSource : IAppxIconSource
         _readScope = readScope;
     }
 
-    public Task<IReadOnlyDictionary<string, string>> GetInstalledPackageMapAsync(CancellationToken ct = default) =>
-        ReadInventoryAsync(null, ct);
-
-    public Task<IReadOnlyDictionary<string, string>> GetInstalledPackageMapAsync(IReadOnlySet<string> requested,
-        CancellationToken ct = default) => ReadInventoryAsync(requested, ct);
-
-    /// <summary>Fills the account and provisioned layers only as far as the requested package names require.</summary>
-    private async Task<IReadOnlyDictionary<string, string>> ReadInventoryAsync(IReadOnlySet<string>? requested, CancellationToken ct)
+    public async Task<IReadOnlyDictionary<string, string>> GetInstalledPackageMapAsync(
+        IReadOnlySet<string> requested, CancellationToken ct = default)
     {
-        static bool Covers(Inventory inventory, IReadOnlySet<string>? names) =>
-            inventory.ScopesRead == ScopeCount || names is not null && names.All(inventory.Names.ContainsKey);
+        static bool Covers(Inventory inventory, IReadOnlySet<string> names) =>
+            inventory.ScopesRead == ScopeCount || names.All(inventory.Names.ContainsKey);
 
         var snapshot = _inventory;
         if (Covers(snapshot, requested)) return snapshot.Names;
@@ -63,7 +57,7 @@ public class AppxIconSource : IAppxIconSource
             {
                 await Task.Run(() =>
                 {
-                    while (scope < ScopeCount && (requested is null || !requested.All(names.ContainsKey)))
+                    while (scope < ScopeCount && !requested.All(names.ContainsKey))
                     {
                         timeout.Token.ThrowIfCancellationRequested();
                         try

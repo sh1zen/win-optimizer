@@ -11,7 +11,6 @@ namespace WinOptimizer.UI.Features.Common.Services;
 
 /// <summary>
 /// Initializes the shell, then explicitly loads inventory and the initial backup after presentation.
-/// Extracted from MainWindow.xaml.cs for testability.
 /// </summary>
 public class StartupOrchestrator : IStartupOrchestrator
 {
@@ -56,11 +55,7 @@ public class StartupOrchestrator : IStartupOrchestrator
         try
         {
             // Return to the dispatcher for the WinUI bitmap after both catalogue passes.
-            await Task.Run(async () =>
-            {
-                await _settingsRegistry.InitializeAsync().ConfigureAwait(false);
-                await _settingsPreloader.PreloadAllSettingsAsync().ConfigureAwait(false);
-            });
+            await InitializeSettingsAsync();
             StartupLogger.Log("StartupOrchestrator", "Phase 1: Settings registry initialized");
 
             // Initialize tooltip event handler (constructor subscribes to EventBus)
@@ -79,6 +74,12 @@ public class StartupOrchestrator : IStartupOrchestrator
         statusProgress.Report("Loading_PreparingApp");
         StartupLogger.Log("StartupOrchestrator", "Shell initialization complete");
         return new StartupResult();
+    }
+
+    private async Task InitializeSettingsAsync()
+    {
+        await _settingsRegistry.InitializeAsync().ConfigureAwait(false);
+        await _settingsPreloader.PreloadAllSettingsAsync().ConfigureAwait(false);
     }
 
     private readonly object _deferredGate = new();

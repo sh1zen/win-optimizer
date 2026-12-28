@@ -26,12 +26,10 @@ public sealed class PortableAppAccountTests : IDisposable
 
     private AppStatusDiscoveryService Discovery()
     {
-        var installed = new Mock<IInstalledProgramSource>();
-        installed.Setup(source => source.ReadAsync()).ReturnsAsync(Array.Empty<InstalledProgram>());
         var metadata = new Mock<IAppMetadataSource>();
         metadata.Setup(source => source.ReadAsync(It.IsAny<IReadOnlyList<ItemDefinition>>())).ReturnsAsync(new Dictionary<string, AppMetadata>());
         return new(Mock.Of<ILogService>(), Mock.Of<IWinGetBootstrapper>(), Mock.Of<IWinGetDetectionService>(),
-            _choco.Object, installed.Object, Mock.Of<IAppxPackageSource>(), Mock.Of<IWindowsComponentStatusSource>(), metadata.Object, _user.Object);
+            _choco.Object, Mock.Of<IAppxPackageSource>(), Mock.Of<IWindowsComponentStatusSource>(), metadata.Object, _user.Object);
     }
 
     private ExternalAppUninstallService Uninstaller()
@@ -64,7 +62,7 @@ public sealed class PortableAppAccountTests : IDisposable
         var item = ExternalAppDefinitions.GetExternalApps().Items.Single(item => item.Id == "external-app-tor") with
             { DetectionPaths = [variable + @"\Desktop\Tor Browser"] };
 
-        var status = await Discovery().GetExternalAppsInstallationStatusAsync([item]);
+        var status = await Discovery().GetExternalAppsInstallationStatusAsync([item], AppStatusDiscoveryService.BuildRegistrySnapshot([]));
 
         status[item.Id].Should().BeTrue();
         item.DetectedVia.Should().Be(DetectionSource.FileSystem);
@@ -85,7 +83,7 @@ public sealed class PortableAppAccountTests : IDisposable
         _user.Setup(source => source.GetInteractiveUserFolderPath(Environment.SpecialFolder.UserProfile)).Returns(folder);
         var item = new ItemDefinition { Id = "portable", Name = "Portable", Description = "Test",
             DetectedVia = DetectionSource.FileSystem, DetectionPaths = [@"%USERPROFILE%\Desktop\Portable"] };
-        (await Discovery().GetExternalAppsInstallationStatusAsync([item]))[item.Id].Should().BeFalse();
+        (await Discovery().GetExternalAppsInstallationStatusAsync([item], AppStatusDiscoveryService.BuildRegistrySnapshot([])))[item.Id].Should().BeFalse();
         var preserved = Path.Combine(_root, "preserved.exe");
         File.WriteAllText(preserved, "preserve on resolution failure");
 

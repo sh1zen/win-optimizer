@@ -1509,7 +1509,8 @@ public sealed class CleanerViewModelTests : IDisposable
             page.UpdateLayout();
             Assert.Empty(remaining);
             Assert.Empty(vm.Results);
-            Assert.True(vm.HasEmptyResults);
+            Assert.True(vm.HasScanned);
+            Assert.False(vm.HasResults);
             Assert.Equal(Visibility.Visible, Assert.IsType<Border>(page.FindName("EmptyResults")).Visibility);
         }
         finally { window.Close(); }

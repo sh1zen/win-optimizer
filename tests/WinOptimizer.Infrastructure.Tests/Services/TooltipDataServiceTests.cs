@@ -65,7 +65,7 @@ public class TooltipDataServiceTests
     };
 
     [Fact]
-    public async Task GetTooltipDataAsync_RegistryValueNull_DisplaysNotSet()
+    public async Task RefreshTooltipDataAsync_RegistryValueNull_DisplaysNotSet()
     {
         var regSetting = CreateRegistrySetting();
         var setting = CreateSetting("null-val", registrySettings: new[] { regSetting });
@@ -74,14 +74,14 @@ public class TooltipDataServiceTests
             .Setup(r => r.GetValue(regSetting.KeyPath, regSetting.ValueName!))
             .Returns((object?)null);
 
-        var result = await _service.GetTooltipDataAsync(new[] { setting });
+        var result = await _service.RefreshTooltipDataAsync(setting.Id, setting);
+        result.Should().NotBeNull();
 
-        result.Should().ContainKey("null-val");
-        result["null-val"].DisplayValue.Should().BeEmpty();
+        result!.DisplayValue.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task GetTooltipDataAsync_SettingWithScheduledTasks_ReturnsTooltipWithTasks()
+    public async Task RefreshTooltipDataAsync_SettingWithScheduledTasks_ReturnsTooltipWithTasks()
     {
         var tasks = new[]
         {
@@ -89,15 +89,15 @@ public class TooltipDataServiceTests
         };
         var setting = CreateSetting("task-setting", scheduledTaskSettings: tasks);
 
-        var result = await _service.GetTooltipDataAsync(new[] { setting });
+        var result = await _service.RefreshTooltipDataAsync(setting.Id, setting);
+        result.Should().NotBeNull();
 
-        result.Should().ContainKey("task-setting");
-        result["task-setting"].ScheduledTaskSettings.Should().HaveCount(1);
-        result["task-setting"].DisplayValue.Should().BeEmpty();
+        result!.ScheduledTaskSettings.Should().HaveCount(1);
+        result!.DisplayValue.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task GetTooltipDataAsync_SettingWithPowerCfg_ReturnsTooltipWithPowerCfg()
+    public async Task RefreshTooltipDataAsync_SettingWithPowerCfg_ReturnsTooltipWithPowerCfg()
     {
         var powerSettings = new[]
         {
@@ -105,27 +105,10 @@ public class TooltipDataServiceTests
         };
         var setting = CreateSetting("power-setting", powerCfgSettings: powerSettings);
 
-        var result = await _service.GetTooltipDataAsync(new[] { setting });
+        var result = await _service.RefreshTooltipDataAsync(setting.Id, setting);
+        result.Should().NotBeNull();
 
-        result.Should().ContainKey("power-setting");
-        result["power-setting"].PowerCfgSettings.Should().HaveCount(1);
-    }
-
-    // ---------------------------------------------------------------
-    // DisableTooltip
-    // ---------------------------------------------------------------
-
-    [Fact]
-    public async Task GetTooltipDataAsync_SettingWithDisableTooltip_ReturnsNull()
-    {
-        var regSetting = CreateRegistrySetting();
-        var setting = CreateSetting("disabled-tooltip",
-            registrySettings: new[] { regSetting },
-            disableTooltip: true);
-
-        var result = await _service.GetTooltipDataAsync(new[] { setting });
-
-        result.Should().NotContainKey("disabled-tooltip");
+        result!.PowerCfgSettings.Should().HaveCount(1);
     }
 
     // ---------------------------------------------------------------
@@ -133,7 +116,7 @@ public class TooltipDataServiceTests
     // ---------------------------------------------------------------
 
     [Fact]
-    public async Task GetTooltipDataAsync_BinaryValueWithByteIndex_ReturnsTargetByte()
+    public async Task RefreshTooltipDataAsync_BinaryValueWithByteIndex_ReturnsTargetByte()
     {
         var regSetting = CreateRegistrySetting(binaryByteIndex: 2);
         var setting = CreateSetting("binary-setting", registrySettings: new[] { regSetting });
@@ -142,15 +125,15 @@ public class TooltipDataServiceTests
             .Setup(r => r.GetValue(regSetting.KeyPath, regSetting.ValueName!))
             .Returns(new byte[] { 0x00, 0x01, 0xAB, 0xFF });
 
-        var result = await _service.GetTooltipDataAsync(new[] { setting });
+        var result = await _service.RefreshTooltipDataAsync(setting.Id, setting);
+        result.Should().NotBeNull();
 
-        result.Should().ContainKey("binary-setting");
         // 0xAB = 171 in decimal
-        result["binary-setting"].DisplayValue.Should().Be("171");
+        result!.DisplayValue.Should().Be("171");
     }
 
     [Fact]
-    public async Task GetTooltipDataAsync_BinaryValueWithByteIndexAndBitMask_ReturnsOneOrZero()
+    public async Task RefreshTooltipDataAsync_BinaryValueWithByteIndexAndBitMask_ReturnsOneOrZero()
     {
         var regSetting = CreateRegistrySetting(binaryByteIndex: 0, bitMask: 0x04);
         var setting = CreateSetting("bitmask-setting", registrySettings: new[] { regSetting });
@@ -160,14 +143,14 @@ public class TooltipDataServiceTests
             .Setup(r => r.GetValue(regSetting.KeyPath, regSetting.ValueName!))
             .Returns(new byte[] { 0x07, 0x00 });
 
-        var result = await _service.GetTooltipDataAsync(new[] { setting });
+        var result = await _service.RefreshTooltipDataAsync(setting.Id, setting);
+        result.Should().NotBeNull();
 
-        result.Should().ContainKey("bitmask-setting");
-        result["bitmask-setting"].DisplayValue.Should().Be("1");
+        result!.DisplayValue.Should().Be("1");
     }
 
     [Fact]
-    public async Task GetTooltipDataAsync_BinaryValueWithBitMaskNotSet_ReturnsZero()
+    public async Task RefreshTooltipDataAsync_BinaryValueWithBitMaskNotSet_ReturnsZero()
     {
         var regSetting = CreateRegistrySetting(binaryByteIndex: 0, bitMask: 0x08);
         var setting = CreateSetting("bitmask-zero", registrySettings: new[] { regSetting });
@@ -177,13 +160,14 @@ public class TooltipDataServiceTests
             .Setup(r => r.GetValue(regSetting.KeyPath, regSetting.ValueName!))
             .Returns(new byte[] { 0x07, 0x00 });
 
-        var result = await _service.GetTooltipDataAsync(new[] { setting });
+        var result = await _service.RefreshTooltipDataAsync(setting.Id, setting);
+        result.Should().NotBeNull();
 
-        result["bitmask-zero"].DisplayValue.Should().Be("0");
+        result!.DisplayValue.Should().Be("0");
     }
 
     [Fact]
-    public async Task GetTooltipDataAsync_BinaryValueEmptyArray_ReturnsEmpty()
+    public async Task RefreshTooltipDataAsync_BinaryValueEmptyArray_ReturnsEmpty()
     {
         var regSetting = CreateRegistrySetting(binaryByteIndex: 0);
         var setting = CreateSetting("empty-binary", registrySettings: new[] { regSetting });
@@ -192,13 +176,14 @@ public class TooltipDataServiceTests
             .Setup(r => r.GetValue(regSetting.KeyPath, regSetting.ValueName!))
             .Returns(new byte[] { });
 
-        var result = await _service.GetTooltipDataAsync(new[] { setting });
+        var result = await _service.RefreshTooltipDataAsync(setting.Id, setting);
+        result.Should().NotBeNull();
 
-        result["empty-binary"].DisplayValue.Should().Be("(empty)");
+        result!.DisplayValue.Should().Be("(empty)");
     }
 
     [Fact]
-    public async Task GetTooltipDataAsync_BinaryValueNoBinaryByteIndex_ReturnsSpaceJoined()
+    public async Task RefreshTooltipDataAsync_BinaryValueNoBinaryByteIndex_ReturnsSpaceJoined()
     {
         var regSetting = CreateRegistrySetting(); // no BinaryByteIndex
         var setting = CreateSetting("raw-binary", registrySettings: new[] { regSetting });
@@ -207,9 +192,10 @@ public class TooltipDataServiceTests
             .Setup(r => r.GetValue(regSetting.KeyPath, regSetting.ValueName!))
             .Returns(new byte[] { 0x0A, 0x0B, 0x0C });
 
-        var result = await _service.GetTooltipDataAsync(new[] { setting });
+        var result = await _service.RefreshTooltipDataAsync(setting.Id, setting);
+        result.Should().NotBeNull();
 
-        result["raw-binary"].DisplayValue.Should().Be("10 11 12");
+        result!.DisplayValue.Should().Be("10 11 12");
     }
 
     // ---------------------------------------------------------------
@@ -217,7 +203,7 @@ public class TooltipDataServiceTests
     // ---------------------------------------------------------------
 
     [Fact]
-    public async Task GetTooltipDataAsync_PerNetworkInterface_ReadsFromFirstSubKey()
+    public async Task RefreshTooltipDataAsync_PerNetworkInterface_ReadsFromFirstSubKey()
     {
         var regSetting = CreateRegistrySetting(
             keyPath: @"HKLM\SYSTEM\Interfaces",
@@ -231,14 +217,14 @@ public class TooltipDataServiceTests
             .Setup(r => r.GetValue(@"HKLM\SYSTEM\Interfaces\{GUID-1}", "TestValue"))
             .Returns(1);
 
-        var result = await _service.GetTooltipDataAsync(new[] { setting });
+        var result = await _service.RefreshTooltipDataAsync(setting.Id, setting);
+        result.Should().NotBeNull();
 
-        result.Should().ContainKey("nic-setting");
-        result["nic-setting"].DisplayValue.Should().Be("1");
+        result!.DisplayValue.Should().Be("1");
     }
 
     [Fact]
-    public async Task GetTooltipDataAsync_PerNetworkInterface_NoSubKeys_DisplaysNotSet()
+    public async Task RefreshTooltipDataAsync_PerNetworkInterface_NoSubKeys_DisplaysNotSet()
     {
         var regSetting = CreateRegistrySetting(
             keyPath: @"HKLM\SYSTEM\Interfaces",
@@ -249,9 +235,10 @@ public class TooltipDataServiceTests
             .Setup(r => r.GetSubKeyNames(@"HKLM\SYSTEM\Interfaces"))
             .Returns(Array.Empty<string>());
 
-        var result = await _service.GetTooltipDataAsync(new[] { setting });
+        var result = await _service.RefreshTooltipDataAsync(setting.Id, setting);
+        result.Should().NotBeNull();
 
-        result["nic-empty"].DisplayValue.Should().BeEmpty();
+        result!.DisplayValue.Should().BeEmpty();
     }
 
     [Fact]
@@ -277,32 +264,6 @@ public class TooltipDataServiceTests
         result.Should().BeNull();
     }
 
-    // ---------------------------------------------------------------
-    // RefreshMultipleTooltipDataAsync
-    // ---------------------------------------------------------------
-
-    [Theory]
-    [InlineData(false, "Error fetching bulk tooltip data")]
-    [InlineData(true, "Error refreshing multiple tooltips")]
-    public async Task BulkReads_KeepCompletedResultsAndReportEnumerationFailures(bool refresh, string message)
-    {
-        var registry = CreateRegistrySetting();
-        var setting = CreateSetting("completed", registrySettings: [registry]);
-        _mockRegistry.Setup(r => r.GetValue(registry.KeyPath, registry.ValueName!)).Returns(7);
-        IEnumerable<SettingDefinition> Enumerate()
-        {
-            yield return setting;
-            throw new InvalidOperationException("Enumeration failed");
-        }
-
-        var results = refresh
-            ? await _service.RefreshMultipleTooltipDataAsync(Enumerate())
-            : await _service.GetTooltipDataAsync(Enumerate());
-
-        results.Should().ContainSingle();
-        results[setting.Id].DisplayValue.Should().Be("7");
-        _mockLog.Verify(l => l.LogWarning($"[TooltipDataService] {message}: Enumeration failed"), Times.Once);
-    }
 
     [Fact]
     public async Task TooltipMetadata_IsASnapshotWithItsOriginalDefinition()
@@ -337,30 +298,11 @@ public class TooltipDataServiceTests
         result.CurrentPowerValues[power].Should().Be((10, 20));
     }
 
-    [Fact]
-    public async Task RefreshMultipleTooltipDataAsync_SkipsSettingsWithNoOperations()
-    {
-        var regSetting = CreateRegistrySetting();
-        var s1 = CreateSetting("has-ops", registrySettings: new[] { regSetting });
-        var s2 = CreateSetting("no-ops");
-
-        _mockRegistry
-            .Setup(r => r.GetValue(regSetting.KeyPath, regSetting.ValueName!))
-            .Returns(5);
-
-        var result = await _service.RefreshMultipleTooltipDataAsync(new[] { s1, s2 });
-
-        result.Should().HaveCount(1);
-        result.Should().ContainKey("has-ops");
-        result.Should().NotContainKey("no-ops");
-    }
-
-    // ---------------------------------------------------------------
     // IndividualRegistryValues tracking
     // ---------------------------------------------------------------
 
     [Fact]
-    public async Task GetTooltipDataAsync_MultipleRegistrySettings_TracksIndividualValues()
+    public async Task RefreshTooltipDataAsync_MultipleRegistrySettings_TracksIndividualValues()
     {
         var reg1 = CreateRegistrySetting(keyPath: @"HKLM\SOFTWARE\A", valueName: "Val1");
         var reg2 = CreateRegistrySetting(keyPath: @"HKLM\SOFTWARE\B", valueName: "Val2");
@@ -369,9 +311,10 @@ public class TooltipDataServiceTests
         _mockRegistry.Setup(r => r.GetValue(@"HKLM\SOFTWARE\A", "Val1")).Returns(100);
         _mockRegistry.Setup(r => r.GetValue(@"HKLM\SOFTWARE\B", "Val2")).Returns(200);
 
-        var result = await _service.GetTooltipDataAsync(new[] { setting });
+        var result = await _service.RefreshTooltipDataAsync(setting.Id, setting);
+        result.Should().NotBeNull();
 
-        var data = result["multi-reg"];
+        var data = result!;
         data.IndividualRegistryValues.Should().HaveCount(2);
         data.IndividualRegistryValues[reg1].Should().Be("100");
         data.IndividualRegistryValues[reg2].Should().Be("200");

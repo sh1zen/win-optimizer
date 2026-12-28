@@ -39,17 +39,9 @@ public partial class WimStep2XmlViewModel : ObservableObject
     {
         _mediaRevision++;
         IsXmlAdded = false;
-        SelectedXmlPath = string.Empty;
-        XmlStatus = _localizationService.GetString("WIMUtil_Status_NoXmlAdded");
         GenerateWinOptimizerXmlCard.IsComplete = SelectXmlCard.IsComplete = false;
         GenerateWinOptimizerXmlCard.HasFailed = SelectXmlCard.HasFailed = false;
     }
-
-    [ObservableProperty]
-    public partial string SelectedXmlPath { get; set; }
-
-    [ObservableProperty]
-    public partial string XmlStatus { get; set; }
 
     [ObservableProperty]
     public partial bool IsXmlAdded { get; set; }
@@ -77,9 +69,6 @@ public partial class WimStep2XmlViewModel : ObservableObject
         _filePickerService = filePickerService;
         _logService = logService;
         _resourceService = resourceService;
-
-        SelectedXmlPath = string.Empty;
-        XmlStatus = _localizationService.GetString("WIMUtil_Status_NoXmlAdded");
 
         CreateActionCards();
     }
@@ -147,24 +136,20 @@ public partial class WimStep2XmlViewModel : ObservableObject
                 if (!continueAnyway) return;
             }
 
-            XmlStatus = _localizationService.GetString("WIMUtil_Status_XmlGenerating");
             var outputPath = _fileSystemService.CombinePath(workingDirectory, "autounattend.xml");
             if (revision != _mediaRevision) return;
             MediaContentChanging?.Invoke(workingDirectory);
-            var generatedPath = await _xmlGeneratorService.GenerateFromCurrentSelectionsAsync(outputPath);
+            await _xmlGeneratorService.GenerateFromCurrentSelectionsAsync(outputPath);
 
             if (revision != _mediaRevision) return;
 
-            SelectedXmlPath = generatedPath;
             IsXmlAdded = true;
-            XmlStatus = _localizationService.GetString("WIMUtil_Status_XmlGenSuccess");
             ClearOtherXmlCardCompletions("generate");
             GenerateWinOptimizerXmlCard.IsComplete = true;
         }
         catch (Exception ex)
         {
             _logService.LogError($"Error generating XML: {ex.Message}", ex);
-            XmlStatus = string.Format(_localizationService.GetString("WIMUtil_Status_XmlGenFailed"), ex.Message);
             GenerateWinOptimizerXmlCard.HasFailed = true;
             await _dialogService.ShowErrorAsync(
                 string.Format(_localizationService.GetString("WIMUtil_Msg_XmlGenError"), ex.Message),
@@ -195,23 +180,19 @@ public partial class WimStep2XmlViewModel : ObservableObject
                 _localizationService.GetString("WIMUtil_FileDialog_SelectXml"));
             if (string.IsNullOrEmpty(selectedPath)) return;
 
-            XmlStatus = _localizationService.GetString("WIMUtil_Status_XmlAdding");
             if (revision != _mediaRevision) return;
             MediaContentChanging?.Invoke(workingDirectory);
             var addSuccess = await _wimCustomizationService.AddXmlToImageAsync(selectedPath, workingDirectory);
             if (revision != _mediaRevision) return;
             if (addSuccess)
             {
-                SelectedXmlPath = selectedPath;
                 IsXmlAdded = true;
-                XmlStatus = _localizationService.GetString("WIMUtil_Status_XmlSelectSuccess");
                 ClearOtherXmlCardCompletions("select");
                 SelectXmlCard.IsComplete = true;
             }
             else
             {
                 SelectXmlCard.HasFailed = true;
-                XmlStatus = _localizationService.GetString("WIMUtil_Status_XmlValidAddFailed");
                 await _dialogService.ShowErrorAsync(
                     _localizationService.GetString("WIMUtil_Msg_XmlValidAddFailed"),
                     _localizationService.GetString("Dialog_Error") ?? "Error");
@@ -221,7 +202,6 @@ public partial class WimStep2XmlViewModel : ObservableObject
         {
             if (revision != _mediaRevision) return;
             SelectXmlCard.HasFailed = true;
-            XmlStatus = _localizationService.GetString("WIMUtil_Status_XmlInvalid");
             await _dialogService.ShowErrorAsync(
                 _localizationService.GetString("WIMUtil_Msg_XmlInvalidError"),
                 _localizationService.GetString("Dialog_Error") ?? "Error");
@@ -229,7 +209,6 @@ public partial class WimStep2XmlViewModel : ObservableObject
         catch (Exception ex)
         {
             _logService.LogError($"Error selecting XML: {ex.Message}", ex);
-            XmlStatus = string.Format(_localizationService.GetString("WIMUtil_Status_ErrorPrefix"), ex.Message);
             SelectXmlCard.HasFailed = true;
             await _dialogService.ShowErrorAsync(
                 string.Format(_localizationService.GetString("WIMUtil_Msg_XmlSelectError"), ex.Message),

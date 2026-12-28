@@ -182,32 +182,6 @@ public class ConfigReviewServiceTests : IDisposable
     }
 
     [Fact]
-    public void SetBuilderTarget_WhenInBuilderMode_SwitchesTargetAndRaisesModeChanged()
-    {
-        var service = CreateService();
-        service.EnterBuilderMode(BuilderTarget.Config);
-        var raised = false;
-        service.ModeChanged += (_, _) => raised = true;
-
-        service.SetBuilderTarget(BuilderTarget.Autounattend);
-
-        service.CurrentBuilderTarget.Should().Be(BuilderTarget.Autounattend);
-        service.CurrentMode.Should().Be(WinOptimizerMode.Builder);
-        raised.Should().BeTrue();
-    }
-
-    [Fact]
-    public void SetBuilderTarget_WhenNotInBuilderMode_IsIgnored()
-    {
-        var service = CreateService();
-
-        service.SetBuilderTarget(BuilderTarget.Autounattend);
-
-        service.CurrentMode.Should().Be(WinOptimizerMode.Normal);
-        service.CurrentBuilderTarget.Should().Be(BuilderTarget.Config);
-    }
-
-    [Fact]
     public async Task EnterReviewModeAsync_CountsConfigItemsAndSoftwareAppsBadge()
     {
         var config = new UnifiedConfigurationFile

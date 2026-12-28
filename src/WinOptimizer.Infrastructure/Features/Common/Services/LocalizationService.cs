@@ -12,8 +12,8 @@ namespace WinOptimizer.Infrastructure.Features.Common.Services;
 public class LocalizationService : ILocalizationService
 {
     private CultureInfo _currentCulture;
-    private volatile Dictionary<string, string> _currentStrings;
-    private volatile Dictionary<string, string> _fallbackStrings;
+    private volatile Lazy<Dictionary<string, string>> _currentStrings;
+    private readonly Lazy<Dictionary<string, string>> _fallbackStrings;
     private readonly string _localizationPath;
     private readonly IFileSystemService _fileSystemService;
     private string _currentLanguageCode;
@@ -27,9 +27,11 @@ public class LocalizationService : ILocalizationService
         _localizationPath = _fileSystemService.CombinePath(baseDir, "Localization");
 
         _currentCulture = CultureInfo.CurrentUICulture;
-        _fallbackStrings = LoadLanguageFile("en");
-        _currentLanguageCode = ResolveLanguageCode(_currentCulture);
-        _currentStrings = LoadLanguageFile(_currentLanguageCode);
+        _fallbackStrings = new(() => LoadLanguageFile("en"));
+        var initialCode = ResolveLanguageCode(_currentCulture);
+        _currentLanguageCode = initialCode;
+        // The shell selects the saved language before it requests its first string.
+        _currentStrings = initialCode == "en" ? _fallbackStrings : new(() => LoadLanguageFile(initialCode));
     }
 
     public string CurrentLanguage => _currentLanguageCode;
@@ -38,12 +40,14 @@ public class LocalizationService : ILocalizationService
 
     public string GetString(string key)
     {
-        if (_currentStrings.TryGetValue(key, out var value) && !string.IsNullOrEmpty(value))
+        var current = _currentStrings;
+        if (current.Value.TryGetValue(key, out var value) && !string.IsNullOrEmpty(value))
         {
             return value;
         }
 
-        if (_fallbackStrings.TryGetValue(key, out var fallbackValue) && !string.IsNullOrEmpty(fallbackValue))
+        if (current != _fallbackStrings && _fallbackStrings.Value.TryGetValue(key, out var fallbackValue) &&
+            !string.IsNullOrEmpty(fallbackValue))
         {
             return fallbackValue;
         }
@@ -72,7 +76,16 @@ public class LocalizationService : ILocalizationService
             _currentCulture = culture;
             _currentLanguageCode = languageCode;
 
-            _currentStrings = LoadLanguageFile(languageCode);
+            // Share the first English read. Explicit later selections must still reload the file.
+            if (languageCode == "en" && !_fallbackStrings.IsValueCreated)
+            {
+                _ = _fallbackStrings.Value;
+                _currentStrings = _fallbackStrings;
+            }
+            else
+            {
+                _currentStrings = new(LoadLanguageFile(languageCode));
+            }
 
             // Only update the UI culture for resource-loading purposes.
             // Deliberately do NOT change CultureInfo.CurrentCulture — keeping it at
@@ -94,7 +107,7 @@ public class LocalizationService : ILocalizationService
 
     private string ResolveLanguageCode(CultureInfo culture)
     {
-        var availableLanguages = GetAvailableLanguageCodes().ToList();
+        var availableLanguages = GetAvailableLanguageCodes();
 
         if (availableLanguages.Contains(culture.Name))
             return culture.Name;
@@ -108,7 +121,7 @@ public class LocalizationService : ILocalizationService
         return "en";
     }
 
-    private IEnumerable<string> GetAvailableLanguageCodes()
+    private IReadOnlyList<string> GetAvailableLanguageCodes()
     {
         try
         {
@@ -142,7 +155,7 @@ public class LocalizationService : ILocalizationService
     {
         try
         {
-            var codes = GetAvailableLanguageCodes().ToList();
+            var codes = GetAvailableLanguageCodes();
 
             var options = new List<LanguageOption>();
             foreach (var code in codes)
@@ -196,7 +209,7 @@ public class LocalizationService : ILocalizationService
         var translations = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         foreach (var code in GetAvailableLanguageCodes())
         {
-            var strings = code == "en" ? _fallbackStrings : LoadLanguageFile(code);
+            var strings = code == "en" ? _fallbackStrings.Value : LoadLanguageFile(code);
             foreach (var key in keys)
             {
                 if (!strings.TryGetValue(key, out var value) || string.IsNullOrWhiteSpace(value)) continue;

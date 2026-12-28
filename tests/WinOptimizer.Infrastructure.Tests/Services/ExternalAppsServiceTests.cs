@@ -33,7 +33,7 @@ public class ExternalAppsServiceTests
         _installedPrograms.Object);
 
     [Fact]
-    public async Task GetAppsAsync_IncludesPoeditAndOtherUncataloguedProgramsWithoutDuplicatingCatalogueMatches()
+    public async Task ReadInventoryAsync_IncludesPoeditAndOtherUncataloguedProgramsWithoutDuplicatingCatalogueMatches()
     {
         var root = WindowsInstalledProgramSource.Roots[0];
         _installedPrograms.Setup(source => source.ReadAsync()).ReturnsAsync(new InstalledProgram[]
@@ -49,7 +49,7 @@ public class ExternalAppsServiceTests
             new(root + @"\Unnamed", "", "uninstall.exe"),
         });
 
-        var apps = (await CreateSut().GetAppsAsync()).ToList();
+        var apps = (await CreateSut().ReadInventoryAsync()).Applications;
 
         var poedit = Assert.Single(apps, item => item.Name == "Poedit");
         Assert.Equal(root + @"\Poedit_is1", poedit.RegistryUninstallKeyPath);
@@ -64,7 +64,7 @@ public class ExternalAppsServiceTests
     }
 
     [Fact]
-    public async Task GetAppsAsync_RereadsRegistrationsAndKeepsStableIdsAcrossProductUpdates()
+    public async Task ReadInventoryAsync_RereadsRegistrationsAndKeepsStableIdsAcrossProductUpdates()
     {
         var program = new InstalledProgram(WindowsInstalledProgramSource.Roots[2] + @"\Vendor", "Vendor 1.0", "remove.exe");
         _installedPrograms.SetupSequence(source => source.ReadAsync())
@@ -72,11 +72,11 @@ public class ExternalAppsServiceTests
             .ReturnsAsync(new[] { program with { Name = "Vendor 2.0" } })
             .ReturnsAsync(Array.Empty<InstalledProgram>());
         var service = CreateSut();
-        var before = Assert.Single(await service.GetAppsAsync(), item => item.RegistryUninstallKeyPath != null);
-        var updated = Assert.Single(await service.GetAppsAsync(), item => item.RegistryUninstallKeyPath != null);
+        var before = Assert.Single((await service.ReadInventoryAsync()).Applications, item => item.RegistryUninstallKeyPath != null);
+        var updated = Assert.Single((await service.ReadInventoryAsync()).Applications, item => item.RegistryUninstallKeyPath != null);
         Assert.Equal(before.Id, updated.Id);
         Assert.NotEqual(before.Name, updated.Name);
-        Assert.DoesNotContain(await service.GetAppsAsync(), item => item.Id == before.Id);
+        Assert.DoesNotContain((await service.ReadInventoryAsync()).Applications, item => item.Id == before.Id);
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public class ExternalAppsServiceTests
         metadata.Setup(source => source.ReadAsync(It.IsAny<IReadOnlyList<ItemDefinition>>()))
             .ReturnsAsync(new Dictionary<string, AppMetadata>());
         var discovery = new AppStatusDiscoveryService(_logService.Object, _winGetBootstrapper.Object,
-            Mock.Of<IWinGetDetectionService>(), Mock.Of<IChocolateyService>(), _installedPrograms.Object,
+            Mock.Of<IWinGetDetectionService>(), Mock.Of<IChocolateyService>(),
             Mock.Of<IAppxPackageSource>(), Mock.Of<IWindowsComponentStatusSource>(), metadata.Object, Mock.Of<IInteractiveUserService>());
         var service = CreateSut(discovery);
 

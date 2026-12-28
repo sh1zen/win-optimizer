@@ -7,7 +7,6 @@ namespace WinOptimizer.Core.Features.Common.Interfaces;
 public interface IComboBoxSetupService
 {
     Task<ComboBoxSetupResult> SetupComboBoxOptionsAsync(SettingDefinition setting, object? currentValue);
-    Task<int> ResolveIndexFromRawValuesAsync(SettingDefinition setting, Dictionary<string, object?> rawValues);
 }
 
 public class ComboBoxSetupResult

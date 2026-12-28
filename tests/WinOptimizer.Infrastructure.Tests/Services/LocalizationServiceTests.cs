@@ -94,6 +94,31 @@ public class LocalizationServiceTests
     // ── SetLanguage ──
 
     [Fact]
+    public void SavedLanguageLoadsOnceAndExplicitReselectionReloadsEnglish()
+    {
+        var previousUiCulture = CultureInfo.CurrentUICulture;
+        var previousDefaultCulture = CultureInfo.DefaultThreadCurrentCulture;
+        try
+        {
+            _mockFileSystem.Setup(f => f.FileExists(It.IsAny<string>())).Returns(true);
+            _mockFileSystem.SetupSequence(f => f.ReadAllText(It.IsAny<string>()))
+                .Returns("{\"Greeting\":\"Hello\"}").Returns("{\"Greeting\":\"Welcome\"}");
+            var service = new LocalizationService(_mockFileSystem.Object);
+            Assert.True(service.SetLanguage("en"));
+            Assert.Equal("Hello", service.GetString("Greeting"));
+            Assert.Equal("[Missing]", service.GetString("Missing"));
+            _mockFileSystem.Verify(f => f.ReadAllText(It.IsAny<string>()), Times.Once);
+            Assert.True(service.SetLanguage("en"));
+            Assert.Equal("Welcome", service.GetString("Greeting"));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousUiCulture;
+            CultureInfo.DefaultThreadCurrentCulture = previousDefaultCulture;
+        }
+    }
+
+    [Fact]
     public void ReadTranslations_UsesEveryInstalledLanguageAndPreservesTheCurrentLanguage()
     {
         var files = new Dictionary<string, string>

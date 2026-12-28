@@ -16,8 +16,8 @@ only the files it installed.
 
 ## Use the app
 
-The startup screen shows initialization progress. The app then restores your
-language, theme, window position, sidebar, and app-list layout.
+The app applies your saved language and theme before it shows the main window.
+It also restores the window position, sidebar, and app-list layout.
 
 **Dashboard** opens at startup. It shows your PC and Windows details, graphics
 driver versions, CPU core count and maximum clock, live CPU and memory usage,
@@ -26,10 +26,17 @@ drive capacity each time you open it. Select **Refresh** to read the full device
 summary again, or **Copy** to copy the available device information. Choose a
 quick action to open its tool.
 
-Use **Search the program** in the title bar to find pages, tools and settings
-by name or description in any available language. Results appear in the interface
-language over the current page. Select a result or press **Enter** from the search
-field to open the first result. Press **Esc** or select **Close** to return to the page.
+Use **Search pages, tools and settings** in the title bar to find a page,
+an **Optimize** or **Customize** setting, or a **Control** tool. Type in any
+installed language. All words must occur in the same title, description or
+keyword. You can omit accents and ignore capitalization.
+
+The list shows up to 12 results in your display language. Title matches come
+first. Press **Down Arrow** to move to the first result. Press **Enter** in
+the search field to open it directly. Press **Esc** or select **Close** to
+return to the current page.
+
+### Apply changes from the sidebar
 
 1. Select a section in the sidebar.
 2. Select a tool on the overview page.
@@ -38,8 +45,6 @@ field to open the first result. Press **Esc** or select **Close** to return to t
 5. Confirm the operation.
 6. Follow progress on the page or open the task icon in the title bar.
 
-Use **Search the program** to find **Optimize** and **Customize** settings and
-**Control** tools.
 Select **ⓘ** or press **Ctrl+D** to examine registry values, scripts, and
 dependencies for a setting. Select **Close**, or press **Esc** or **Ctrl+D** to
 close the details.

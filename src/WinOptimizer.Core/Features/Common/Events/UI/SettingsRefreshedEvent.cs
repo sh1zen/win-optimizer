@@ -1,9 +1,8 @@
 namespace WinOptimizer.Core.Features.Common.Events.UI;
 
 /// <summary>
-/// Domain event published when a section's settings have been reloaded
-/// (e.g. after a filter change or language change).
-/// Pages subscribe to re-apply view-level state such as badge visibility.
+/// Notifies section views when settings, language or application mode change.
+/// Views refresh their filters and badges.
 /// </summary>
 public class SettingsRefreshedEvent : IDomainEvent
 {

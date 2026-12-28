@@ -114,7 +114,7 @@ public sealed class OptimizationToolsServiceTests
         var service = Create();
         foreach (var feature in Enum.GetValues<WindowsFeatureOptimization>())
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(() => service.ApplyFeatureAsync(feature));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.SetFeatureAsync(feature, true));
             await Assert.ThrowsAsync<InvalidOperationException>(() => service.SetFeatureAsync(feature, false));
         }
         _settings.VerifyNoOtherCalls();
@@ -125,7 +125,7 @@ public sealed class OptimizationToolsServiceTests
     public async Task DisablesOnlyInstalledOptionalServicesUsingTheirExistingSelectionControls()
     {
         _registry.Setup(registry => registry.KeyExists(It.Is<string>(path => path.EndsWith("\\Fax")))).Returns(true);
-        await Create().ApplyFeatureAsync(WindowsFeatureOptimization.OptionalServices);
+        await Create().SetFeatureAsync(WindowsFeatureOptimization.OptionalServices, true);
         _settings.Verify(settings => settings.ApplySettingAsync(It.Is<ApplySettingRequest>(request =>
             request.SettingId == "gaming-fax-service" && Equals(request.Value, 0) && !request.Enable)), Times.Once);
         _settings.Verify(settings => settings.ApplySettingAsync(It.IsAny<ApplySettingRequest>()), Times.Once);
@@ -135,7 +135,7 @@ public sealed class OptimizationToolsServiceTests
     [Fact]
     public async Task AbsentOptionalServicesCannotCreatePhantomRegistrations()
     {
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Create().ApplyFeatureAsync(WindowsFeatureOptimization.OptionalServices));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Create().SetFeatureAsync(WindowsFeatureOptimization.OptionalServices, true));
         _settings.VerifyNoOtherCalls();
     }
 
@@ -143,11 +143,11 @@ public sealed class OptimizationToolsServiceTests
     public async Task PreflightsEveryTargetAndStopsWhenAnExistingSettingReportsFailure()
     {
         _catalog.Setup(catalog => catalog.GetById("gaming-telemetry-service")).Returns((SettingDefinition?)null);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Create().ApplyFeatureAsync(WindowsFeatureOptimization.Telemetry));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Create().SetFeatureAsync(WindowsFeatureOptimization.Telemetry, true));
         _settings.VerifyNoOtherCalls();
         _settings.Setup(settings => settings.ApplySettingAsync(It.Is<ApplySettingRequest>(request => request.SettingId == "privacy-advertising-id")))
             .ReturnsAsync(OperationResult.Failed("Access denied"));
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Create().ApplyFeatureAsync(WindowsFeatureOptimization.Advertising));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Create().SetFeatureAsync(WindowsFeatureOptimization.Advertising, true));
         Assert.Contains("Access denied", error.Message);
         _settings.Verify(settings => settings.ApplySettingAsync(It.IsAny<ApplySettingRequest>()), Times.Once);
     }
@@ -161,7 +161,7 @@ public sealed class OptimizationToolsServiceTests
         _deployment.SetupSequence(deployment => deployment.GetPackagesAsync(InteractiveSid, default))
             .ReturnsAsync(packages).ReturnsAsync([packages[1]]).ReturnsAsync(packages);
         var service = Create();
-        await service.ApplyFeatureAsync(WindowsFeatureOptimization.Copilot);
+        await service.SetFeatureAsync(WindowsFeatureOptimization.Copilot, true);
         _settings.Verify(settings => settings.ApplySettingAsync(It.IsAny<ApplySettingRequest>()), Times.Exactly(5));
         _deployment.Verify(deployment => deployment.RemovePackageAsync(microsoftPackage,
             InteractiveSid, It.IsAny<Action<int>>(), default), Times.Once);
@@ -169,7 +169,7 @@ public sealed class OptimizationToolsServiceTests
             InteractiveSid, It.IsAny<Action<int>>(), default), Times.Never);
         _deployment.Setup(deployment => deployment.RemovePackageAsync(microsoftPackage,
             InteractiveSid, It.IsAny<Action<int>>(), default)).ThrowsAsync(new IOException("Package is in use"));
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => service.ApplyFeatureAsync(WindowsFeatureOptimization.Copilot));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => service.SetFeatureAsync(WindowsFeatureOptimization.Copilot, true));
         Assert.Contains("policies were applied", error.Message); Assert.Contains("Package is in use", error.Message);
     }
 
@@ -177,10 +177,10 @@ public sealed class OptimizationToolsServiceTests
     public async Task RejectsUnsupportedCopilotAndInvalidUserIdentityBeforeChangingPolicies()
     {
         _windows.Setup(windows => windows.IsWindows11()).Returns(false);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Create().ApplyFeatureAsync(WindowsFeatureOptimization.Copilot));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Create().SetFeatureAsync(WindowsFeatureOptimization.Copilot, true));
         _windows.Setup(windows => windows.IsWindows11()).Returns(true);
         _deployment.SetupGet(deployment => deployment.InteractiveAccountSid).Throws(new IOException("Account unavailable"));
-        await Assert.ThrowsAsync<IOException>(() => Create().ApplyFeatureAsync(WindowsFeatureOptimization.Copilot));
+        await Assert.ThrowsAsync<IOException>(() => Create().SetFeatureAsync(WindowsFeatureOptimization.Copilot, true));
         _settings.VerifyNoOtherCalls(); _scripts.VerifyNoOtherCalls();
     }
 

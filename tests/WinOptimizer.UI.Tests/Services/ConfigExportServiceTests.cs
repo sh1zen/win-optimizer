@@ -2,7 +2,6 @@ using WinOptimizer.Application.Configuration;
 using FluentAssertions;
 using Microsoft.UI.Xaml;
 using Moq;
-using WinOptimizer.Core.Features.AdvancedTools.Interfaces;
 using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
@@ -32,7 +31,6 @@ public class ConfigExportServiceTests
     private readonly Mock<IDispatcherService> _mockDispatcher = new();
     private readonly Mock<IThemeService> _mockThemeService = new();
     private readonly Mock<IApplicationModeService> _mockApplicationModeService = new();
-    private readonly Mock<IAutounattendXmlGeneratorService> _mockAutounattendGenerator = new();
     private readonly Mock<IPowerPlanComboBoxService> _powerPlans = new();
 
     public ConfigExportServiceTests()
@@ -68,7 +66,7 @@ public class ConfigExportServiceTests
             _mockFileSystemService.Object,
             new FilePickerService(_mockMainWindowProvider.Object),
             _mockApplicationModeService.Object,
-            _mockAutounattendGenerator.Object, _powerPlans.Object);
+            _powerPlans.Object);
     }
 
     [Fact]

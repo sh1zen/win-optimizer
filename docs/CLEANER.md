@@ -47,7 +47,7 @@ Cleaner protects locked files and files that an app uses after the scan starts.
 The results show the reason and prevent selection. Close the app that uses
 the file. Then scan again.
 
-## Read results and restore a backup
+## Read results and check recovery options
 
 The cleanup report keeps the scan layout. Select a category on the left to
 see its totals on the right. The totals show how many items Cleaner found,
@@ -70,9 +70,14 @@ MB, or GB.
 Open **View details** during the scan. Keep the dialog open to read notices
 when the scan finishes. Use the cleanup task's details for diagnostic output.
 
-Cleaner enables file and registry-value backups by default. Use **Settings**
-to restore a backup. The restore keeps current data if there is a conflict.
-See also [TimeMachine recovery](CONFIGURATION-RECOVERY.md#driver-package-and-cleanup-recovery).
+Cleaner backs up eligible files and registry values by default. Check the
+backup status in the confirmation dialog before you clean.
+
+Use [TimeMachine](CONFIGURATION-RECOVERY.md#driver-package-and-cleanup-recovery)
+to restore supported registry values. File deletion records contain only
+path information. The app has no screen for restoring a complete Cleaner
+backup. The recovery API can list backups and restore missing items. It
+preserves current data if there is a conflict.
 
 ## Defragment the registry
 

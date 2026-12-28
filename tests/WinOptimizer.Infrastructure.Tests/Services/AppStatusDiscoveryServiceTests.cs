@@ -14,7 +14,7 @@ public class AppStatusDiscoveryServiceTests
     private readonly Mock<IWinGetBootstrapper> _mockWinGetBootstrapper = new();
     private readonly Mock<IWinGetDetectionService> _mockWinGetDetection = new();
     private readonly Mock<IChocolateyService> _mockChocolatey = new();
-    private readonly Mock<IInstalledProgramSource> _installedPrograms = new();
+    private static readonly AppRegistrySnapshot EmptyRegistry = AppStatusDiscoveryService.BuildRegistrySnapshot([]);
     private readonly Mock<IAppxPackageSource> _mockAppxPackageSource = new();
     private readonly Mock<IWindowsComponentStatusSource> _mockComponents = new();
     private readonly Mock<IAppMetadataSource> _mockMetadata = new();
@@ -22,7 +22,6 @@ public class AppStatusDiscoveryServiceTests
 
     public AppStatusDiscoveryServiceTests()
     {
-        _installedPrograms.Setup(source => source.ReadAsync()).ReturnsAsync(Array.Empty<InstalledProgram>());
         _mockMetadata.Setup(source => source.ReadAsync(It.IsAny<IReadOnlyList<ItemDefinition>>()))
             .ReturnsAsync(new Dictionary<string, AppMetadata>());
         _mockComponents.Setup(s => s.GetStatusAsync(It.IsAny<IReadOnlyList<string>>(), It.IsAny<IReadOnlyList<string>>()))
@@ -37,7 +36,6 @@ public class AppStatusDiscoveryServiceTests
             _mockWinGetBootstrapper.Object,
             _mockWinGetDetection.Object,
             _mockChocolatey.Object,
-            _installedPrograms.Object,
             _mockAppxPackageSource.Object,
             _mockComponents.Object,
             _mockMetadata.Object,
@@ -80,7 +78,7 @@ public class AppStatusDiscoveryServiceTests
         var windowsApp = CreateAppxDefinition("windows", "Absent.App") with { WinGetPackageId = ["Shared.App"] };
         var externalApp = CreateExternalAppDefinition("external", "External", winGetPackageIds: ["Shared.App"]);
         var windows = _service.GetInstallationStatusBatchAsync([windowsApp]);
-        var external = _service.GetExternalAppsInstallationStatusAsync([externalApp]);
+        var external = _service.GetExternalAppsInstallationStatusAsync([externalApp], EmptyRegistry);
         try
         {
             Assert.False(windows.IsCompleted);
@@ -101,7 +99,7 @@ public class AppStatusDiscoveryServiceTests
             .Returns(inventory.Task);
         var app = CreateAppxDefinition("shared", "Shared.App");
         var windows = _service.GetInstallationStatusBatchAsync([app]);
-        var external = _service.GetExternalAppsInstallationStatusAsync([app]);
+        var external = _service.GetExternalAppsInstallationStatusAsync([app], EmptyRegistry);
         try
         {
             Assert.False(windows.IsCompleted);
@@ -157,7 +155,7 @@ public class AppStatusDiscoveryServiceTests
             .ReturnsAsync(new HashSet<string> { "Shared.App" });
         var app = CreateAppxDefinition("appx", "Shared.App");
         var both = CreateAppxDefinition("both", "Shared.App") with { ChocoPackageId = "tool" };
-        var pending = _service.GetExternalAppsInstallationStatusAsync([app, both]);
+        var pending = _service.GetExternalAppsInstallationStatusAsync([app, both], EmptyRegistry);
         try
         {
             Assert.False(pending.IsCompleted);
@@ -198,14 +196,14 @@ public class AppStatusDiscoveryServiceTests
             .Returns(oldInventory.Task).Returns(freshInventory.Task);
         var oldApp = CreateExternalAppDefinition("old", "Old", winGetPackageIds: ["Old.App"]);
         var freshApp = CreateExternalAppDefinition("fresh", "Fresh", winGetPackageIds: ["Fresh.App"]);
-        var oldScan = _service.GetExternalAppsInstallationStatusAsync([oldApp]);
+        var oldScan = _service.GetExternalAppsInstallationStatusAsync([oldApp], EmptyRegistry);
         _service.InvalidateCache();
-        var freshScan = _service.GetExternalAppsInstallationStatusAsync([freshApp]);
+        var freshScan = _service.GetExternalAppsInstallationStatusAsync([freshApp], EmptyRegistry);
         freshInventory.SetResult(new HashSet<string> { "Fresh.App" });
         Assert.True((await freshScan)[freshApp.Id]);
         oldInventory.SetResult(new HashSet<string> { "Old.App" });
         Assert.True((await oldScan)[oldApp.Id]);
-        Assert.True((await _service.GetExternalAppsInstallationStatusAsync([freshApp]))[freshApp.Id]);
+        Assert.True((await _service.GetExternalAppsInstallationStatusAsync([freshApp], EmptyRegistry))[freshApp.Id]);
         _mockWinGetDetection.Verify(service => service.GetInstalledPackageIdsAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
@@ -216,41 +214,37 @@ public class AppStatusDiscoveryServiceTests
         _mockWinGetDetection.Setup(service => service.GetInstalledPackageIdsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new HashSet<string> { "Retry.App" });
         var app = CreateExternalAppDefinition("retry", "Retry", winGetPackageIds: ["Retry.App"]);
-        Assert.DoesNotContain(app.Id, await _service.GetExternalAppsInstallationStatusAsync([app]));
-        Assert.True((await _service.GetExternalAppsInstallationStatusAsync([app]))[app.Id]);
+        Assert.DoesNotContain(app.Id, await _service.GetExternalAppsInstallationStatusAsync([app], EmptyRegistry));
+        Assert.True((await _service.GetExternalAppsInstallationStatusAsync([app], EmptyRegistry))[app.Id]);
     }
 
     [Fact]
-    public async Task RegistryOnlyInventoryStartsWhileWinGetIsPending()
+    public async Task RegistryEvidenceIsReusedWhenWinGetCompletes()
     {
         var inventory = new TaskCompletionSource<HashSet<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
         _mockWinGetBootstrapper.Setup(service => service.EnsureWinGetReadyAsync()).ReturnsAsync(true);
         _mockWinGetDetection.Setup(service => service.GetInstalledPackageIdsAsync(It.IsAny<CancellationToken>()))
             .Returns(inventory.Task);
         var program = new InstalledProgram(WindowsInstalledProgramSource.Roots[0] + @"\Tool", "Tool", null);
-        _installedPrograms.Setup(source => source.ReadAsync()).ReturnsAsync(new[] { program });
         var app = CreateExternalAppDefinition("tool", "Tool", winGetPackageIds: ["Vendor.Tool"]) with { RegistryDisplayName = "Tool" };
-        var scan = _service.GetExternalAppsInstallationStatusAsync([app, program.ToDefinition()]);
+        var scan = _service.GetExternalAppsInstallationStatusAsync([app, program.ToDefinition()], AppStatusDiscoveryService.BuildRegistrySnapshot([program]));
         try
         {
             Assert.False(scan.IsCompleted);
-            _installedPrograms.Verify(source => source.ReadAsync(), Times.Once);
         }
         finally { inventory.TrySetResult(new HashSet<string> { "Vendor.Tool" }); }
         Assert.True((await scan)[app.Id]);
         Assert.Equal(Core.Features.SoftwareApps.Enums.DetectionSource.WinGet, app.DetectedVia);
-        _installedPrograms.Verify(source => source.ReadAsync(), Times.Once);
     }
 
     [Fact]
-    public async Task ProviderMatchedAppsDoNotRequireAnUnusedRegistryInventory()
+    public async Task AppxMatchSurvivesUnavailableWinGetAndEmptyRegistry()
     {
         _mockWinGetBootstrapper.Setup(service => service.EnsureWinGetReadyAsync()).ReturnsAsync(false);
         _mockAppxPackageSource.Setup(source => source.GetInstalledPackageNamesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new HashSet<string> { "Vendor.Tool" });
         var app = CreateAppxDefinition("tool", "Vendor.Tool") with { WinGetPackageId = ["Vendor.Tool"], RegistryDisplayName = "Tool" };
-        Assert.True((await _service.GetExternalAppsInstallationStatusAsync([app]))[app.Id]);
-        _installedPrograms.Verify(source => source.ReadAsync(), Times.Never);
+        Assert.True((await _service.GetExternalAppsInstallationStatusAsync([app], EmptyRegistry))[app.Id]);
     }
 
     [Fact]
@@ -258,19 +252,17 @@ public class AppStatusDiscoveryServiceTests
     {
         var program = new InstalledProgram(WindowsInstalledProgramSource.Roots[0] + @"\Poedit_is1", "Poedit", "remove.exe");
         var item = program.ToDefinition();
-        _installedPrograms.SetupSequence(source => source.ReadAsync())
-            .ReturnsAsync(new[] { program })
-            .ReturnsAsync(new[] { program with { KeyPath = WindowsInstalledProgramSource.Roots[2] + @"\Poedit_is1" } });
-        Assert.True((await _service.GetExternalAppsInstallationStatusAsync([item]))[item.Id]);
+        Assert.True((await _service.GetExternalAppsInstallationStatusAsync([item], AppStatusDiscoveryService.BuildRegistrySnapshot([program])))[item.Id]);
         Assert.Equal(Core.Features.SoftwareApps.Enums.DetectionSource.Registry, item.DetectedVia);
-        Assert.False((await _service.GetExternalAppsInstallationStatusAsync([item]))[item.Id]);
+        var moved = program with { KeyPath = WindowsInstalledProgramSource.Roots[2] + @"\Poedit_is1" };
+        Assert.False((await _service.GetExternalAppsInstallationStatusAsync([item], AppStatusDiscoveryService.BuildRegistrySnapshot([moved])))[item.Id]);
         _mockWinGetBootstrapper.VerifyNoOtherCalls();
     }
 
     [Fact]
     public async Task RegistryFallbackUsesSharedInventoryIncludingExplicitHiddenFingerprints()
     {
-        _installedPrograms.Setup(source => source.ReadAsync()).ReturnsAsync(new InstalledProgram[]
+        var registry = AppStatusDiscoveryService.BuildRegistrySnapshot(new InstalledProgram[]
         {
             new(WindowsInstalledProgramSource.Roots[3] + @"\Visible", "Visible program", "remove.exe"),
             new(WindowsInstalledProgramSource.Roots[0] + @"\Hidden", "Hidden component", null, IsSystemComponent: true),
@@ -279,12 +271,11 @@ public class AppStatusDiscoveryServiceTests
         var hidden = new ItemDefinition { Id = "hidden", Name = "Hidden component", Description = "" };
         var explicitHidden = hidden with { Id = "explicit", RegistrySubKeyName = "Hidden" };
 
-        var result = await _service.GetExternalAppsInstallationStatusAsync([visible, hidden, explicitHidden]);
+        var result = await _service.GetExternalAppsInstallationStatusAsync([visible, hidden, explicitHidden], registry);
 
         Assert.True(result[visible.Id]);
         Assert.False(result[hidden.Id]);
         Assert.True(result[explicitHidden.Id]);
-        _installedPrograms.Verify(source => source.ReadAsync(), Times.Once);
     }
 
     private static ItemDefinition CreateAppxDefinition(string id, string appxName, string? name = null) => new()
@@ -586,7 +577,7 @@ public class AppStatusDiscoveryServiceTests
     [Fact]
     public async Task GetExternalAppsInstallationStatusAsync_EmptyDefinitions_ReturnsEmptyDictionary()
     {
-        var result = await _service.GetExternalAppsInstallationStatusAsync(Array.Empty<ItemDefinition>());
+        var result = await _service.GetExternalAppsInstallationStatusAsync(Array.Empty<ItemDefinition>(), EmptyRegistry);
 
         result.Should().NotBeNull();
         result.Should().BeEmpty();
@@ -607,7 +598,7 @@ public class AppStatusDiscoveryServiceTests
             CreateExternalAppDefinition("ext-7zip", "7-Zip", winGetPackageIds: new[] { "7zip.7zip" })
         };
 
-        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions);
+        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions, EmptyRegistry);
 
         result.Should().ContainKey("ext-7zip");
         result["ext-7zip"].Should().BeTrue();
@@ -628,7 +619,7 @@ public class AppStatusDiscoveryServiceTests
             CreateExternalAppDefinition("ext-storeapp", "Store App", msStoreId: "9NBLGGH5R558")
         };
 
-        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions);
+        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions, EmptyRegistry);
 
         result.Should().ContainKey("ext-storeapp");
         result["ext-storeapp"].Should().BeTrue();
@@ -646,7 +637,7 @@ public class AppStatusDiscoveryServiceTests
             CreateExternalAppDefinition("ext1", "App 1", winGetPackageIds: new[] { "Some.Package" })
         };
 
-        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions);
+        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions, EmptyRegistry);
 
         _mockLog.Verify(l => l.LogWarning(It.Is<string>(s => s.Contains("WinGet unavailable"))), Times.AtLeastOnce);
     }
@@ -672,7 +663,7 @@ public class AppStatusDiscoveryServiceTests
             CreateExternalAppDefinition("ext-vlc", "VLC", winGetPackageIds: new[] { "VideoLAN.VLC" }, chocoPackageId: "vlc")
         };
 
-        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions);
+        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions, EmptyRegistry);
 
         result.Should().ContainKey("ext-vlc");
         result["ext-vlc"].Should().BeTrue();
@@ -697,7 +688,7 @@ public class AppStatusDiscoveryServiceTests
             CreateExternalAppDefinition("ext1", "App 1", winGetPackageIds: new[] { "Pkg" }, chocoPackageId: "pkg")
         };
 
-        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions);
+        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions, EmptyRegistry);
 
         _mockLog.Verify(l => l.LogWarning(It.Is<string>(s => s.Contains("Chocolatey detection failed"))), Times.Once);
     }
@@ -721,7 +712,7 @@ public class AppStatusDiscoveryServiceTests
             CreateExternalAppDefinition("ext-unknown", "Unknown App")
         };
 
-        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions);
+        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions, EmptyRegistry);
 
         result.Should().ContainKey("ext-unknown");
         result["ext-unknown"].Should().BeFalse();
@@ -735,11 +726,10 @@ public class AppStatusDiscoveryServiceTests
             .ThrowsAsync(new InvalidOperationException("Critical failure"));
 
         var program = new InstalledProgram(WindowsInstalledProgramSource.Roots[0] + @"\RegistryTool", "Registry Tool", null);
-        _installedPrograms.Setup(source => source.ReadAsync()).ReturnsAsync([program]);
         var registered = program.ToDefinition();
         var app = CreateExternalAppDefinition("ext1", "App 1", winGetPackageIds: ["Pkg"]);
 
-        var result = await _service.GetExternalAppsInstallationStatusAsync([app, registered]);
+        var result = await _service.GetExternalAppsInstallationStatusAsync([app, registered], AppStatusDiscoveryService.BuildRegistrySnapshot([program]));
 
         Assert.DoesNotContain(app.Id, result);
         Assert.True(result[registered.Id]);
@@ -801,7 +791,7 @@ public class AppStatusDiscoveryServiceTests
         };
         var definitions = new List<ItemDefinition> { definition };
 
-        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions);
+        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions, EmptyRegistry);
 
         result.Should().ContainKey("ext-calc");
         result["ext-calc"].Should().BeTrue();
@@ -825,7 +815,7 @@ public class AppStatusDiscoveryServiceTests
             name: "WinOptimizerFakeTestAppXYZ123_NotAReal_App");
         var definitions = new List<ItemDefinition> { definition };
 
-        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions);
+        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions, EmptyRegistry);
 
         result.Should().ContainKey("ext-fake");
         result["ext-fake"].Should().BeFalse();
@@ -851,7 +841,7 @@ public class AppStatusDiscoveryServiceTests
         };
         var definitions = new List<ItemDefinition> { definition };
 
-        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions);
+        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions, EmptyRegistry);
 
         result["ext-fake"].Should().BeTrue();
         // Should be detected via WinGet (higher priority), not AppX
@@ -876,7 +866,7 @@ public class AppStatusDiscoveryServiceTests
             detectionPaths: new[] { tempDir });
         var definitions = new List<ItemDefinition> { definition };
 
-        await _service.GetExternalAppsInstallationStatusAsync(definitions);
+        await _service.GetExternalAppsInstallationStatusAsync(definitions, EmptyRegistry);
 
         definition.DetectedVia.Should().Be(Core.Features.SoftwareApps.Enums.DetectionSource.FileSystem);
     }
@@ -900,7 +890,7 @@ public class AppStatusDiscoveryServiceTests
                 detectionPaths: new[] { @"C:\NonExistent\Path\That\Does\Not\Exist" })
         };
 
-        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions);
+        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions, EmptyRegistry);
 
         result.Should().ContainKey("ext-portable");
         result["ext-portable"].Should().BeFalse();
@@ -922,7 +912,7 @@ public class AppStatusDiscoveryServiceTests
             detectionPaths: new[] { tempDir });
         var definitions = new List<ItemDefinition> { definition };
 
-        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions);
+        var result = await _service.GetExternalAppsInstallationStatusAsync(definitions, EmptyRegistry);
 
         result["ext-portable"].Should().BeTrue();
         // Should be detected via WinGet, not FileSystem (WinGet has higher priority)

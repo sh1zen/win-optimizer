@@ -8,13 +8,10 @@ public interface ISystemMonitorStartupService
     Task<OperationResult> ApplyAsync(SystemMonitorOptions options);
 }
 
-/// <summary>Identifies automatic launches consistently across scheduling and single-instance activation.</summary>
+/// <summary>Defines the SysMonitor logon argument and startup preference.</summary>
 public static class SystemMonitorLaunch
 {
     public const string Argument = "--sysmonitor-startup";
-
-    public static bool IsAutomatic(IEnumerable<string> arguments) =>
-        arguments.Contains(Argument, StringComparer.OrdinalIgnoreCase);
 
     public static bool ShouldStart(SystemMonitorOptions options) => options.Enabled && options.StartWithWindows;
 }

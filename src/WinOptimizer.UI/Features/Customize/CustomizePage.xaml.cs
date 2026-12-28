@@ -51,9 +51,6 @@ public sealed partial class CustomizePage : Page, ISectionNavigationPage
         SectionView.Deactivate();
     }
 
-    public void NavigateToSection(string sectionKey, string? searchText = null) => SectionView.NavigateToSection(sectionKey, searchText);
-    public void NavigateToOverview() => SectionView.NavigateToOverview();
-
     /// <summary>Uses the shell journal for the on-demand registered-program editor.</summary>
     private void ContextMenus_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e) =>
         Frame.Navigate(typeof(ContextMenuCustomizePage));

@@ -185,18 +185,10 @@ public sealed class ChangeHistoryServiceTests
         _service.LogSettingChange("Name", "Group", "before", "after");
         _service.LogSettingAction("Name", null);
         _service.LogAppChange("App", AppChangeKind.Installed);
-        _service.GetFilePath();
+        _service.LogSettingAction("Another action", "Group");
         _localization.Setup(service => service.GetString(It.IsAny<string>())).Throws(new InvalidOperationException("localization unavailable"));
         _service.LogAppChange("App", AppChangeKind.Removed);
         _log.Verify(log => log.Log(LogLevel.Warning, It.Is<string>(message => message.Contains("ChangeHistoryService")), It.IsAny<Exception?>()), Times.AtLeast(5));
-    }
-
-    [Fact]
-    public void GetFilePathEnsuresAnEmptyStructuredFileWithoutAHeader()
-    {
-        var path = _service.GetFilePath();
-        Assert.Equal(PathFor("ChangeHistory.jsonl"), path);
-        Assert.Empty(_contents[path]);
     }
 
     [Fact]
@@ -207,13 +199,12 @@ public sealed class ChangeHistoryServiceTests
         _service.LogSettingChange("First setting", "Group", "before", "after");
         _service.LogSettingAction("Second setting", "Group");
         Assert.Equal("ChangeHistory.jsonl", Assert.Single(await _service.GetFilesAsync()).FileName);
-        var first = await _service.ReadAsync("ChangeHistory.jsonl", pageSize: 1);
-        Assert.Equal("First setting", Assert.Single(first.Entries).Name);
+        var first = await _service.ReadRecentAsync("ChangeHistory.jsonl", pageSize: 1);
+        Assert.Equal("Second setting", Assert.Single(first.Entries).Name);
         Assert.True(first.HasMore);
-        var next = await _service.ReadAsync("ChangeHistory.jsonl", first.NextOffset, pageSize: 1);
-        Assert.Equal("Second setting", Assert.Single(next.Entries).Name);
+        var next = await _service.ReadRecentAsync("ChangeHistory.jsonl", first.NextOffset, pageSize: 1);
+        Assert.Equal("First setting", Assert.Single(next.Entries).Name);
         Assert.False(next.HasMore);
-        await Assert.ThrowsAsync<ArgumentException>(() => _service.ReadAsync("ChangeHistory.txt"));
         await Assert.ThrowsAsync<ArgumentException>(() => _service.ReadRecentAsync("ChangeHistory.txt"));
         Assert.Equal("Unrecognized content", _contents[other]);
     }
@@ -222,8 +213,8 @@ public sealed class ChangeHistoryServiceTests
     public async Task ReadFailuresAreReportedRatherThanReturnedAsAnEmptyHistory()
     {
         _files.Setup(files => files.OpenReadShared(It.IsAny<string>())).Throws(new IOException("unavailable history"));
-        await Assert.ThrowsAsync<IOException>(() => _service.ReadAsync("ChangeHistory.jsonl"));
-        await Assert.ThrowsAsync<ArgumentException>(() => _service.ReadAsync("../ChangeHistory.jsonl"));
+        await Assert.ThrowsAsync<IOException>(() => _service.ReadRecentAsync("ChangeHistory.jsonl"));
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.ReadRecentAsync("../ChangeHistory.jsonl"));
     }
 
     [Fact]

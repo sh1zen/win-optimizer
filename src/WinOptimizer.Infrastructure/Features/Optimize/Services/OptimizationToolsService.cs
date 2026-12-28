@@ -14,9 +14,6 @@ public sealed partial class OptimizationToolsService(IPowerShellRunner scripts, 
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    /// <summary>Reuses existing settings, filters absent optional services and stops on the first reported failure.</summary>
-    public Task ApplyFeatureAsync(WindowsFeatureOptimization feature) => SetFeatureAsync(feature, true);
-
     /// <summary>Reads the existing setting owners without treating missing services or failed reads as applied restrictions.</summary>
     public async Task<bool?> ReadFeatureAsync(WindowsFeatureOptimization feature)
     {

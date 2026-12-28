@@ -28,8 +28,7 @@ public sealed record SettingDefinition : BaseDefinition, ISettingItem
     /// computation for subjective settings yields <see cref="SettingBadgeKind.Preference"/>
     /// for any well-known option value, ignoring <see cref="ComboBoxOption.IsRecommended"/>
     /// and <see cref="ComboBoxOption.IsDefault"/> for the pill label.
-    /// Authors may still mark a single option as Recommended/Default so quick-set controls
-    /// has a target to apply; SettingCatalogValidator enforces at most one of each.
+    /// Quick-set controls support at most one recommended option and one default option.
     /// </summary>
     public bool IsSubjectivePreference { get; init; } = false;
 

@@ -182,38 +182,6 @@ public class PowerPlanComboBoxService(
         powerSettingsQueryService.InvalidateCache();
     }
 
-    public async Task<int> ResolveIndexFromRawValuesAsync(SettingDefinition setting, Dictionary<string, object?> rawValues)
-    {
-        try
-        {
-            var options = await GetPowerPlanOptionsAsync().ConfigureAwait(false);
-
-            // Resolve the active plan by its stable, language-independent GUID.
-            if (rawValues.TryGetValue("ActivePowerPlanGuid", out var activeGuidObj) && activeGuidObj != null)
-            {
-                var activeGuid = activeGuidObj.ToString();
-                for (int i = 0; i < options.Count; i++)
-                {
-                    var opt = options[i];
-                    var optGuid = opt.SystemPlan?.Guid ?? opt.PredefinedPlan?.Guid;
-
-                    if (!string.IsNullOrEmpty(optGuid) && 
-                        string.Equals(optGuid, activeGuid, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return i;
-                    }
-                }
-            }
-
-            return 0;
-        }
-        catch (Exception ex)
-        {
-            logService.Log(LogLevel.Warning, $"Failed to resolve power plan index from raw values: {ex.Message}");
-            return 0;
-        }
-    }
-
     public async Task<PowerPlanResolutionResult> ResolvePowerPlanByIndexAsync(int index)
     {
         try

@@ -15,7 +15,7 @@ public class LogServiceTests : IDisposable
     [Fact]
     public async Task TopicsAreStoredAndNestedAsyncFlowsRemainIndependent()
     {
-        using var service = CreateService(); service.StartLog();
+        using var service = CreateService(); await service.StartLogAsync();
         using (service.BeginTopic(LogTopic.Startup))
         {
             await Task.WhenAll(WriteAsync(LogTopic.Software, "apps"), WriteAsync(LogTopic.Updates, "updates"));
@@ -23,7 +23,7 @@ public class LogServiceTests : IDisposable
         }
         service.LogInformation("unscoped");
         service.LogWarning("Cleaner confirmation: unavailable");
-        var page = await service.ReadRecentAsync(Path.GetFileName(service.GetLogPath()));
+        var page = await service.ReadRecentAsync(Path.GetFileName(SessionPath));
         Assert.Equal(LogTopic.General, page.Entries.Single(entry => entry.Message == "unscoped").Topic);
         Assert.Equal(LogTopic.Cleaner, page.Entries.Single(entry => entry.Message == "Cleaner confirmation: unavailable").Topic);
         Assert.Equal(LogTopic.Startup, page.Entries.Single(entry => entry.Message == "outer").Topic);
@@ -39,6 +39,8 @@ public class LogServiceTests : IDisposable
     }
 
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "WinOptimizerLogTests_" + Guid.NewGuid().ToString("N"), "win-optimizer", "Logs");
+    private string SessionPath => Assert.Single(Directory.GetFiles(_directory, "WinOptimizer_Log_*.jsonl"));
+
     private LogService CreateService() => new(_directory);
     public void Dispose()
     {
@@ -46,7 +48,7 @@ public class LogServiceTests : IDisposable
     }
 
     [Fact]
-    public void StartLog_WithSystemInfoProvider_WritesAllDiagnosticFields()
+    public async Task StartLogAsync_WithSystemInfoProvider_WritesAllDiagnosticFields()
     {
         var service = CreateService();
         var mockProvider = new Mock<ISystemInfoProvider>();
@@ -67,8 +69,8 @@ public class LogServiceTests : IDisposable
             DomainJoined = "No"
         });
         service.SetSystemInfoProvider(mockProvider.Object);
-        service.StartLog();
-        var logPath = service.GetLogPath();
+        await service.StartLogAsync();
+        var logPath = SessionPath;
         service.Dispose(); // Release file lock before reading
 
         var logContent = File.ReadAllText(logPath);
@@ -110,7 +112,7 @@ public class LogServiceTests : IDisposable
             pending.IsCompleted.Should().BeFalse();
             service.StartLogAsync().Should().BeSameAs(pending);
             await Task.Run(() => service.LogInformation("window creating")).WaitAsync(TimeSpan.FromSeconds(5));
-            var page = await service.ReadAsync(Path.GetFileName(service.GetLogPath())).WaitAsync(TimeSpan.FromSeconds(5));
+            var page = await service.ReadRecentAsync(Path.GetFileName(SessionPath)).WaitAsync(TimeSpan.FromSeconds(5));
             page.Entries.Should().Contain(entry => entry.Message == "window creating");
         }
         finally
@@ -119,7 +121,7 @@ public class LogServiceTests : IDisposable
             await pending.WaitAsync(TimeSpan.FromSeconds(5));
         }
 
-        var completed = await service.ReadAsync(Path.GetFileName(service.GetLogPath()));
+        var completed = await service.ReadRecentAsync(Path.GetFileName(SessionPath));
         completed.Entries.Should().Contain(entry => entry.Message.Contains("test-session Log Started"));
         provider.Verify(p => p.Collect(), Times.Once);
     }
@@ -135,9 +137,9 @@ public class LogServiceTests : IDisposable
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => service.StartLogAsync());
         error.InnerException.Should().BeSameAs(failure);
-        error.Message.Should().Contain(service.GetLogPath());
+        error.Message.Should().Contain(SessionPath);
         service.LogInformation("startup continues");
-        var page = await service.ReadAsync(Path.GetFileName(service.GetLogPath()));
+        var page = await service.ReadRecentAsync(Path.GetFileName(SessionPath));
         page.Entries.Should().Contain(entry => entry.Message == "startup continues");
     }
 
@@ -166,15 +168,15 @@ public class LogServiceTests : IDisposable
             release.Set();
             await pending.WaitAsync(TimeSpan.FromSeconds(5));
         }
-        File.ReadAllText(service.GetLogPath()).Should().NotContain("late-header");
+        File.ReadAllText(SessionPath).Should().NotContain("late-header");
     }
 
     [Fact]
-    public void StartLog_WithoutSystemInfoProvider_WritesFallbackMessage()
+    public async Task StartLogAsync_WithoutSystemInfoProvider_WritesFallbackMessage()
     {
         var service = CreateService();
-        service.StartLog();
-        var logPath = service.GetLogPath();
+        await service.StartLogAsync();
+        var logPath = SessionPath;
         service.Dispose(); // Release file lock before reading
 
         var logContent = File.ReadAllText(logPath);
@@ -188,9 +190,9 @@ public class LogServiceTests : IDisposable
     public async Task StructuredRecordsKeepLevelsMessagesAndExceptionFields()
     {
         using var service = CreateService();
-        service.StartLog();
+        await service.StartLogAsync();
         service.LogError("quoted \"message\"\nsecond line — 漢字", new IOException("disk failure", new InvalidOperationException("inner failure")));
-        var page = await service.ReadAsync(Path.GetFileName(service.GetLogPath()));
+        var page = await service.ReadRecentAsync(Path.GetFileName(SessionPath));
         var entry = Assert.Single(page.Entries, entry => entry.Level == WinOptimizer.Core.Features.Common.Enums.LogLevel.Error);
         Assert.Equal("quoted \"message\"\nsecond line — 漢字", entry.Message);
         Assert.NotNull(entry.Timestamp);
@@ -198,7 +200,7 @@ public class LogServiceTests : IDisposable
         Assert.Equal("disk failure", entry.Exception.Message);
         Assert.Contains("inner failure", entry.Exception.InnerException);
         service.Dispose();
-        foreach (var line in File.ReadAllLines(service.GetLogPath()))
+        foreach (var line in File.ReadAllLines(SessionPath))
             Assert.NotNull(JsonSerializer.Deserialize<AppLogEntry>(line, WinOptimizer.Core.Features.Common.Services.LogPageReader.JsonOptions));
     }
 
@@ -206,20 +208,20 @@ public class LogServiceTests : IDisposable
     public async Task ClearRemovesOnlyApplicationLogs_AndActiveLoggingContinues()
     {
         using var service = CreateService();
-        service.StartLog();
+        await service.StartLogAsync();
         File.WriteAllText(Path.Combine(_directory, "WinOptimizer_Log_older.log"), "unrecognized file");
         File.WriteAllText(Path.Combine(_directory, "WinOptimizer_Log_older.jsonl"), "older log");
         var receipt = Path.Combine(_directory, "ChangeHistory.jsonl");
         File.WriteAllText(receipt, "keep history");
         File.WriteAllText(Path.Combine(_directory, "notes.txt"), "keep notes");
         await service.ClearAsync();
-        Assert.Equal(0, new FileInfo(service.GetLogPath()).Length);
+        Assert.Equal(0, new FileInfo(SessionPath).Length);
         Assert.Equal("keep history", File.ReadAllText(receipt));
         Assert.Equal("keep notes", File.ReadAllText(Path.Combine(_directory, "notes.txt")));
         Assert.Equal("unrecognized file", File.ReadAllText(Path.Combine(_directory, "WinOptimizer_Log_older.log")));
         Assert.Single(await service.GetFilesAsync());
         service.LogInformation("written after clear");
-        var entry = Assert.Single((await service.ReadAsync(Path.GetFileName(service.GetLogPath()))).Entries);
+        var entry = Assert.Single((await service.ReadRecentAsync(Path.GetFileName(SessionPath))).Entries);
         Assert.Equal("written after clear", entry.Message);
     }
 
@@ -229,11 +231,11 @@ public class LogServiceTests : IDisposable
         using var service = CreateService();
         Assert.Empty(await service.GetFilesAsync());
         Assert.False(Directory.Exists(_directory));
-        service.StartLog();
+        await service.StartLogAsync();
         service.LogError("Saved diagnostic");
         var file = Assert.Single(await service.GetFilesAsync());
         Assert.EndsWith(".jsonl", file.FileName);
-        var page = await service.ReadAsync(file.FileName);
+        var page = await service.ReadRecentAsync(file.FileName);
         Assert.Contains(page.Entries, entry => entry.Message == "Saved diagnostic");
     }
 
@@ -244,10 +246,9 @@ public class LogServiceTests : IDisposable
         Directory.CreateDirectory(_directory);
         const string file = "WinOptimizer_Log_saved.jsonl";
         File.WriteAllText(Path.Combine(_directory, file), "{\"Timestamp\":\"2026-10-20T12:00:00Z\",\"Level\":\"Info\",\"Message\":\"Missing topic\"}\n");
-        var page = await service.ReadAsync(file);
+        var page = await service.ReadRecentAsync(file);
         Assert.Empty(page.Entries);
         Assert.Equal(1, page.UnreadableEntries);
-        await Assert.ThrowsAsync<ArgumentException>(() => service.ReadAsync("WinOptimizer_Log_saved.log"));
         await Assert.ThrowsAsync<ArgumentException>(() => service.ReadRecentAsync("WinOptimizer_Log_saved.log"));
     }
 
@@ -258,17 +259,17 @@ public class LogServiceTests : IDisposable
     public async Task ReadsRejectPathsOutsideTheSavedLogNamespace(string fileName)
     {
         using var service = CreateService();
-        await Assert.ThrowsAsync<ArgumentException>(() => service.ReadAsync(fileName));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.ReadRecentAsync(fileName));
     }
 
     [Fact]
     public async Task ClearAndConcurrentWritesLeaveCompleteStructuredRecords()
     {
         using var service = CreateService();
-        service.StartLog();
+        await service.StartLogAsync();
         await Task.WhenAll(Task.Run(() => { for (var i = 0; i < 100; i++) service.LogInformation($"event {i}"); }), service.ClearAsync());
         service.LogInformation("final event");
-        var page = await service.ReadAsync(Path.GetFileName(service.GetLogPath()), pageSize: 500);
+        var page = await service.ReadRecentAsync(Path.GetFileName(SessionPath), pageSize: 500);
         Assert.Equal(0, page.UnreadableEntries);
         Assert.Contains(page.Entries, entry => entry.Message == "final event");
     }

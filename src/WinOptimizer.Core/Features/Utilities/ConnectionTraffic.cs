@@ -53,14 +53,8 @@ public sealed class ConnectionTrafficWindow
     private Dictionary<string, ConnectionCounters> _previous = [];
     private DateTimeOffset? _previousAt;
 
-    public ConnectionLiveTraffic Add(DateTimeOffset at, IReadOnlyList<ConnectionAdapter> adapters) =>
-        AddCounters(at, adapters.Select(static adapter => new ConnectionAdapterReading(adapter.Id, adapter.Counters)), adapters.Count);
-
     /// <summary>Adds a native counter sample without requiring adapter inventory.</summary>
-    public ConnectionLiveTraffic AddCounters(DateTimeOffset at, IReadOnlyList<ConnectionAdapterReading> adapters) =>
-        AddCounters(at, adapters, adapters.Count);
-
-    private ConnectionLiveTraffic AddCounters(DateTimeOffset at, IEnumerable<ConnectionAdapterReading> adapters, int adapterCount)
+    public ConnectionLiveTraffic AddCounters(DateTimeOffset at, IReadOnlyList<ConnectionAdapterReading> adapters)
     {
         var current = new Dictionary<string, ConnectionCounters>();
         foreach (var adapter in adapters)
@@ -85,7 +79,7 @@ public sealed class ConnectionTrafficWindow
             if (measured > 0) totals = new(sent, received, sentPackets, receivedPackets);
         }
         if (_previousAt > at) _intervals.Clear();
-        _intervals.Add(new(_previousAt ?? at, at, totals, measured, adapterCount));
+        _intervals.Add(new(_previousAt ?? at, at, totals, measured, adapters.Count));
         var cutoff = at.AddMinutes(-15);
         _intervals.RemoveAll(interval => interval.Start < cutoff);
         if (_intervals.Count > 901) _intervals.RemoveRange(0, _intervals.Count - 901);

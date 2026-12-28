@@ -69,9 +69,9 @@ public sealed class SystemMonitorOptionsTests
     [Fact]
     public void LaunchArgumentMatchesOnlyACompleteArgument()
     {
-        Assert.True(SystemMonitorLaunch.IsAutomatic(["app.exe", SystemMonitorLaunch.Argument]));
-        Assert.True(SystemMonitorLaunch.IsAutomatic(["--SYSMONITOR-STARTUP"]));
-        Assert.False(SystemMonitorLaunch.IsAutomatic([]));
-        Assert.False(SystemMonitorLaunch.IsAutomatic(["--sysmonitor-startup-extra"]));
+        Assert.True(DesktopWidgetLaunch.IsAutomatic(["app.exe", SystemMonitorLaunch.Argument]));
+        Assert.True(DesktopWidgetLaunch.IsAutomatic(["--SYSMONITOR-STARTUP"]));
+        Assert.False(DesktopWidgetLaunch.IsAutomatic([]));
+        Assert.False(DesktopWidgetLaunch.IsAutomatic(["--sysmonitor-startup-extra"]));
     }
 }

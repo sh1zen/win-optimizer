@@ -123,7 +123,7 @@ public class ScheduledTaskService(ILogService logService, IFileSystemService fil
 
                 var triggerType = script.RunOnStartup ? TaskTriggerType.Startup : TaskTriggerType.Logon;
 
-                return await RegisterTaskInternal(script.Name, script.ActualScriptPath, null, triggerType).ConfigureAwait(false);
+                return await RegisterTaskInternal(script.Name, script.ActualScriptPath, triggerType).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -209,66 +209,7 @@ public class ScheduledTaskService(ILogService logService, IFileSystemService fil
         }).ConfigureAwait(false);
     }
 
-    public async Task<OperationResult> RunScheduledTaskAsync(string taskName)
-    {
-        return await Task.Run(() =>
-        {
-            dynamic? taskService = null;
-            dynamic? folder = null;
-            dynamic? task = null;
-            try
-            {
-                taskService = _createTaskService();
-                folder = GetWinOptimizerFolder(taskService);
-
-                if (folder == null)
-                {
-                    logService.LogError($"win-optimizer task folder not found when trying to run: {taskName}");
-                    return OperationResult.Failed("win-optimizer task folder not found");
-                }
-
-                task = folder.GetTask(taskName);
-                if (task == null)
-                {
-                    logService.LogError($"Task not found: {taskName}");
-                    return OperationResult.Failed($"Task not found: {taskName}");
-                }
-
-                task.Run(null);
-                logService.LogInformation($"Started task: {taskName}");
-                return OperationResult.Succeeded();
-            }
-            catch (Exception ex)
-            {
-                logService.LogError($"Error running task: {taskName}", ex);
-                return OperationResult.Failed(ex.Message, ex);
-            }
-            finally
-            {
-                ReleaseComObject(task);
-                ReleaseComObject(folder);
-                ReleaseComObject(taskService);
-            }
-        }).ConfigureAwait(false);
-    }
-
-    public async Task<OperationResult> CreateUserLogonTaskAsync(string taskName, string command, string username, bool deleteAfterRun = true)
-    {
-        return await Task.Run(async () =>
-        {
-            try
-            {
-                return await RegisterTaskInternal(taskName, null, username, TaskTriggerType.Logon, command).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                logService.LogError($"Error creating user logon task: {taskName}", ex);
-                return OperationResult.Failed(ex.Message, ex);
-            }
-        }).ConfigureAwait(false);
-    }
-
-    private async Task<OperationResult> RegisterTaskInternal(string taskName, string? scriptPath, string? username, TaskTriggerType triggerType, string? command = null)
+    private async Task<OperationResult> RegisterTaskInternal(string taskName, string scriptPath, TaskTriggerType triggerType)
     {
         dynamic? taskService = null;
         dynamic? folder = null;
@@ -280,19 +221,19 @@ public class ScheduledTaskService(ILogService logService, IFileSystemService fil
 
             await RemoveExistingTask(folder, taskName).ConfigureAwait(false);
 
-            taskDefinition = CreateTaskDefinition(taskService, scriptPath, command, username, triggerType);
+            taskDefinition = CreateTaskDefinition(taskService, scriptPath, triggerType);
 
             folder.RegisterTaskDefinition(
                 taskName,
                 taskDefinition,
                 6, // TASK_CREATE_OR_UPDATE
-                username,
+                null,
                 null, // password
-                username != null ? 1 : 5, // TASK_LOGON_INTERACTIVE_TOKEN or TASK_LOGON_SERVICE_ACCOUNT
+                5, // TASK_LOGON_SERVICE_ACCOUNT
                 null
             );
 
-            logService.LogInformation($"Registered task: {taskName} as {username ?? "SYSTEM"}");
+            logService.LogInformation($"Registered task: {taskName} as SYSTEM");
             return OperationResult.Succeeded();
         }
         finally
@@ -383,7 +324,7 @@ public class ScheduledTaskService(ILogService logService, IFileSystemService fil
     }
 
 
-    private dynamic CreateTaskDefinition(dynamic taskService, string scriptPath, string command, string username, TaskTriggerType triggerType)
+    private dynamic CreateTaskDefinition(dynamic taskService, string scriptPath, TaskTriggerType triggerType)
     {
         var taskDefinition = taskService.NewTask(0);
 
@@ -407,33 +348,17 @@ public class ScheduledTaskService(ILogService logService, IFileSystemService fil
             trigger = triggers.Create((int)triggerType);
             trigger.Enabled = true;
 
-            if (triggerType == TaskTriggerType.Logon && !string.IsNullOrEmpty(username))
-            {
-                trigger.UserId = username;
-            }
-
             // Action
             actions = taskDefinition.Actions;
             action = actions.Create(0); // TASK_ACTION_EXEC
             action.Path = "powershell.exe";
-            action.Arguments = scriptPath != null
-                ? $"-ExecutionPolicy Bypass -NoProfile -Command \"iex([IO.File]::ReadAllText('{scriptPath.Replace("'", "''")}'))\""
-                : command;
+            action.Arguments = $"-ExecutionPolicy Bypass -NoProfile -Command \"iex([IO.File]::ReadAllText('{scriptPath.Replace("'", "''")}'))\"";
 
             // Principal
             principal = taskDefinition.Principal;
-            if (!string.IsNullOrEmpty(username))
-            {
-                principal.UserId = username;
-                principal.LogonType = 5; // Run whether logged in or not
-                principal.RunLevel = 1; // Highest privileges
-            }
-            else
-            {
-                principal.UserId = "SYSTEM";
-                principal.LogonType = 5;
-                principal.RunLevel = 1;
-            }
+            principal.UserId = "SYSTEM";
+            principal.LogonType = 5;
+            principal.RunLevel = 1;
 
             return taskDefinition;
         }

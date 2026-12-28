@@ -18,7 +18,8 @@ which tools can operate in Test mode.
 ## Import and export configurations
 
 Open **Advanced Tools → Restore** to import or export a configuration. Test
-mode permits exports.
+mode permits exports. In Normal mode, check the import options before you
+continue. Restore applies the configuration without a separate review screen.
 
 An import can select apps for review or request removal. The removal list
 excludes explicitly deselected **External Apps**. App selection alone leaves
@@ -78,9 +79,10 @@ Before **Drivers** removes an unused package, TimeMachine saves applicable
 registry values and exports a verified copy of the package. Recovery stages
 the original package in the driver store.
 
-TimeMachine can restore supported Cleaner registry values. For other cleanup
-backups, see [Cleaner recovery](CLEANER.md#read-results-and-restore-a-backup)
-and [uninstall cleanup](SOFTWARE-APPS.md#review-leftovers-after-uninstallation).
+TimeMachine can restore supported Cleaner registry values. See
+[Cleaner recovery options](CLEANER.md#read-results-and-check-recovery-options)
+for file backups. To restore items removed after an uninstall, see
+[uninstall cleanup](SOFTWARE-APPS.md#review-leftovers-after-uninstallation).
 
 The timeline shows disconnected device removals, file deletions, and older
 records without recovery data for review only. File-deletion records keep

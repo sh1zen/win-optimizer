@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Events;
 using WinOptimizer.Core.Features.Common.Events.Settings;
@@ -27,7 +26,6 @@ public abstract partial class BaseSettingsFeatureViewModel : BaseViewModel, ISet
     private readonly SemaphoreSlim _loadingSemaphore = new(1, 1);
     private CancellationTokenSource? _searchDebounceTokenSource;
     private ISubscriptionToken? _settingAppliedSubscription;
-    private ISubscriptionToken? _filterStateChangedSubscription;
     private ISubscriptionToken? _reviewModeExitedSubscription;
     private volatile Dictionary<string, SettingItemViewModel> _settingsById = new();
     private volatile Dictionary<string, List<SettingItemViewModel>> _childrenByParentId = new();
@@ -42,15 +40,11 @@ public abstract partial class BaseSettingsFeatureViewModel : BaseViewModel, ISet
     public partial bool IsLoading { get; set; }
 
     [ObservableProperty]
-    public partial bool IsExpanded { get; set; }
-
-    [ObservableProperty]
     public partial string SearchText { get; set; }
 
     public abstract string ModuleId { get; }
     public virtual string DisplayName => GetDisplayName();
     public bool HasVisibleSettings => Settings.Any(s => s.IsVisible);
-    public bool IsVisibleInSearch => HasVisibleSettings;
     public int SettingsCount => Settings?.Count ?? 0;
 
     public string GroupDescriptionText
@@ -84,8 +78,6 @@ public abstract partial class BaseSettingsFeatureViewModel : BaseViewModel, ISet
         }
     }
 
-    public IRelayCommand LoadSettingsCommand { get; }
-    public IRelayCommand ToggleExpandCommand { get; }
 
     protected BaseSettingsFeatureViewModel(
         ISettingsLoadingService settingsLoadingService,
@@ -105,11 +97,7 @@ public abstract partial class BaseSettingsFeatureViewModel : BaseViewModel, ISet
         // Initialize partial property defaults
         Settings = new ObservableCollection<SettingItemViewModel>();
         GroupedSettings = new ObservableCollection<SettingsGroup>();
-        IsExpanded = true;
         SearchText = string.Empty;
-
-        LoadSettingsCommand = new RelayCommand(() => LoadSettingsAsync().FireAndForget(_logService));
-        ToggleExpandCommand = new RelayCommand(() => IsExpanded = !IsExpanded);
     }
 
     /// <summary>
@@ -123,7 +111,6 @@ public abstract partial class BaseSettingsFeatureViewModel : BaseViewModel, ISet
 
         _localizationService.LanguageChanged += OnLanguageChanged;
         _settingAppliedSubscription = _eventBus.Subscribe<SettingAppliedEvent>(OnSettingApplied);
-        _filterStateChangedSubscription = _eventBus.SubscribeAsync<FilterStateChangedEvent>(OnFilterStateChangedAsync);
         _reviewModeExitedSubscription = _eventBus.Subscribe<ReviewModeExitedEvent>(OnReviewModeExited);
         _applicationModeService.ModeChanged += OnApplicationModeChanged;
     }
@@ -184,11 +171,6 @@ public abstract partial class BaseSettingsFeatureViewModel : BaseViewModel, ISet
         }
     }
 
-    private async Task OnFilterStateChangedAsync(FilterStateChangedEvent e)
-    {
-        await RefreshSettingsForFilterChangeAsync();
-    }
-
     private void OnReviewModeExited(ReviewModeExitedEvent e)
     {
         _dispatcherService.RunOnUIThread(() =>
@@ -206,38 +188,6 @@ public abstract partial class BaseSettingsFeatureViewModel : BaseViewModel, ISet
         if (_applicationModeService.CurrentMode == WinOptimizerMode.Builder || !_settingsLoaded) return;
         UpdateParentChildRelationships();
         _eventBus.Publish(new SettingsRefreshedEvent(DisplayName));
-    }
-
-    private async Task RefreshSettingsForFilterChangeAsync()
-    {
-        try
-        {
-            _logService.Log(LogLevel.Info, $"Refreshing settings for {DisplayName} due to filter change");
-
-            // Reset the loaded flag to allow reloading
-            _settingsLoaded = false;
-
-            // Clear and reload settings
-            if (Settings?.Count > 0)
-            {
-                foreach (var setting in Settings.OfType<IDisposable>())
-                {
-                    setting?.Dispose();
-                }
-                Settings.Clear();
-            }
-
-            await LoadSettingsAsync();
-
-            _logService.Log(LogLevel.Info, $"Successfully refreshed {Settings!.Count} settings for {DisplayName}");
-
-            // Notify pages that settings were recreated so they can re-apply view state (badges, etc.)
-            _eventBus.Publish(new SettingsRefreshedEvent(DisplayName));
-        }
-        catch (Exception ex)
-        {
-            _logService.Log(LogLevel.Error, $"Error refreshing settings for filter change: {ex.Message}");
-        }
     }
 
     public void ApplySearchFilter(string searchText)
@@ -305,7 +255,6 @@ public abstract partial class BaseSettingsFeatureViewModel : BaseViewModel, ISet
                     }
 
                     OnPropertyChanged(nameof(HasVisibleSettings));
-                    OnPropertyChanged(nameof(IsVisibleInSearch));
                 });
             }
             catch (OperationCanceledException)
@@ -388,7 +337,6 @@ public abstract partial class BaseSettingsFeatureViewModel : BaseViewModel, ISet
             RebuildGroupedSettings();
 
             OnPropertyChanged(nameof(HasVisibleSettings));
-            OnPropertyChanged(nameof(IsVisibleInSearch));
             OnPropertyChanged(nameof(SettingsCount));
             OnPropertyChanged(nameof(GroupDescriptionText));
 
@@ -547,8 +495,6 @@ public abstract partial class BaseSettingsFeatureViewModel : BaseViewModel, ISet
             _settingAppliedSubscription?.Dispose();
             _settingAppliedSubscription = null;
 
-            _filterStateChangedSubscription?.Dispose();
-            _filterStateChangedSubscription = null;
 
             _reviewModeExitedSubscription?.Dispose();
             _reviewModeExitedSubscription = null;

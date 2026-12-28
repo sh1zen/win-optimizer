@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Navigation;
 using Moq;
 using WinOptimizer.Core.Features.Common.Events;
 using WinOptimizer.Core.Features.Common.Interfaces;
+using WinOptimizer.Core.Features.Common.Models;
 using WinOptimizer.UI.Features.Common.Controls;
 using WinOptimizer.UI.Features.Common.Interfaces;
 using WinOptimizer.UI.Features.Common.Models;
@@ -105,7 +106,7 @@ public sealed class SectionNavigationTests
         frame.Navigate(typeof(NavigationOtherPage));
         frame.Navigate(typeof(NavigationSectionPage));
         var page = Assert.IsType<NavigationSectionPage>(frame.Content);
-        page.Sections.NavigateToSection("First");
+        NavigationRouter.NavigateWithinSection(frame, new SectionPageNavigation("First"));
         Assert.True(page.IsInDetailPage);
         Assert.Equal(2, frame.BackStack.Count);
 
@@ -131,8 +132,8 @@ public sealed class SectionNavigationTests
         var page = Assert.IsType<NavigationSectionPage>(frame.Content);
         NavigationRouter.NavigateWithinSection(frame);
         Assert.Empty(frame.BackStack);
-        page.Sections.NavigateToSection("Second");
-        page.Sections.NavigateToOverview();
+        NavigationRouter.NavigateWithinSection(frame, new SectionPageNavigation("Second"));
+        NavigationRouter.NavigateWithinSection(frame);
         Assert.False(page.IsInDetailPage);
         Assert.Equal(2, frame.BackStack.Count);
         NavigationRouter.NavigateWithinSection(frame);
@@ -149,7 +150,11 @@ public sealed class SectionNavigationTests
         var frame = new Frame();
         frame.Navigate(typeof(NavigationSectionPage));
         var page = Assert.IsType<NavigationSectionPage>(frame.Content);
-        page.Sections.NavigateToSection("First", "taskbar setting");
+        NavigationRouter.NavigateWithinSection(frame, new SectionPageNavigation("First",
+            new SettingDefinition
+            {
+                Id = "taskbar", Name = "Taskbar", Description = ""
+            }));
         Assert.Equal("taskbar setting", NavigationDetailPage.LastParameter);
         frame.Navigate(typeof(NavigationOtherPage));
         frame.GoBack();
@@ -158,7 +163,7 @@ public sealed class SectionNavigationTests
         Assert.Equal("taskbar setting", NavigationDetailPage.LastParameter);
         frame.GoBack();
         Assert.False(page.IsInDetailPage);
-        page.Sections.NavigateToSection("Second");
+        NavigationRouter.NavigateWithinSection(frame, new SectionPageNavigation("Second"));
         Assert.Equal("Second", page.ViewModel.CurrentSectionKey);
         Assert.False(frame.CanGoForward);
     }
@@ -188,6 +193,7 @@ public sealed partial class NavigationSectionPage : Page, ISectionNavigationPage
         ViewModel = model.Object;
         var localization = new Mock<ILocalizationService>();
         localization.Setup(service => service.GetString(It.IsAny<string>())).Returns((string key) => key);
+        localization.Setup(service => service.GetString("Setting_taskbar_Name")).Returns("taskbar setting");
         var routes = new[] { "First", "Second" }.Select((key, index) =>
         {
             var section = new Mock<ISectionInfo>();

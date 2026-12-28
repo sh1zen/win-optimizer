@@ -128,26 +128,4 @@ public class ComboBoxSetupServiceTests
         result.Success.Should().BeFalse();
         result.ErrorMessage.Should().Contain("not a ComboBox");
     }
-
-    [Fact]
-    public async Task ResolveIndexFromRawValuesAsync_ResolverThrows_ReturnsZeroAndLogsWarning()
-    {
-        // Arrange
-        var setting = CreateSelectionSetting("throw-test");
-        var rawValues = new Dictionary<string, object?>();
-        _mockResolver
-            .Setup(r => r.ResolveRawValuesToIndex(setting, rawValues))
-            .Throws(new InvalidOperationException("Bad data"));
-
-        // Act
-        var index = await _sut.ResolveIndexFromRawValuesAsync(setting, rawValues);
-
-        // Assert
-        index.Should().Be(0);
-        _mockLog.Verify(
-            l => l.Log(LogLevel.Warning,
-                It.Is<string>(s => s.Contains("throw-test") && s.Contains("Bad data")),
-                It.IsAny<Exception?>()),
-            Times.Once);
-    }
 }

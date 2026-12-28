@@ -91,27 +91,6 @@ public class ConfigurationService : IConfigurationService
             config, importOptions);
     }
 
-    public async Task ImportRecommendedConfigurationAsync()
-    {
-        _logService.Log(LogLevel.Info, "Starting recommended configuration import");
-
-        await EnsureRegistryInitializedAsync();
-
-        var config = await _configLoadService.LoadRecommendedConfigurationAsync();
-        if (config == null) return;
-
-        var confirmation = await _dialogService.ShowConfirmationAsync(new ConfirmationRequest
-        {
-            Title = _localizationService.GetString("Dialog_ImportConfig_Title"),
-            Message = _localizationService.GetString("Dialog_ImportConfig_Apply_Message"),
-            ConfirmButtonText = _localizationService.GetString("Button_Apply"),
-            CancelButtonText = _localizationService.GetString("Button_Cancel")
-        });
-        if (!confirmation.Confirmed) return;
-
-        await _configExecutionService.ExecuteConfigImportAsync(config, new ImportOptions());
-    }
-
     /// <summary>Uses the existing defaults loader and execution policy, after explicit confirmation.</summary>
     public async Task RestoreWindowsDefaultsAsync()
     {

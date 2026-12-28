@@ -37,11 +37,6 @@ public interface IThemeService
     /// <param name="theme">The theme to apply.</param>
     void SetTheme(WinOptimizerTheme theme);
 
-    /// <summary>
-    /// Loads the saved theme preference and applies it.
-    /// </summary>
-    void LoadSavedTheme();
-
     /// <summary>Applies the theme from the shared startup preference snapshot.</summary>
     void LoadSavedTheme(UserPreferencesSnapshot snapshot);
 

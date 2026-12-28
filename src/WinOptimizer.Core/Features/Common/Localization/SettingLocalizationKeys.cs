@@ -3,15 +3,8 @@ using WinOptimizer.Core.Features.Common.Models;
 namespace WinOptimizer.Core.Features.Common.Localization;
 
 /// <summary>
-/// Pure, dependency-free builder for the localization-key strings a
-/// <see cref="SettingDefinition"/> resolves at runtime. The key formats here MUST stay
-/// byte-identical to the inline construction in
-/// <c>WinOptimizer.UI.Features.Common.Services.SettingLocalizationService</c> — that service
-/// delegates to this class, and the integration tests reuse it to assert that every key a
-/// setting requests actually exists in <c>en.json</c>.
-///
-/// All key bases use <c>LocalizationId ?? Id</c> (NOT <c>Id</c> alone) so OS-gated setting
-/// variants can share one set of localization entries.
+/// Builds the keys used by setting presentation and change history.
+/// OS-specific variants can share translations through <c>LocalizationId</c>.
 /// </summary>
 public static class SettingLocalizationKeys
 {

@@ -202,27 +202,6 @@ public class PowerService(
         }
     }
 
-    /// <summary>
-    /// Gets all power plans available on the system.
-    /// </summary>
-    /// <returns>
-    /// A list of power plan objects, or an empty enumerable if the query
-    /// fails (failure is logged as a warning, never thrown).
-    /// </returns>
-    public async Task<IEnumerable<object>> GetAvailablePowerPlansAsync()
-    {
-        try
-        {
-            var powerPlans = await powerSettingsQueryService.GetAvailablePowerPlansAsync().ConfigureAwait(false);
-            return powerPlans.Cast<object>().ToList();
-        }
-        catch (Exception ex)
-        {
-            logService.Log(LogLevel.Warning, $"Error getting available power plans: {ex.Message}");
-            return Enumerable.Empty<object>();
-        }
-    }
-
 
     private async Task<bool> SetActivePowerPlanAsync(string powerPlanGuid)
     {

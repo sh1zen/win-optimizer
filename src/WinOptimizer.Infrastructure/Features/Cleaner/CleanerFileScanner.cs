@@ -47,13 +47,6 @@ public sealed class CleanerFileScanner(ICleanerRegistrySessions accounts, IAppxP
     private static string ProfileFolder(ICleanerRegistrySession account, Environment.SpecialFolder folder) =>
         WindowsCleanerRegistryProfiles.ValidateProfileDirectory(account.GetFolderPath(folder));
 
-    public async Task<IReadOnlyList<CleanerApplication>> GetApplicationsAsync(CancellationToken ct)
-    {
-        var inventory = await GetApplicationsAsync(new CleanerOptions(), ct).ConfigureAwait(false);
-        if (inventory.Notices.Count > 0) throw new IOException(string.Join(Environment.NewLine, inventory.Notices));
-        return inventory.Applications;
-    }
-
     /// <summary>Builds a union of installed cache choices from the selected profiles, retaining discovery failures.</summary>
     public Task<CleanerApplicationInventory> GetApplicationsAsync(CleanerOptions options, CancellationToken ct) => Task.Run(async () =>
     {

@@ -132,13 +132,24 @@ public partial class App : Microsoft.UI.Xaml.Application
         StartupLogger.Log("App", "OnLaunched starting");
         try
         {
-            // Prepare the loader while the host and saved placement are initialized.
-            var window = new MainWindow();
-            _mainWindow = window;
-
-            // Build the host with DI container using CompositionRoot
+            // Service registration does not resolve UI services. Build it alongside the native loader.
             StartupLogger.Log("App", "Building DI host...");
-            _host = CompositionRoot.CreateWinOptimizerHost().Build();
+            var hostTask = Task.Run(() => CompositionRoot.CreateWinOptimizerHost().Build());
+            MainWindow window;
+            try
+            {
+                window = new MainWindow();
+                _mainWindow = window;
+            }
+            catch
+            {
+                try { (await hostTask).Dispose(); }
+                catch (Exception error) { StartupLogger.Log("App", $"Host cleanup failed: {error}"); }
+                throw;
+            }
+
+            _host = await hostTask;
+            if (window.IsClosed) { _host.Dispose(); return; }
             StartupLogger.Log("App", "DI host built successfully");
 
             try
@@ -166,8 +177,8 @@ public partial class App : Microsoft.UI.Xaml.Application
             window.InitializeLoadingPresentation(Services.GetRequiredService<ILocalizationService>());
             InitializeTheme(startupPreferences);
 
-            // Await placement before activation so the visible loader retains the last-used size.
-            await window.InitializeWindowPlacementAsync(
+            // Restore placement before activation so the visible loader retains the last-used size.
+            window.InitializeWindowPlacement(
                 preferences, Services.GetRequiredService<ILogService>(), startupPreferences);
             window.Activate();
             try { await window.WaitForLoadingFrameAsync(); }

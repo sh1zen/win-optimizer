@@ -77,9 +77,6 @@ public class BaseSettingsFeatureViewModelTests
             .Setup(e => e.Subscribe(It.IsAny<Action<SettingAppliedEvent>>()))
             .Returns(new Mock<ISubscriptionToken>().Object);
         _mockEventBus
-            .Setup(e => e.SubscribeAsync(It.IsAny<Func<FilterStateChangedEvent, Task>>()))
-            .Returns(new Mock<ISubscriptionToken>().Object);
-        _mockEventBus
             .Setup(e => e.Subscribe(It.IsAny<Action<ReviewModeExitedEvent>>()))
             .Returns(new Mock<ISubscriptionToken>().Object);
     }
@@ -236,9 +233,6 @@ public class BaseSettingsFeatureViewModelTests
 
         _mockEventBus.Verify(
             e => e.Subscribe(It.IsAny<Action<SettingAppliedEvent>>()),
-            Times.Once);
-        _mockEventBus.Verify(
-            e => e.SubscribeAsync(It.IsAny<Func<FilterStateChangedEvent, Task>>()),
             Times.Once);
         _mockEventBus.Verify(
             e => e.Subscribe(It.IsAny<Action<ReviewModeExitedEvent>>()),
@@ -566,15 +560,11 @@ public class BaseSettingsFeatureViewModelTests
     {
         // Arrange
         var mockSettingToken = new Mock<ISubscriptionToken>();
-        var mockFilterToken = new Mock<ISubscriptionToken>();
         var mockReviewToken = new Mock<ISubscriptionToken>();
 
         _mockEventBus
             .Setup(e => e.Subscribe(It.IsAny<Action<SettingAppliedEvent>>()))
             .Returns(mockSettingToken.Object);
-        _mockEventBus
-            .Setup(e => e.SubscribeAsync(It.IsAny<Func<FilterStateChangedEvent, Task>>()))
-            .Returns(mockFilterToken.Object);
         _mockEventBus
             .Setup(e => e.Subscribe(It.IsAny<Action<ReviewModeExitedEvent>>()))
             .Returns(mockReviewToken.Object);
@@ -596,7 +586,6 @@ public class BaseSettingsFeatureViewModelTests
 
         // Assert - subscription tokens should be disposed
         mockSettingToken.Verify(t => t.Dispose(), Times.Once);
-        mockFilterToken.Verify(t => t.Dispose(), Times.Once);
         mockReviewToken.Verify(t => t.Dispose(), Times.Once);
     }
 

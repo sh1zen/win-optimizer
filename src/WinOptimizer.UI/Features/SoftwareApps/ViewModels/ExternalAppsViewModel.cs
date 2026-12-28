@@ -195,7 +195,7 @@ public partial class ExternalAppsViewModel : BaseViewModel, IExternalAppsItemsPr
     }
 
     /// <summary>
-    /// Loads items - alias for LoadAppsAndCheckInstallationStatusAsync for ConfigurationService compatibility.
+    /// Shares the page inventory with configuration operations.
     /// </summary>
     public Task LoadItemsAsync() => LoadAppsAndCheckInstallationStatusAsync();
 
@@ -206,7 +206,6 @@ public partial class ExternalAppsViewModel : BaseViewModel, IExternalAppsItemsPr
     /// Loads definitions, installation status and icons once. Page navigation and
     /// backup export share the same task and publish updates on the UI thread.
     /// </summary>
-    [RelayCommand]
     public Task LoadAppsAndCheckInstallationStatusAsync()
     {
         lock (_loadGate)
@@ -338,7 +337,6 @@ public partial class ExternalAppsViewModel : BaseViewModel, IExternalAppsItemsPr
     // callers queue here so older scans cannot overwrite verified removals.
     private readonly SemaphoreSlim _statusCheckGate = new(1, 1);
 
-    [RelayCommand]
     public async Task CheckInstallationStatusAsync()
     {
         if (_externalAppsService == null) return;
@@ -405,7 +403,6 @@ public partial class ExternalAppsViewModel : BaseViewModel, IExternalAppsItemsPr
         ResolveIconsAsync(registrations).FireAndForget(_logService);
     }
 
-    [RelayCommand]
     public async Task RefreshInstallationStatusAsync()
     {
         if (!IsInitialized)
@@ -447,7 +444,6 @@ public partial class ExternalAppsViewModel : BaseViewModel, IExternalAppsItemsPr
         }).FireAndForget(_logService);
     }
 
-    [RelayCommand]
     public async Task UninstallAppsAsync()
     {
         var selectedItems = Items.Where(a => a.IsSelected).ToList();
@@ -530,7 +526,6 @@ public partial class ExternalAppsViewModel : BaseViewModel, IExternalAppsItemsPr
         finally { _statusCheckGate.Release(); }
     }
 
-    [RelayCommand]
     public void ClearSelections()
     {
         foreach (var item in Items)

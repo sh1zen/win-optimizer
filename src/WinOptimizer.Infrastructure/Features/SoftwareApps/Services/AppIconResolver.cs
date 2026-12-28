@@ -67,15 +67,14 @@ public class AppIconResolver : IAppIconResolver
     private readonly IDesktopAppIconSource _desktopSource;
     private readonly SemaphoreSlim _resolveGate = new(1, 1);
 
-    /// <summary>Production constructor — uses %ProgramData%\win-optimizer\Cache\Icons.</summary>
+    /// <summary>Uses %ProgramData%\win-optimizer\Cache\Icons.</summary>
     public AppIconResolver(
         IAppxIconSource appxSource,
         ILogService logService,
         IInstalledProgramSource installedPrograms,
         IDesktopAppIconSource desktopSource)
-        : this(appxSource, logService, DefaultCacheRoot(), installedPrograms, desktopSource) { }
+        : this(appxSource, logService, AppDataPaths.IconCache, installedPrograms, desktopSource) { }
 
-    /// <summary>Accepts an isolated cache root for tests.</summary>
     internal AppIconResolver(
         IAppxIconSource appxSource,
         ILogService logService,
@@ -89,14 +88,6 @@ public class AppIconResolver : IAppIconResolver
         _installedPrograms = installedPrograms;
         _desktopSource = desktopSource;
     }
-
-    // Icons aren't per-user state — they're app-wide reference data that any
-    // logged-in user looking at win-optimizer's catalog should see. ProgramData
-    // (%CommonApplicationData%) puts the cache alongside win-optimizer's other
-    // shared state (e.g. %ProgramData%\win-optimizer\Logs) and means a single
-    // extraction per package version instead of per user.
-    private static string DefaultCacheRoot() =>
-        AppDataPaths.IconCache;
 
     public Task ResolveBatchAsync(IEnumerable<ItemDefinition> definitions, bool applyThemeAdaptation = true, CancellationToken ct = default) =>
         ResolveIconsAsync(definitions, null, applyThemeAdaptation, ct);

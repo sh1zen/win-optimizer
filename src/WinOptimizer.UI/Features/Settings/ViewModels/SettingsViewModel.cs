@@ -52,7 +52,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection), nameof(ShowCategories), nameof(ShowDetails), nameof(ShowPlaceholder),
         nameof(SelectedTitle), nameof(SelectedDescription), nameof(SelectedIcon), nameof(ShowGeneral), nameof(ShowCleaner),
-        nameof(ShowDrivers), nameof(ShowRegistryAccounts), nameof(ShowCleanerAccounts), nameof(CleanerAccountChoices),
+        nameof(ShowDrivers), nameof(ShowCleanerAccounts), nameof(CleanerAccountChoices),
         nameof(CleanerAccountsDescription), nameof(ShowResetAll), nameof(ShowLogsAndHistory), nameof(ShowPreferenceDetails), nameof(ShowReset),
         nameof(SelectedCleanerSection), nameof(ResetLabel), nameof(CanReset), nameof(ShowCategoryReset), nameof(ShowTimeMachine))]
     public partial SettingsCategoryItem? SelectedCategory { get; set; }
@@ -76,7 +76,6 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     public bool ShowLogsAndHistory => SelectedCategory?.Category == SettingsCategory.LogsAndHistory;
     public bool ShowTimeMachine => SelectedCategory?.Category == SettingsCategory.TimeMachine;
     public bool ShowPreferenceDetails => !ShowLogsAndHistory;
-    public bool ShowRegistryAccounts => SelectedCategory?.Category == SettingsCategory.Registry;
     public bool ShowCleanerAccounts => CleanerAccountChoices is not null;
     public ObservableCollection<CleanerChoice<string>>? CleanerAccountChoices => Cleaner.AccountChoices(SelectedCleanerSection);
     public string CleanerAccountsDescription => Cleaner.AccountsDescription(SelectedCleanerSection);
@@ -184,9 +183,6 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
                 if (error is not null) _logService.LogError($"Settings preference save: {error}");
             }, "Unable to save language preferences.");
 
-        // Initialize languages from the localization service
-        InitializeLanguages();
-
         // Initialize themes
         InitializeThemes();
 
@@ -214,7 +210,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
 
     private async Task InitializeCoreAsync()
     {
-        await Task.WhenAll(Cleaner.LoadAsync(), Drivers.LoadAsync(), UpdatePreferences.LoadAsync(),
+        await Task.WhenAll(InitializeLanguagesAsync(), Cleaner.LoadAsync(), Drivers.LoadAsync(), UpdatePreferences.LoadAsync(),
             SidebarPreferences.LoadAsync(), AppColorPreferences.LoadAsync(), LoadTimeMachineRetentionAsync());
         if (!_disposed) RebuildGroups();
     }
@@ -388,13 +384,16 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     /// <summary>
     /// Initializes the language options from the available locale files via the localization service.
     /// </summary>
-    private void InitializeLanguages()
+    private async Task InitializeLanguagesAsync()
     {
-        Languages.Clear();
-        foreach (var opt in _localizationService.GetAvailableLanguages())
+        var options = await Task.Run(_localizationService.GetAvailableLanguages);
+        if (_disposed) return;
+        foreach (var opt in options)
         {
             Languages.Add(new ComboBoxDisplayOption(opt.DisplayName, opt.Code));
         }
+        // The picker can bind before it has any items.
+        OnPropertyChanged(nameof(SelectedLanguage));
     }
 
     /// <summary>

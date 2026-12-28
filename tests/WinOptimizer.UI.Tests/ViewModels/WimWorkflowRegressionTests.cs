@@ -102,7 +102,6 @@ public sealed class WimWorkflowRegressionTests : IDisposable
     private void AssertDependentEvidenceCleared()
     {
         Assert.False(_vm.Step2.IsXmlAdded);
-        Assert.Empty(_vm.Step2.SelectedXmlPath);
         Assert.False(_vm.Step2.GenerateWinOptimizerXmlCard.IsComplete);
         Assert.False(_vm.Step2.SelectXmlCard.IsComplete);
         Assert.False(_vm.Step3.AreDriversAdded);
@@ -171,7 +170,6 @@ public sealed class WimWorkflowRegressionTests : IDisposable
         {
             _vm.Step2.WorkingDirectory = @"C:\Example\OtherMedia";
             Assert.False(_vm.Step2.IsXmlAdded);
-            Assert.Empty(_vm.Step2.SelectedXmlPath);
             Assert.False(_vm.Step2.GenerateWinOptimizerXmlCard.IsComplete);
         }
         else

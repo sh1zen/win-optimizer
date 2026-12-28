@@ -36,7 +36,6 @@ public partial class WimImageFormatViewModel : ObservableObject, IDisposable
     partial void OnWorkingDirectoryChanged(string value)
     {
         _detectionRevision++;
-        DetectionResult = null;
         CurrentImageFormat = null;
         BothFormatsExist = ShowConversionCard = false;
         WimFileSize = EsdFileSize = string.Empty;
@@ -55,9 +54,6 @@ public partial class WimImageFormatViewModel : ObservableObject, IDisposable
     public partial bool IsConverting { get; set; }
 
     [ObservableProperty]
-    public partial string ConversionStatus { get; set; }
-
-    [ObservableProperty]
     public partial bool BothFormatsExist { get; set; }
 
     [ObservableProperty]
@@ -65,9 +61,6 @@ public partial class WimImageFormatViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial string EsdFileSize { get; set; }
-
-    [ObservableProperty]
-    public partial ImageDetectionResult? DetectionResult { get; set; }
 
     public WizardActionCard ConvertImageCard { get; private set; } = new();
 
@@ -86,7 +79,6 @@ public partial class WimImageFormatViewModel : ObservableObject, IDisposable
         _localizationService = localizationService;
         _logService = logService;
 
-        ConversionStatus = string.Empty;
         WimFileSize = string.Empty;
         EsdFileSize = string.Empty;
 
@@ -153,7 +145,6 @@ public partial class WimImageFormatViewModel : ObservableObject, IDisposable
             IsConverting = true;
             ConvertImageCard.IsProcessing = true;
             ConvertImageCard.IsEnabled = false;
-            ConversionStatus = string.Format(_localizationService.GetString("WIMUtil_Status_ConvertingToFormat"), currentFormatName, targetFormatName);
 
             task = _taskProgressService.StartTask(string.Format(_localizationService.GetString("WIMUtil_Status_ConvertingToFormat"), currentFormatName, targetFormatName), true);
             var progress = _taskProgressService.CreatePowerShellProgress();
@@ -164,7 +155,6 @@ public partial class WimImageFormatViewModel : ObservableObject, IDisposable
             if (success)
             {
                 ConvertImageCard.IsComplete = true;
-                ConversionStatus = string.Format(_localizationService.GetString("WIMUtil_Status_ConversionSuccess"), targetFormatName);
                 await DetectImageFormatAsync();
                 await _dialogService.ShowInformationAsync(
                     string.Format(_localizationService.GetString("WIMUtil_Msg_ConversionSuccess"), targetFormatName),
@@ -173,7 +163,6 @@ public partial class WimImageFormatViewModel : ObservableObject, IDisposable
             else
             {
                 ConvertImageCard.HasFailed = true;
-                ConversionStatus = _localizationService.GetString("WIMUtil_Status_ConversionFailed");
                 await _dialogService.ShowErrorAsync(
                     string.Format(_localizationService.GetString("WIMUtil_Msg_ConversionFailed"), targetFormatName),
                     _localizationService.GetString("Dialog_Error") ?? "Error");
@@ -181,13 +170,12 @@ public partial class WimImageFormatViewModel : ObservableObject, IDisposable
         }
         catch (OperationCanceledException)
         {
-            ConversionStatus = _localizationService.GetString("WIMUtil_Status_ConversionCancelled");
+            // Cancellation leaves the conversion card available for another attempt.
         }
         catch (Exception ex)
         {
             _logService.LogError($"Error during conversion: {ex.Message}", ex);
             ConvertImageCard.HasFailed = true;
-            ConversionStatus = string.Format(_localizationService.GetString("WIMUtil_Status_ErrorPrefix"), ex.Message);
             await _dialogService.ShowErrorAsync(
                 string.Format(_localizationService.GetString("WIMUtil_Msg_ConversionError"), ex.Message),
                 _localizationService.GetString("Dialog_Error") ?? "Error");
@@ -211,7 +199,6 @@ public partial class WimImageFormatViewModel : ObservableObject, IDisposable
             _dispatcherService.RunOnUIThread(() =>
             {
                 if (_disposed || revision != _detectionRevision) return;
-                DetectionResult = detection;
                 BothFormatsExist = detection.BothExist;
                 CurrentImageFormat = detection.PrimaryFormat;
                 ShowConversionCard = detection.HasAnyFormat;

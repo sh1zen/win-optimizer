@@ -137,13 +137,12 @@ public partial class CleanerViewModel : ObservableObject, IDisposable
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasStatus), nameof(HasScanStatus))] public partial string Status { get; set; } = "";
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasNotices))] public partial string Notices { get; set; } = "";
     [ObservableProperty] public partial bool HasCleanupReport { get; private set; }
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasScanStatus), nameof(HasEmptyResults), nameof(RequiresRescan), nameof(CanSelectResults))] public partial bool HasScanned { get; private set; }
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasScanStatus), nameof(RequiresRescan), nameof(CanSelectResults))] public partial bool HasScanned { get; private set; }
     public bool IsIdle => !IsBusy;
     public bool HasStatus => IsIdle && !string.IsNullOrWhiteSpace(Status);
     public bool HasScanStatus => HasStatus && !HasScanned && !HasCleanupReport;
     public bool HasNotices => !string.IsNullOrWhiteSpace(Notices);
     public bool HasResults => Results.Count > 0;
-    public bool HasEmptyResults => HasScanned && !HasResults;
     public bool RequiresRescan => HasScanned && !ReferenceEquals(_scannedOptions, Settings.Options);
     public bool CanSelectResults => IsIdle && HasScanned && !RequiresRescan;
     public int ResultCount => Results.Count;
@@ -649,7 +648,6 @@ public partial class CleanerViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(ResultCount));
         OnPropertyChanged(nameof(HasResults));
-        OnPropertyChanged(nameof(HasEmptyResults));
         OnPropertyChanged(nameof(SelectedCount));
         OnPropertyChanged(nameof(SelectedSize));
         OnPropertyChanged(nameof(ShowReviewItems));

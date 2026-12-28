@@ -105,27 +105,11 @@ public class UserPreferencesService : IUserPreferencesService
         { throw new IOException("The preferences file is invalid. Restore or repair it before saving settings.", ex); }
     }
 
-    public async Task<OperationResult> SavePreferencesAsync(Dictionary<string, object> preferences)
-    {
-        await _fileLock.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            var path = GetPreferencesFilePath();
-            using var document = await LockDocumentAsync(path).ConfigureAwait(false);
-            var previous = _timeMachine is null ? null : await GetPreferencesUnsafeAsync(path).ConfigureAwait(false);
-            return await SaveTrackedPreferencesAsync(previous, preferences, path).ConfigureAwait(false);
-        }
-        finally
-        {
-            _fileLock.Release();
-        }
-    }
-
-    private async Task<OperationResult> SavePreferencesUnsafeAsync(Dictionary<string, object> preferences, string? resolvedPath = null)
+    private async Task<OperationResult> SavePreferencesUnsafeAsync(Dictionary<string, object> preferences, string resolvedPath)
     {
         try
         {
-            string filePath = resolvedPath is null ? GetPreferencesFilePath() : EnsurePreferencesPath(resolvedPath);
+            string filePath = EnsurePreferencesPath(resolvedPath);
 
             string json = JsonSerializer.Serialize(preferences, WriteOptions);
 
@@ -254,10 +238,10 @@ public class UserPreferencesService : IUserPreferencesService
         new(new(TimeMachineArea.Preference, key), key,
             values.TryGetValue(key, out var value) ? TimeMachineValue.From(value) : TimeMachineValue.Missing);
 
-    private async Task<OperationResult> SaveTrackedPreferencesAsync(Dictionary<string, object>? previous,
+    private async Task<OperationResult> SaveTrackedPreferencesAsync(Dictionary<string, object> previous,
         Dictionary<string, object> updated, string path)
     {
-        if (_timeMachine is null || previous is null)
+        if (_timeMachine is null)
             return await SavePreferencesUnsafeAsync(updated, path).ConfigureAwait(false);
 
         List<TimeMachineUndo> entries = [];

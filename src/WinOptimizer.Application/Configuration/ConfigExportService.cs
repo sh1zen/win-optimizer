@@ -1,5 +1,4 @@
 using System.Text.Json;
-using WinOptimizer.Core.Features.AdvancedTools.Interfaces;
 using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Interfaces;
@@ -21,7 +20,6 @@ public class ConfigExportService : IConfigExportService
     private readonly IFileSystemService _fileSystemService;
     private readonly IConfigurationFilePicker _filePicker;
     private readonly IApplicationModeService _applicationModeService;
-    private readonly IAutounattendXmlGeneratorService _autounattendGenerator;
     private readonly IPowerPlanComboBoxService _powerPlans;
 
     public ConfigExportService(
@@ -36,7 +34,6 @@ public class ConfigExportService : IConfigExportService
         IFileSystemService fileSystemService,
         IConfigurationFilePicker filePicker,
         IApplicationModeService applicationModeService,
-        IAutounattendXmlGeneratorService autounattendGenerator,
         IPowerPlanComboBoxService powerPlans)
     {
         _logService = logService;
@@ -50,7 +47,6 @@ public class ConfigExportService : IConfigExportService
         _fileSystemService = fileSystemService;
         _filePicker = filePicker;
         _applicationModeService = applicationModeService;
-        _autounattendGenerator = autounattendGenerator;
         _powerPlans = powerPlans;
     }
 
@@ -313,56 +309,6 @@ public class ConfigExportService : IConfigExportService
                     ?? $"Error saving configuration: {ex.Message}",
                 _localizationService.GetString("Config_Export_Error_Title") ?? "Save Error");
             return false;
-        }
-    }
-
-    public async Task ExportBuilderAutounattendAsync()
-    {
-        try
-        {
-            _logService.Log(LogLevel.Info, "Starting Builder autounattend.xml export");
-
-            await EnsureRegistryInitializedAsync();
-
-            var config = await CreateConfigurationFromUiStateAsync();
-
-            if (!_filePicker.IsAvailable)
-            {
-                _logService.Log(LogLevel.Error, "Cannot show file dialog - no main window");
-                await _dialogService.ShowErrorAsync("Cannot show file dialog.", "Error");
-                return;
-            }
-
-            var defaultFileName = "autounattend.xml";
-            var filePath = _filePicker.SaveFile(
-                "Save autounattend.xml",
-                "Autounattend XML File",
-                "*.xml",
-                defaultFileName,
-                "xml");
-
-            if (string.IsNullOrEmpty(filePath))
-            {
-                _logService.Log(LogLevel.Info, "Builder autounattend export canceled by user");
-                return;
-            }
-
-            await _autounattendGenerator.GenerateFromConfigAsync(config, filePath);
-
-            _logService.Log(LogLevel.Info, $"Builder autounattend.xml exported to {filePath}");
-
-            await _dialogService.ShowInformationAsync(
-                _localizationService.GetString("Config_Export_Success_Message", filePath)
-                    ?? $"autounattend.xml saved to {filePath}",
-                _localizationService.GetString("Config_Export_Success_Title") ?? "Save Successful");
-        }
-        catch (Exception ex)
-        {
-            _logService.Log(LogLevel.Error, $"Error exporting Builder autounattend.xml: {ex.Message}");
-            await _dialogService.ShowErrorAsync(
-                _localizationService.GetString("Config_Export_Error_Message", ex.Message)
-                    ?? $"Error saving autounattend.xml: {ex.Message}",
-                _localizationService.GetString("Config_Export_Error_Title") ?? "Save Error");
         }
     }
 

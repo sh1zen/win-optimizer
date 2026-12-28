@@ -150,9 +150,6 @@ public partial class SettingItemViewModel : BaseViewModel
     public string CloseTechnicalDetailsLabel =>
         _localizationService.GetString("Button_Close") ?? "Close";
 
-    public string OpenRegeditTooltip =>
-        _localizationService.GetString("TechnicalDetails_OpenRegedit") ?? "Open in Registry Editor";
-
     public IRelayCommand<string> OpenRegeditCommand { get; }
 
     [ObservableProperty]
@@ -660,8 +657,6 @@ public partial class SettingItemViewModel : BaseViewModel
     [ObservableProperty]
     public partial bool IsReviewRejected { get; set; }
 
-    public bool IsReviewDecisionMade => IsReviewApproved || IsReviewRejected;
-
     // Review action properties (for action settings like wallpaper that appear alongside a diff)
     [ObservableProperty]
     public partial bool HasReviewAction { get; set; }
@@ -675,8 +670,6 @@ public partial class SettingItemViewModel : BaseViewModel
     [ObservableProperty]
     public partial bool IsReviewActionRejected { get; set; }
 
-    public bool IsReviewActionDecisionMade => IsReviewActionApproved || IsReviewActionRejected;
-
     public string ReviewActionGroupName => $"{SettingId}_action";
 
     /// <summary>
@@ -689,7 +682,6 @@ public partial class SettingItemViewModel : BaseViewModel
         if (value && IsReviewActionRejected)
             IsReviewActionRejected = false;
 
-        OnPropertyChanged(nameof(IsReviewActionDecisionMade));
         ReviewActionApprovalChanged?.Invoke(this, value);
     }
 
@@ -698,7 +690,6 @@ public partial class SettingItemViewModel : BaseViewModel
         if (value && IsReviewActionApproved)
             IsReviewActionApproved = false;
 
-        OnPropertyChanged(nameof(IsReviewActionDecisionMade));
         if (value)
             ReviewActionApprovalChanged?.Invoke(this, false);
     }
@@ -720,7 +711,6 @@ public partial class SettingItemViewModel : BaseViewModel
         if (value && IsReviewRejected)
             IsReviewRejected = false;
 
-        OnPropertyChanged(nameof(IsReviewDecisionMade));
         // Notify the ConfigReviewService when approval changes
         ReviewApprovalChanged?.Invoke(this, value);
     }
@@ -730,7 +720,6 @@ public partial class SettingItemViewModel : BaseViewModel
         if (value && IsReviewApproved)
             IsReviewApproved = false;
 
-        OnPropertyChanged(nameof(IsReviewDecisionMade));
         // When rejecting, notify with approved=false
         if (value)
             ReviewApprovalChanged?.Invoke(this, false);
@@ -2306,7 +2295,6 @@ public partial class SettingItemViewModel : BaseViewModel
     {
         OnPropertyChanged(nameof(TechnicalDetailsLabel));
         OnPropertyChanged(nameof(CloseTechnicalDetailsLabel));
-        OnPropertyChanged(nameof(OpenRegeditTooltip));
         OnPropertyChanged(nameof(ClickToUnlockText));
         OnPropertyChanged(nameof(PluggedInText));
         OnPropertyChanged(nameof(OnBatteryText));

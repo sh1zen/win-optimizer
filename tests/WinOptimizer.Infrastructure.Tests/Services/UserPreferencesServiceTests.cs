@@ -293,10 +293,10 @@ public class UserPreferencesServiceTests
 
     #endregion
 
-    #region SavePreferencesAsync
+    #region UpdatePreferencesAsync
 
     [Fact]
-    public async Task SavePreferencesAsync_WritesToFile_ReturnsSuccess()
+    public async Task UpdatePreferencesAsync_WritesToFile_ReturnsSuccess()
     {
         // Arrange
         var prefs = new Dictionary<string, object>
@@ -306,12 +306,13 @@ public class UserPreferencesServiceTests
         };
 
         _mockFileSystemService.Setup(f => f.FileExists(It.IsAny<string>())).Returns(true);
+        _mockFileSystemService.Setup(f => f.ReadAllTextAsync(It.IsAny<string>(), default)).ReturnsAsync("{}");
         _mockFileSystemService
             .Setup(f => f.WriteAllTextAsync(It.IsAny<string>(), It.IsAny<string>(), default))
             .Returns(Task.CompletedTask);
 
         // Act
-        var result = await _service.SavePreferencesAsync(prefs);
+        var result = await _service.UpdatePreferencesAsync(prefs);
 
         // Assert
         result.Success.Should().BeTrue();
@@ -321,7 +322,7 @@ public class UserPreferencesServiceTests
     }
 
     [Fact]
-    public async Task SavePreferencesAsync_FileNotFoundAfterWrite_ReturnsFailure()
+    public async Task UpdatePreferencesAsync_FileNotFoundAfterWrite_ReturnsFailure()
     {
         // Arrange — simulate a write that succeeds but the file doesn't exist afterward
         var prefs = new Dictionary<string, object> { { "Key", "Value" } };
@@ -332,7 +333,7 @@ public class UserPreferencesServiceTests
             .Returns(Task.CompletedTask);
 
         // Act
-        var result = await _service.SavePreferencesAsync(prefs);
+        var result = await _service.UpdatePreferencesAsync(prefs);
 
         // Assert
         result.Success.Should().BeFalse();
@@ -340,7 +341,7 @@ public class UserPreferencesServiceTests
     }
 
     [Fact]
-    public async Task SavePreferencesAsync_WriteThrows_ReturnsFailure()
+    public async Task UpdatePreferencesAsync_WriteThrows_ReturnsFailure()
     {
         // Arrange
         var prefs = new Dictionary<string, object> { { "Key", "Value" } };
@@ -350,7 +351,7 @@ public class UserPreferencesServiceTests
             .ThrowsAsync(new System.IO.IOException("Disk full"));
 
         // Act
-        var result = await _service.SavePreferencesAsync(prefs);
+        var result = await _service.UpdatePreferencesAsync(prefs);
 
         // Assert
         result.Success.Should().BeFalse();

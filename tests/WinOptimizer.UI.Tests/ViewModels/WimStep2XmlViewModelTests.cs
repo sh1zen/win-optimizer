@@ -130,7 +130,6 @@ public class WimStep2XmlViewModelTests
 
             _mockWimCustomizationService.Verify(s => s.AddXmlToImageAsync(xmlPath, "C:\\WorkDir"), Times.Once);
             _sut.IsXmlAdded.Should().BeTrue();
-            _sut.SelectedXmlPath.Should().Be(xmlPath);
             _sut.SelectXmlCard.IsComplete.Should().BeTrue();
             _sut.GenerateWinOptimizerXmlCard.IsComplete.Should().BeFalse();
         }

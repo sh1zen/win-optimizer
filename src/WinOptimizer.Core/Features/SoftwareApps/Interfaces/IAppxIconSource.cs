@@ -2,28 +2,16 @@ using Windows.Foundation;
 
 namespace WinOptimizer.Core.Features.SoftwareApps.Interfaces;
 
-/// <summary>
-/// Source for AppX package logos. Wraps the Windows-only
-/// Windows.Management.Deployment.PackageManager + AppListEntry.DisplayInfo.GetLogo
-/// API surface so consumers (e.g. AppIconResolver) can be unit-tested.
-/// </summary>
+/// <summary>Resolves AppX package identities and artwork.</summary>
 public interface IAppxIconSource
 {
     /// <summary>
-    /// Enumerates installed AppX packages for the current user.
-    /// Returns a dictionary keyed by Package.Id.Name (e.g. "Microsoft.WindowsCalculator")
-    /// with values being Package.Id.FullName (e.g.
-    /// "Microsoft.WindowsCalculator_10.2103.8.0_x64__8wekyb3d8bbwe").
-    ///
-    /// Case-insensitive on the key (uses StringComparer.OrdinalIgnoreCase).
-    /// Returns an empty dictionary on enumeration failure (caller treats as "no icons available").
+    /// Maps package names to full names without regard to case. Reads the current user,
+    /// all users and provisioned packages in order until all requested names are found.
+    /// The returned snapshot can include other packages from the same scopes.
     /// </summary>
-    Task<IReadOnlyDictionary<string, string>> GetInstalledPackageMapAsync(
-        CancellationToken ct = default);
-
-    /// <summary>Resolves requested names using the same account and provisioning precedence as a complete inventory.</summary>
     Task<IReadOnlyDictionary<string, string>> GetInstalledPackageMapAsync(IReadOnlySet<string> requested,
-        CancellationToken ct = default) => GetInstalledPackageMapAsync(ct);
+        CancellationToken ct = default);
 
     /// <summary>
     /// Returns a stream containing the package's primary app logo PNG at the requested size,

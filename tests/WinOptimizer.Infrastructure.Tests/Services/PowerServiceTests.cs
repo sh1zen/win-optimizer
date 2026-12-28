@@ -78,24 +78,6 @@ public class PowerServiceTests
     }
 
     [Fact]
-    public async Task GetAvailablePowerPlansAsync_WhenQueryServiceThrows_ReturnsEmpty()
-    {
-        // Arrange
-        _powerSettingsQueryService
-            .Setup(s => s.GetAvailablePowerPlansAsync())
-            .ThrowsAsync(new Exception("Query failed"));
-
-        // Act
-        var result = await _sut.GetAvailablePowerPlansAsync();
-
-        // Assert
-        result.Should().BeEmpty();
-        _logService.Verify(
-            l => l.Log(LogLevel.Warning, It.Is<string>(s => s.Contains("Error getting available power plans"))),
-            Times.Once);
-    }
-
-    [Fact]
     public async Task DiscoverSpecialSettingsAsync_WithPowerPlanSetting_ReturnsActivePlanInfo()
     {
         // Arrange

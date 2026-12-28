@@ -5,9 +5,7 @@ using FluentAssertions;
 using WinOptimizer.Core.Features.Common.Constants;
 using WinOptimizer.Core.Features.Common.Enums;
 using WinOptimizer.Core.Features.Common.Models;
-using WinOptimizer.Core.Features.Common.Validation;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace WinOptimizer.Core.Tests.Validation;
 
@@ -15,9 +13,6 @@ public class SettingCatalogValidatorTests
 {
     private static readonly Regex UserHiveHeader = new(@"^\s*\[HKEY_CURRENT_USER\\", RegexOptions.Multiline | RegexOptions.IgnoreCase);
     private static readonly Regex SystemHiveHeader = new(@"^\s*\[(HKEY_LOCAL_MACHINE|HKEY_CLASSES_ROOT|HKEY_USERS|HKEY_CURRENT_CONFIG)\\", RegexOptions.Multiline | RegexOptions.IgnoreCase);
-    private readonly ITestOutputHelper _output;
-
-    public SettingCatalogValidatorTests(ITestOutputHelper output) => _output = output;
 
     [Fact]
     public void SettingProvidersCoverAllCustomizeAndOptimizeFeatures()
@@ -37,17 +32,11 @@ public class SettingCatalogValidatorTests
     public void Settings_satisfy_catalog_invariants(string featureName, SettingGroup group)
     {
         group.FeatureId.Should().Be(featureName);
-        var violations = SettingCatalogValidator.Validate(group);
-
-        foreach (var v in violations)
-            _output.WriteLine($"[{featureName}] {v.SettingId}: {v.Message}");
-
-        violations.Should().BeEmpty($"feature '{featureName}' has {violations.Count} catalog violation(s)");
         foreach (var setting in group.Settings)
             AssertAuthoredSetting(setting);
     }
 
-    /// <summary>Checks authored metadata and export routing alongside the production flag validator.</summary>
+    /// <summary>Checks selection flags, registry metadata and export routing.</summary>
     private static void AssertAuthoredSetting(SettingDefinition setting)
     {
         if (setting.InputType == InputType.Selection)
@@ -59,6 +48,27 @@ public class SettingCatalogValidatorTests
             }
             if (setting.ComboBox?.Options is { } options)
                 options.Select(option => option.DisplayName).Should().OnlyHaveUniqueItems($"{setting.Id} has duplicate option names");
+
+            if (setting.Recommendation is not { LoadDynamicOptions: true } && setting.ComboBox is { } selection)
+            {
+                var recommended = selection.Options.Count(option => option.IsRecommended);
+                var defaults = selection.Options.Count(option => option.IsDefault);
+                if (setting.PowerCfgSettings is { Count: > 0 })
+                {
+                    recommended.Should().Be(0, $"{setting.Id} uses separate AC and DC recommendations");
+                    defaults.Should().Be(0, $"{setting.Id} uses separate AC and DC defaults");
+                }
+                else if (setting.IsSubjectivePreference)
+                {
+                    recommended.Should().BeLessThanOrEqualTo(1, $"{setting.Id} allows one recommended preference");
+                    defaults.Should().BeLessThanOrEqualTo(1, $"{setting.Id} allows one default preference");
+                }
+                else
+                {
+                    recommended.Should().Be(1, $"{setting.Id} requires one recommended option");
+                    defaults.Should().Be(1, $"{setting.Id} requires one default option");
+                }
+            }
 
             if (setting.PowerCfgSettings is not { Count: > 0 })
             {

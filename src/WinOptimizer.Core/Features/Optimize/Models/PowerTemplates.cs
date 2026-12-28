@@ -1,7 +1,4 @@
 using WinOptimizer.Core.Features.Common.Models;
-using WinOptimizer.Core.Features.Hardware;
-using WinOptimizer.Core.Features.Hardware.Amd;
-using WinOptimizer.Core.Features.Hardware.Intel;
 
 namespace WinOptimizer.Core.Features.Optimize.Models;
 
@@ -9,7 +6,7 @@ namespace WinOptimizer.Core.Features.Optimize.Models;
 // PowerOptimizations.cs is a PowerCfg-backed Selection whose Recommended/Default state lives on
 // PowerRecommendation (per-mode AC/DC) + PowerCfgSetting.RecommendedValueAC/DC / DefaultValueAC/DC,
 // not on ComboBoxOption.IsRecommended / IsDefault. Single-flag options can't encode distinct
-// AC/DC recommendations; see SettingCatalogValidatorTests for the PowerCfg-backed exemption.
+// AC/DC recommendations.
 public static class PowerTemplates
 {
     public static readonly ComboBoxMetadata TimeIntervals = new()
@@ -407,8 +404,6 @@ public static class PowerTemplates
         },
     };
 
-    public static readonly ComboBoxMetadata AmdPowerSlider = AmdPowerSettings.PowerModeOverlayOptions;
-
     public static readonly ComboBoxMetadata JavaScriptTimers = new()
     {
         Options = new[]
@@ -425,12 +420,6 @@ public static class PowerTemplates
             },
         },
     };
-
-    public static readonly ComboBoxMetadata IntelGraphics = IntelPowerSettings.IntegratedGraphicsPowerOptions;
-
-    public static readonly ComboBoxMetadata AtiPowerPlay = AmdPowerSettings.LegacyGraphicsPowerOptions;
-
-    public static readonly ComboBoxMetadata SwitchableGraphics = HybridGraphicsSettings.SwitchableGraphicsOptions;
 
     public static readonly ComboBoxMetadata ProcessorBoostMode = new()
     {

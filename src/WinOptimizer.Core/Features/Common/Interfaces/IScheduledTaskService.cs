@@ -8,8 +8,6 @@ public interface IScheduledTaskService
     Task<OperationResult> RegisterScheduledTaskAsync(RemovalScript script);
     Task<OperationResult> UnregisterScheduledTaskAsync(string taskName);
     Task<bool> IsTaskRegisteredAsync(string taskName);
-    Task<OperationResult> RunScheduledTaskAsync(string taskName);
-    Task<OperationResult> CreateUserLogonTaskAsync(string taskName, string command, string username, bool deleteAfterRun = true);
     /// <summary>Registers a persistent interactive desktop launch, or removes that exact task.</summary>
     Task<OperationResult> ConfigureUserLogonApplicationAsync(string taskName, string executablePath, string arguments, string userSid, bool enabled);
     /// <summary>Reads an app logon task, treating only a missing task or folder as disabled.</summary>

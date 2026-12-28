@@ -59,12 +59,21 @@ validation commands.
 
 ## Startup, navigation and lifetime
 
-`App` owns host and storage initialization. `MainWindow` hosts `StartupLoadingView`
-and the full shell in one native window; `WindowSizeManager` owns saved placement.
+`App` builds the service host on a worker while the UI thread creates
+`MainWindow` and `StartupLoadingView`. It waits for the host before initializing
+protected storage. The loader and shell use one native window.
+`WindowSizeManager` restores placement from the startup snapshot before activation.
 The loader and shell share extended title-bar geometry. `App` uses one preference
 snapshot for language, theme, window placement, sidebar and accent.
 It applies each before its first presentation. The shell uses `AppCanvasBrush`
-for its solid, theme-aware background.
+for its solid, theme-aware background. It groups title bar size changes
+into one update of the clickable regions on the dispatcher.
+At 100% zoom, the grid stretches the content to the viewport. At higher zoom
+levels, `UiZoomManager` scales the content and adjusts its layout size.
+`LocalizationService` defers the initial catalogue read until the first lookup.
+It shares the first English catalogue with the fallback lookup.
+`SettingsViewModel` loads language options on a worker thread alongside
+the other preferences and refreshes the selection when the options arrive.
 `SoftwareAppsViewModel` restores list
 presentation separately from inventory discovery.
 
@@ -164,7 +173,11 @@ mode and invokes normal configuration execution. Failed/cancelled exports retain
 
 `BuildVersionGate` owns Windows setting compatibility and message tokens, shared by
 import checking, filtering, catalogue decoration and feature recommendations.
-`ConfigActionSelection` owns action-only sections for direct/reviewed imports.
+Restore calls `ConfigurationService.ImportConfigurationAsync` to apply the
+selected import options directly. The separate review workflow starts through
+`IConfigReviewOrchestrationService.EnterReviewModeAsync`. Restore does not
+start that workflow.
+`ConfigActionSelection` owns action-only sections for direct and reviewed imports.
 `ConfigReviewOrchestrationService` selects sections as it filters approved items.
 `ConfigImportBatch` manages the overlay, import flags and change history batch
 for direct and reviewed imports.
@@ -213,7 +226,8 @@ Optimize/Customize share `SectionPageView`, `BaseSettingsFeatureViewModel` and
 `SettingsLoadingService`. Core defines the ordered setting factories in
 `FeatureDefinitions.SettingProviders`. The registry and catalogue tests use
 the same factories. Each factory creates its group on demand.
-`CompatibleSettingsRegistry` owns filtered/authoring
+`CompatibleSettingsRegistry` prepares the catalogue on a worker before the
+shell opens Dashboard. It owns filtered/authoring
 snapshots and an ID-to-definition/owner index. `ComboBoxValueResolver` matches
 observations to catalogue options; `ComboBoxResolver` adds discovery/index access.
 `SystemSettingsDiscoveryService` queries scheduled task states through one scheduler
@@ -294,6 +308,9 @@ each switch on its tile and shows extension errors below the grid.
 
 `AppIconResolver` reads installed-package artwork through `IAppxIconSource` and
 registered desktop `DisplayIcon` resources through `IDesktopAppIconSource`.
+`AppxIconSource` checks its cache for the requested package names. It reads
+packages for the current user, then all users, then provisioned packages.
+It stops when it finds all requested names and keeps the first match for each.
 `DesktopAppIconSource` validates local paths, expands interactive-user variables,
 preserves signed resource indices and releases native icon/GDI handles after PNG
 encoding. `AppIconResolver` owns versioned PNG caches and glyph fallbacks;
@@ -460,6 +477,11 @@ targets. `ICleanerBackend` separates domain ordering from Windows work:
 | `RegistryRestart` | Per-hive restart requests, pending status and post-restart verification |
 | `CleanerBackupService` | File/value payload verification, manifests and conflict-preserving recovery |
 | `WindowsCleanerBackupVault` | Protected directories, ownership/reparse checks and account-bound DPAPI metadata |
+
+`ICleanerBackupService.ListAsync` lists saved backups by creation time.
+`RestoreAsync` checks the payloads before restoring missing items. These
+operations are available through the service API. Settings has no restore
+command. TimeMachine handles supported registry changes separately.
 
 Disk maintenance uses `defrag.exe`. `ICleanerProcessMonitor` isolates application
 activity checks. `GroupedResultsList` and `SelectableResultGroup` reference the
@@ -1046,8 +1068,11 @@ The shell title bar hosts `ProgramSearch` across pages. It provides search from
 the Optimize, Control, and Customize overviews. It presents results over
 the shell content with an in-app acrylic backdrop. `ProgramSearchService` builds
 the on-demand index from installed translations, registered Windows settings and
-localized tool destinations. A query keeps only enough ranked matches for the
-visible result list. Results use the active language and mode. Selecting a
+localized tool destinations. It rebuilds the index when the settings registry
+becomes ready. A query keeps up to 12 eligible results. Exact titles rank
+above title prefixes, then other title matches, then descriptions and keywords.
+Ties favor shorter display titles, then catalogue order.
+Results use the active language and mode. Selecting a
 result records its destination in the shell
 journal, including category and setting details where the page supports them.
 
@@ -1142,8 +1167,8 @@ retain their bytes and source metadata on disk. Registry writes implement Window
 configuration, startup restoration and Windows integration such as file
 associations, uninstall registration and Registry Editor navigation.
 
-`LogPageReader` supplies bounded forward and newest-first UTF-8 pages with byte
-cursors; reverse reads scan in blocks. Diagnostic records use typed JSON Lines.
+`LogPageReader` reads UTF-8 blocks from the end of each session. The journal
+uses the returned byte cursor to load older entries. Diagnostic records use typed JSON Lines.
 At session startup, retention removes sessions older than 30 days and keeps at most
 50 previous sessions. Clearing diagnostics serializes with the active writer;
 change history has no clear operation. System-information snapshots, process

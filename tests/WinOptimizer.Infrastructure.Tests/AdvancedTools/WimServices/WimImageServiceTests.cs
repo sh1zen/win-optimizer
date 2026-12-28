@@ -110,7 +110,6 @@ public class WimImageServiceTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _service.ConvertImageAsync(@"C:\work", ImageFormat.Esd, cancellationToken: cancellation.Token));
 
-        _mockProcessExecutor.Verify(pe => pe.KillProcessesByName(It.IsAny<string>()), Times.Never);
         _mockFileSystem.Verify(fs => fs.DeleteFile(It.IsAny<string>()), Times.Never);
     }
 

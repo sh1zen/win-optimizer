@@ -29,6 +29,7 @@ using WinOptimizer.UI.Features.Benchmark;
 using WinOptimizer.UI.Features.Common.Controls;
 using WinOptimizer.UI.Features.Common.Interfaces;
 using WinOptimizer.UI.Features.Common.Resources;
+using WinOptimizer.UI.Features.Common.Utilities;
 using WinOptimizer.UI.Features.Common.Models;
 using WinOptimizer.UI.Features.Customize;
 using WinOptimizer.UI.Features.Dashboard;
@@ -53,6 +54,38 @@ public sealed class StartupPresentationTests
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         while (!ready()) await Task.Delay(15, deadline.Token);
+    }
+
+    [Fact]
+    public async Task ZoomHostFollowsViewportAtSavedZoomAndAfterReset()
+    {
+        var host = new Grid();
+        var viewport = new Grid { Width = 440, Height = 220, Children = { host } };
+        var preferences = new Mock<IUserPreferencesService>();
+        preferences.Setup(p => p.GetPreference(UserPreferenceKeys.UiZoomFactor, 1d)).Returns(1.1);
+        preferences.Setup(p => p.SetPreferenceAsync(UserPreferenceKeys.UiZoomFactor, 1d))
+            .ReturnsAsync(OperationResult.Succeeded());
+        var zoom = new UiZoomManager(viewport, host, preferences.Object, Mock.Of<ILogService>());
+        zoom.Initialize();
+        var window = new Window { Content = viewport };
+        try
+        {
+            window.Activate();
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(viewport, () => Task.CompletedTask);
+            Assert.Equal(400, host.ActualWidth, 1);
+            Assert.Equal(200, host.ActualHeight, 1);
+            viewport.Width = 550;
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(viewport, () => Task.CompletedTask);
+            Assert.Equal(500, host.ActualWidth, 1);
+            zoom.Reset();
+            viewport.Width = 480;
+            viewport.Height = 270;
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(viewport, () => Task.CompletedTask);
+            Assert.Equal(viewport.ActualSize, host.ActualSize);
+            Assert.Equal(1d, Assert.IsType<ScaleTransform>(host.RenderTransform).ScaleX);
+            preferences.Verify(p => p.SetPreferenceAsync(UserPreferenceKeys.UiZoomFactor, 1d), Times.Once);
+        }
+        finally { window.Close(); }
     }
 
     /// <summary>Checks the real hosts toolbar at both desktop and compact widths.</summary>
@@ -332,7 +365,7 @@ public sealed class StartupPresentationTests
                 [UserPreferenceKeys.WindowWidth] = 1050d,
                 [UserPreferenceKeys.WindowHeight] = 720d,
             }, log);
-            await window.InitializeWindowPlacementAsync(preferences.Object, log, saved);
+            window.InitializeWindowPlacement(preferences.Object, log, saved);
             Assert.False(window.AppWindow.IsVisible);
             Assert.Equal(1050, window.AppWindow.Size.Width);
             Assert.Equal(720, window.AppWindow.Size.Height);
@@ -752,7 +785,9 @@ public sealed class StartupPresentationTests
             var loader = window.Content;
             window.ActivateFromLaunch();
             Assert.False(window.AppWindow.IsVisible);
-            await window.InitializeWindowPlacementAsync(Mock.Of<IUserPreferencesService>(), Mock.Of<ILogService>());
+            var log = Mock.Of<ILogService>();
+            window.InitializeWindowPlacement(Mock.Of<IUserPreferencesService>(), log,
+                new UserPreferencesSnapshot(new Dictionary<string, object>(), log));
             window.ActivateFromLaunch();
             await window.WaitForLoadingFrameAsync().WaitAsync(TimeSpan.FromSeconds(5));
             Assert.True(window.AppWindow.IsVisible);
@@ -1175,6 +1210,31 @@ public sealed class StartupPresentationTests
             Assert.Same(reopened.FindName("OverviewSection"), Assert.IsType<Pivot>(reopened.FindName("Sections")).SelectedItem);
         }
         finally { window.Close(); }
+    }
+
+    [Fact]
+    public async Task ProgramSearchKeepsStableTiesAndPromotesLateTitleMatches()
+    {
+        var definitions = Enumerable.Range(0, 14).Select(i => new SettingDefinition
+        {
+            Id = $"search-{i}", Name = i switch { 12 => "Short", 13 => "Needle", _ => $"Option {i:D2}" },
+            Description = "needle"
+        }).ToArray();
+        var registry = new Mock<ICompatibleSettingsRegistry>();
+        registry.SetupGet(service => service.IsInitialized).Returns(true);
+        registry.Setup(service => service.GetAllBypassedSettings()).Returns(
+            new Dictionary<string, IEnumerable<SettingDefinition>> { [FeatureIds.Power] = definitions });
+        registry.Setup(service => service.GetById(It.IsAny<string>())).Returns((string id) => definitions.Single(d => d.Id == id));
+        var localizer = new Mock<ILocalizationService>();
+        localizer.Setup(service => service.GetString(It.IsAny<string>())).Returns((string key) => $"[{key}]");
+        localizer.Setup(service => service.ReadTranslations(It.IsAny<IReadOnlySet<string>>()))
+            .Returns(new Dictionary<string, IReadOnlyList<string>>());
+        var search = new ProgramSearchService(localizer.Object, registry.Object, Mock.Of<IApplicationModeService>());
+
+        var results = await search.FindAsync("needle", default);
+
+        Assert.Equal(new[] { "Needle", "Short" }.Concat(definitions.Take(10).Select(d => d.Name)),
+            results.Select(result => result.Title));
     }
 
     [Fact]

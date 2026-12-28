@@ -8,11 +8,6 @@ namespace WinOptimizer.Core.Features.Common.Interfaces;
 /// </summary>
 public interface ILogService
 {
-    /// <summary>
-    /// Starts logging to a file.
-    /// </summary>
-    void StartLog();
-
     /// <summary>Opens logging immediately while collecting session diagnostics on a worker thread.</summary>
     Task StartLogAsync();
 
@@ -44,17 +39,8 @@ public interface ILogService
     /// <param name="message">The message to log.</param>
     void LogDebug(string message);
 
-    /// <summary>
-    /// Gets the path to the current log file.
-    /// </summary>
-    /// <returns>The path to the log file.</returns>
-    string GetLogPath();
-
     /// <summary>Lists saved application log sessions, including existing text files.</summary>
     Task<IReadOnlyList<LogFileInfo>> GetFilesAsync(CancellationToken cancellationToken = default);
-
-    /// <summary>Reads a bounded page identified by a file name returned by GetFilesAsync.</summary>
-    Task<LogPage<AppLogEntry>> ReadAsync(string fileName, long offset = 0, int pageSize = 200, CancellationToken cancellationToken = default);
 
     /// <summary>Reads newest records first, continuing before the returned byte cursor.</summary>
     Task<LogPage<AppLogEntry>> ReadRecentAsync(string fileName, long? beforeOffset = null, int pageSize = 200, CancellationToken cancellationToken = default);

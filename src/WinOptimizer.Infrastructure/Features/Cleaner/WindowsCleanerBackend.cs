@@ -12,7 +12,6 @@ public sealed class WindowsCleanerBackend(CleanerFileScanner files, CleanerRegis
     RegistryHiveCompactor compactor, IProcessExecutor processes, TimeMachineStore? timeMachine = null) : ICleanerBackend
 {
     public string BackupDirectory => registry.BackupDirectory;
-    public Task<IReadOnlyList<CleanerApplication>> GetApplicationsAsync(CancellationToken ct) => files.GetApplicationsAsync(ct);
     public Task<CleanerApplicationInventory> GetApplicationsAsync(CleanerOptions options, CancellationToken ct) => files.GetApplicationsAsync(options, ct);
     public Task<IReadOnlyList<CleanerRegistryAccount>> GetRegistryAccountsAsync(CancellationToken ct) =>
         Task.Run(registry.GetAccounts, ct);

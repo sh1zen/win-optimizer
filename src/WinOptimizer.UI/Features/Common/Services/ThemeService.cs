@@ -64,25 +64,9 @@ public class ThemeService : IThemeService
         ThemeChanged?.Invoke(this, theme);
     }
 
-    /// <inheritdoc />
-    public void LoadSavedTheme()
+    public void LoadSavedTheme(UserPreferencesSnapshot snapshot)
     {
-        var saved = string.Empty;
-        try
-        {
-            saved = _userPreferences.GetPreference("Theme", string.Empty);
-        }
-        catch
-        {
-            // Restore the system theme if the saved value is unavailable.
-        }
-        ApplySavedTheme(saved);
-    }
-
-    public void LoadSavedTheme(UserPreferencesSnapshot snapshot) => ApplySavedTheme(snapshot.Get("Theme", string.Empty));
-
-    private void ApplySavedTheme(string saved)
-    {
+        var saved = snapshot.Get("Theme", string.Empty);
         _currentTheme = Enum.TryParse<WinOptimizerTheme>(saved, out var theme) ? theme : WinOptimizerTheme.System;
         ApplyTheme(_currentTheme);
     }

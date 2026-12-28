@@ -548,7 +548,6 @@ public partial class SoftwareAppsViewModel : BaseViewModel
         }
     }
 
-    [RelayCommand]
     public async Task InitializeAsync()
     {
         _logService.LogInformation("[SoftwareAppsViewModel] InitializeAsync started");

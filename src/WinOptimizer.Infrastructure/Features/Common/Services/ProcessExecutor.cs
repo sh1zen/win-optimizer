@@ -19,20 +19,11 @@ public class ProcessExecutor : IConsoleProcessExecutor
         string fileName,
         string arguments,
         CancellationToken ct = default)
-        => await ExecuteCapturedAsync(new ProcessStartInfo { FileName = fileName, Arguments = arguments }, null, ct)
+        => await ExecuteCapturedAsync(new ProcessStartInfo { FileName = fileName, Arguments = arguments }, ct)
             .ConfigureAwait(false);
 
-    /// <summary>Executes a local tool with structured arguments and bounded diagnostic capture.</summary>
-    public Task<ProcessExecutionResult> ExecuteAsync(string fileName, IReadOnlyList<string> arguments,
-        string workingDirectory, int captureLimit, CancellationToken ct)
-    {
-        var start = new ProcessStartInfo { FileName = fileName, WorkingDirectory = workingDirectory };
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        return ExecuteCapturedAsync(start, captureLimit, ct);
-    }
-
-    private static async Task<ProcessExecutionResult> ExecuteCapturedAsync(ProcessStartInfo start, int? captureLimit,
-        CancellationToken ct, bool boundCancellation = false)
+    internal static async Task<ProcessExecutionResult> ExecuteCapturedAsync(
+        ProcessStartInfo start, CancellationToken ct, bool boundCancellation = false)
     {
         ct.ThrowIfCancellationRequested();
         start.UseShellExecute = false;
@@ -50,8 +41,8 @@ public class ProcessExecutor : IConsoleProcessExecutor
         var ioToken = stopIo?.Token ?? CancellationToken.None;
 
         // Read stdout and stderr concurrently to avoid deadlocks
-        var stdoutTask = CaptureAsync(output, captureLimit, ioToken);
-        var stderrTask = CaptureAsync(error, captureLimit, ioToken);
+        var stdoutTask = output.ReadToEndAsync(ioToken);
+        var stderrTask = error.ReadToEndAsync(ioToken);
 
         await WaitForOwnedProcessAsync(process,
             Task.WhenAll(stdoutTask, stderrTask, process.WaitForExitAsync(ioToken)), ct, stopIo: stopIo).ConfigureAwait(false);
@@ -62,16 +53,6 @@ public class ProcessExecutor : IConsoleProcessExecutor
             StandardOutput = stdoutTask.Result,
             StandardError = stderrTask.Result
         };
-    }
-
-    private static async Task<string> CaptureAsync(System.IO.StreamReader reader, int? limit, CancellationToken ct)
-    {
-        if (limit is null) return await reader.ReadToEndAsync(ct).ConfigureAwait(false);
-        var captured = new StringBuilder();
-        var buffer = new char[4096];
-        while (await reader.ReadAsync(buffer.AsMemory(), ct).ConfigureAwait(false) is var count && count != 0)
-            captured.Append(buffer, 0, Math.Min(count, limit.Value - captured.Length));
-        return captured.ToString();
     }
 
     public Task<ProcessExecutionResult> ExecuteWithStreamingAsync(
@@ -231,7 +212,7 @@ public class ProcessExecutor : IConsoleProcessExecutor
             Convert.ToBase64String(Encoding.Unicode.GetBytes(script)) })
             start.ArgumentList.Add(argument);
 
-        var signal = await ExecuteCapturedAsync(start, null, ct, boundCancellation: true).ConfigureAwait(false);
+        var signal = await ExecuteCapturedAsync(start, ct, boundCancellation: true).ConfigureAwait(false);
         return signal.Succeeded;
     }
 
@@ -273,27 +254,6 @@ public class ProcessExecutor : IConsoleProcessExecutor
         }
         '@
         """;
-
-    public void KillProcessesByName(string processName)
-    {
-        var processes = Process.GetProcessesByName(processName);
-        foreach (var process in processes)
-        {
-            try
-            {
-                process.Kill();
-                process.WaitForExit(5000);
-            }
-            catch
-            {
-                // Best-effort kill — process may have already exited
-            }
-            finally
-            {
-                process.Dispose();
-            }
-        }
-    }
 
     public async Task<int?> ShellExecuteAsync(
         string fileName,

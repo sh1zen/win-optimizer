@@ -146,7 +146,10 @@ public sealed class ProcessPortsAndFilesTests
             var executor = new Mock<IProcessExecutor>();
             executor.Setup(value => value.ExecuteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .Returns((string executable, string arguments, CancellationToken token) =>
-                    new ProcessExecutor().ExecuteAsync(executable, arguments.Split(' '), directory.FullName, 65536, token));
+                    ProcessExecutor.ExecuteCapturedAsync(new ProcessStartInfo(executable, arguments)
+                    {
+                        WorkingDirectory = directory.FullName
+                    }, token));
             var files = new WindowsProcessFiles(executor.Object, directory.FullName);
 
             var exact = await files.FindAsync(path, folder: false, default);

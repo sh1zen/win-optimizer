@@ -15,13 +15,13 @@ namespace WinOptimizer.UI.Tests.Utilities;
 
 public class WindowSizeManagerTests
 {
+    private static UserPreferencesSnapshot Snapshot(Dictionary<string, object> values) =>
+        new(new Dictionary<string, object>(values), Mock.Of<ILogService>());
+
     /// <summary>Uses the production placement owner with isolated, typed preferences.</summary>
     private static Mock<IUserPreferencesService> Preferences(Dictionary<string, object> values)
     {
         var preferences = new Mock<IUserPreferencesService>();
-        preferences.Setup(service => service.ReadSnapshotAsync())
-            .ReturnsAsync(() => new UserPreferencesSnapshot(new Dictionary<string, object>(values), Mock.Of<ILogService>()));
-        preferences.Setup(service => service.GetPreferencesAsync()).ReturnsAsync(() => new Dictionary<string, object>(values));
         preferences.Setup(service => service.UpdatePreferencesAsync(It.IsAny<IReadOnlyDictionary<string, object>>()))
             .Returns((IReadOnlyDictionary<string, object> saved) =>
             {
@@ -33,13 +33,13 @@ public class WindowSizeManagerTests
 
     /// <summary>First launch uses the same fixed dimensions on any screen.</summary>
     [Fact]
-    public async Task InitializeWithoutSavedSizeUsesFixedDefault()
+    public void InitializeWithoutSavedSizeUsesFixedDefault()
     {
         var window = new Window();
         try
         {
             var manager = new WindowSizeManager(window.AppWindow, Preferences(new()).Object, Mock.Of<ILogService>());
-            await manager.InitializeAsync();
+            manager.Initialize(Snapshot(new()));
             window.AppWindow.Size.Width.Should().Be(1280);
             window.AppWindow.Size.Height.Should().Be(800);
             window.AppWindow.IsVisible.Should().BeFalse();
@@ -52,7 +52,7 @@ public class WindowSizeManagerTests
     [InlineData(double.NaN, 720d)]
     [InlineData(1050d, double.PositiveInfinity)]
     [InlineData(-1d, 720d)]
-    public async Task InvalidDimensionsUseFixedDefault(double width, double height)
+    public void InvalidDimensionsUseFixedDefault(double width, double height)
     {
         var window = new Window();
         var values = new Dictionary<string, object>
@@ -61,7 +61,7 @@ public class WindowSizeManagerTests
         };
         try
         {
-            await new WindowSizeManager(window.AppWindow, Preferences(values).Object, Mock.Of<ILogService>()).InitializeAsync();
+            new WindowSizeManager(window.AppWindow, Preferences(values).Object, Mock.Of<ILogService>()).Initialize(Snapshot(values));
             window.AppWindow.Size.Width.Should().Be(1280);
             window.AppWindow.Size.Height.Should().Be(800);
         }
@@ -70,7 +70,7 @@ public class WindowSizeManagerTests
 
     /// <summary>A stale monitor position is corrected without changing the saved size.</summary>
     [Fact]
-    public async Task OffScreenPlacementRetainsSavedDimensions()
+    public void OffScreenPlacementRetainsSavedDimensions()
     {
         var window = new Window();
         var values = new Dictionary<string, object>
@@ -80,7 +80,7 @@ public class WindowSizeManagerTests
         };
         try
         {
-            await new WindowSizeManager(window.AppWindow, Preferences(values).Object, Mock.Of<ILogService>()).InitializeAsync();
+            new WindowSizeManager(window.AppWindow, Preferences(values).Object, Mock.Of<ILogService>()).Initialize(Snapshot(values));
             window.AppWindow.Size.Width.Should().Be(1050);
             window.AppWindow.Size.Height.Should().Be(720);
             window.AppWindow.Position.X.Should().NotBe(-100000);
@@ -99,7 +99,7 @@ public class WindowSizeManagerTests
         try
         {
             var manager = new WindowSizeManager(window.AppWindow, preferences.Object, Mock.Of<ILogService>());
-            await manager.InitializeAsync();
+            manager.Initialize(Snapshot(values));
             window.Activate();
             window.AppWindow.Resize(new SizeInt32(1100, 750));
             await StartupUiCoordinator.RunAfterFirstRenderAsync(content, () => Task.CompletedTask);
@@ -108,14 +108,13 @@ public class WindowSizeManagerTests
             Assert.Equal("Dark", values["Theme"]);
             preferences.Verify(service => service.UpdatePreferencesAsync(It.Is<IReadOnlyDictionary<string, object>>(patch => patch.Count == 5 && !patch.ContainsKey("Theme"))), Times.Once);
             preferences.Verify(service => service.GetPreferencesAsync(), Times.Never);
-            preferences.Verify(service => service.SavePreferencesAsync(It.IsAny<Dictionary<string, object>>()), Times.Never);
         }
         finally { window.Close(); }
 
         var reopened = new Window();
         try
         {
-            await new WindowSizeManager(reopened.AppWindow, preferences.Object, Mock.Of<ILogService>()).InitializeAsync();
+            new WindowSizeManager(reopened.AppWindow, preferences.Object, Mock.Of<ILogService>()).Initialize(Snapshot(values));
             reopened.AppWindow.Size.Width.Should().Be(1100);
             reopened.AppWindow.Size.Height.Should().Be(750);
             reopened.AppWindow.IsVisible.Should().BeFalse();
@@ -138,7 +137,7 @@ public class WindowSizeManagerTests
         try
         {
             var manager = new WindowSizeManager(window.AppWindow, preferences.Object, Mock.Of<ILogService>());
-            await manager.InitializeAsync();
+            manager.Initialize(Snapshot(values));
             ((OverlappedPresenter)window.AppWindow.Presenter).State.Should().Be(OverlappedPresenterState.Maximized);
             window.AppWindow.IsVisible.Should().BeFalse();
             window.Activate();
@@ -192,7 +191,7 @@ public class WindowSizeManagerTests
         try
         {
             var manager = new WindowSizeManager(window.AppWindow, Preferences(values).Object, Mock.Of<ILogService>());
-            await manager.InitializeAsync();
+            manager.Initialize(Snapshot(values));
             window.Activate();
             window.AppWindow.Resize(new SizeInt32(1100, 750));
             await StartupUiCoordinator.RunAfterFirstRenderAsync(content, () => Task.CompletedTask);

@@ -95,21 +95,4 @@ public class ComboBoxSetupService(
 
 
 
-    public async Task<int> ResolveIndexFromRawValuesAsync(SettingDefinition setting, Dictionary<string, object?> rawValues)
-    {
-        try
-        {
-            if (setting.Id == SettingIds.PowerPlanSelection)
-            {
-                return await powerPlanComboBoxService.ResolveIndexFromRawValuesAsync(setting, rawValues).ConfigureAwait(false);
-            }
-
-            return comboBoxResolver.ResolveRawValuesToIndex(setting, rawValues);
-        }
-        catch (Exception ex)
-        {
-            logService.Log(LogLevel.Warning, $"Failed to resolve index from raw values for '{setting.Id}': {ex.Message}");
-            return 0;
-        }
-    }
 }

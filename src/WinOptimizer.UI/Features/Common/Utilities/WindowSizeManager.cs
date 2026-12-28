@@ -41,15 +41,11 @@ public class WindowSizeManager
     /// <summary>
     /// Initializes window size and position, restoring from preferences if available.
     /// </summary>
-    public Task InitializeAsync() => InitializeAsync(snapshot: null);
-
-    internal async Task InitializeAsync(UserPreferencesSnapshot? snapshot)
+    internal void Initialize(UserPreferencesSnapshot snapshot)
     {
         try
         {
-            bool loaded = await LoadWindowSettingsAsync(snapshot);
-
-            if (!loaded)
+            if (!LoadWindowSettings(snapshot))
             {
                 _appWindow.Resize(DefaultSize);
                 CenterOnScreen();
@@ -101,11 +97,10 @@ public class WindowSizeManager
         }
     }
 
-    private async Task<bool> LoadWindowSettingsAsync(UserPreferencesSnapshot? snapshot)
+    private bool LoadWindowSettings(UserPreferencesSnapshot snapshot)
     {
         try
         {
-            snapshot ??= await _userPreferencesService.ReadSnapshotAsync();
             var width = snapshot.Get(UserPreferenceKeys.WindowWidth, 0d);
             var height = snapshot.Get(UserPreferenceKeys.WindowHeight, 0d);
             var left = snapshot.Get(UserPreferenceKeys.WindowLeft, double.NaN);

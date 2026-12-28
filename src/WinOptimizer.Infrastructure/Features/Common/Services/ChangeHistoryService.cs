@@ -62,21 +62,6 @@ public class ChangeHistoryService(
         return scope;
     }
 
-    public string GetFilePath()
-    {
-        lock (_lock)
-        {
-            try
-            {
-                EnsureDirectory();
-                if (!fileSystemService.FileExists(FilePath)) fileSystemService.AppendAllText(FilePath, "", Utf8);
-            }
-            catch (Exception ex)
-            { logService.Log(LogLevel.Warning, $"[ChangeHistoryService] Failed to create history file: {ex.Message}"); }
-        }
-        return FilePath;
-    }
-
     /// <summary>Lists the saved change journal without creating storage.</summary>
     public Task<IReadOnlyList<LogFileInfo>> GetFilesAsync(CancellationToken cancellationToken = default) => Task.Run<IReadOnlyList<LogFileInfo>>(() =>
     {
@@ -92,15 +77,8 @@ public class ChangeHistoryService(
         }
     }, cancellationToken);
 
-    public Task<LogPage<ChangeHistoryEntry>> ReadAsync(string fileName, long offset = 0, int pageSize = 200,
-        CancellationToken cancellationToken = default) => ReadPageAsync(fileName, offset, pageSize, false, cancellationToken);
-
     public Task<LogPage<ChangeHistoryEntry>> ReadRecentAsync(string fileName, long? beforeOffset = null, int pageSize = 200,
-        CancellationToken cancellationToken = default) => ReadPageAsync(fileName, beforeOffset, pageSize, true, cancellationToken);
-
-    /// <summary>Shares the allowlist, snapshot and stream lifetime for chronological and newest-first reads.</summary>
-    private Task<LogPage<ChangeHistoryEntry>> ReadPageAsync(string fileName, long? offset, int pageSize, bool newest,
-        CancellationToken cancellationToken) => Task.Run(async () =>
+        CancellationToken cancellationToken = default) => Task.Run(async () =>
     {
         if (fileName != "ChangeHistory.jsonl")
             throw new ArgumentException("Select a saved change history file.", nameof(fileName));
@@ -110,9 +88,7 @@ public class ChangeHistoryService(
         {
             length = stream.Length;
         }
-        return newest
-            ? await LogPageReader.ReadNewestAsync(stream, offset, length, pageSize, ReadStructuredEntry, cancellationToken).ConfigureAwait(false)
-            : await LogPageReader.ReadAsync(stream, offset ?? 0, length, pageSize, ReadStructuredEntry, cancellationToken).ConfigureAwait(false);
+        return await LogPageReader.ReadNewestAsync(stream, beforeOffset, length, pageSize, ReadStructuredEntry, cancellationToken).ConfigureAwait(false);
     }, cancellationToken);
 
     private static ChangeHistoryEntry ReadStructuredEntry(string line)

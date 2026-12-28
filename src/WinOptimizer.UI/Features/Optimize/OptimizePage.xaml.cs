@@ -54,9 +54,6 @@ public sealed partial class OptimizePage : Page, ISectionNavigationPage
         SectionView.Deactivate();
     }
 
-    public void NavigateToSection(string sectionKey, string? searchText = null) => SectionView.NavigateToSection(sectionKey, searchText);
-    public void NavigateToOverview() => SectionView.NavigateToOverview();
-
     private void Network_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e) => Frame.Navigate(typeof(NetworkOptimizePage));
     private void Features_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e) => Frame.Navigate(typeof(FeaturesOptimizePage));
 

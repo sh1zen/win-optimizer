@@ -14,7 +14,6 @@ public interface ICleanerService
 public interface ICleanerBackend
 {
     string BackupDirectory { get; }
-    Task<IReadOnlyList<CleanerApplication>> GetApplicationsAsync(CancellationToken ct);
     Task<CleanerApplicationInventory> GetApplicationsAsync(CleanerOptions options, CancellationToken ct);
     Task<IReadOnlyList<CleanerRegistryAccount>> GetRegistryAccountsAsync(CancellationToken ct);
     Task<IReadOnlyList<string>> GetDrivesAsync(CancellationToken ct);

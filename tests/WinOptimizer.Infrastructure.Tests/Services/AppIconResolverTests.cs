@@ -29,7 +29,6 @@ public class AppIconResolverTests : IDisposable
         _tempCacheDir = Path.Combine(Path.GetTempPath(), "WinOptimizerTest_" + Path.GetRandomFileName());
 
         Directory.CreateDirectory(_tempCacheDir);
-        _mockIconSource.Setup(source => source.GetInstalledPackageMapAsync(It.IsAny<IReadOnlySet<string>>(), It.IsAny<CancellationToken>())).CallBase();
         _programs.Setup(source => source.ReadAsync()).ReturnsAsync(Array.Empty<InstalledProgram>());
         _resolver = new AppIconResolver(
             _mockIconSource.Object,
@@ -75,7 +74,7 @@ public class AppIconResolverTests : IDisposable
         var second = Def("second", "Test.Second");
         var blocked = new TaskCompletionSource<Stream?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var secondRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _mockIconSource.Setup(source => source.GetInstalledPackageMapAsync(It.IsAny<CancellationToken>()))
+        _mockIconSource.Setup(source => source.GetInstalledPackageMapAsync(It.IsAny<IReadOnlySet<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, string> { ["Test.First"] = "First_1", ["Test.Second"] = "Second_1" });
         _mockIconSource.Setup(source => source.GetLogoStreamAsync("First_1", It.IsAny<Size>(), It.IsAny<CancellationToken>()))
             .Returns(blocked.Task);
@@ -119,7 +118,7 @@ public class AppIconResolverTests : IDisposable
         Assert.Equal("user", second["Known"]);
         Assert.Equal("shared", second["Shared"]);
         Assert.Equal(2, scopes.Count);
-        var last = await source.GetInstalledPackageMapAsync();
+        var last = await source.GetInstalledPackageMapAsync(new HashSet<string> { "retained" });
         Assert.Equal("shared", last["Shared"]);
         Assert.Equal("retained", last["Retained"]);
         Assert.Equal(Enum.GetValues<AppxIconSource.PackageScope>(), scopes);
@@ -153,7 +152,7 @@ public class AppIconResolverTests : IDisposable
         Assert.Equal(path, def.IconPath); Assert.Equal("PNG-desktop", await File.ReadAllTextAsync(path));
         await _resolver.ResolveBatchAsync([def]);
         _desktop.Verify(source => source.GetIconStreamAsync(icon, It.IsAny<CancellationToken>()), Times.Once);
-        _mockIconSource.Verify(source => source.GetInstalledPackageMapAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _mockIconSource.Verify(source => source.GetInstalledPackageMapAsync(It.IsAny<IReadOnlySet<string>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -218,7 +217,7 @@ public class AppIconResolverTests : IDisposable
     public async Task PackageInventoryFailureDoesNotBlockRegisteredDesktopArtwork()
     {
         var def = Def("external-app-mixed", "Vendor.Package");
-        _mockIconSource.Setup(source => source.GetInstalledPackageMapAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("Package inventory unavailable"));
+        _mockIconSource.Setup(source => source.GetInstalledPackageMapAsync(It.IsAny<IReadOnlySet<string>>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("Package inventory unavailable"));
         var icon = new DesktopIconReference(@"C:\Fixture\app.ico", 0, 100, DateTime.UnixEpoch);
         _programs.Setup(source => source.ReadAsync()).ReturnsAsync(new[] { new InstalledProgram(WindowsInstalledProgramSource.Roots[0] + @"\Mixed", def.Name, null, DisplayIcon: "app.ico") });
         _desktop.Setup(source => source.Resolve("app.ico")).Returns(icon);
@@ -244,7 +243,7 @@ public class AppIconResolverTests : IDisposable
     {
         // Definitions without an AppX identity retain their category glyph.
         var def = Def("misc1", appxName: null);
-        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<CancellationToken>()))
+        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<IReadOnlySet<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, string>());
 
         await _resolver.ResolveBatchAsync(new[] { def });
@@ -261,7 +260,7 @@ public class AppIconResolverTests : IDisposable
         await _resolver.ResolveBatchAsync(Array.Empty<ItemDefinition>());
 
         _mockIconSource.Verify(
-            s => s.GetInstalledPackageMapAsync(It.IsAny<CancellationToken>()),
+            s => s.GetInstalledPackageMapAsync(It.IsAny<IReadOnlySet<string>>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -277,7 +276,7 @@ public class AppIconResolverTests : IDisposable
         await _resolver.ResolveBatchAsync(new[] { def });
 
         def.IconPath.Should().BeNull();
-        _mockIconSource.Verify(s => s.GetInstalledPackageMapAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _mockIconSource.Verify(s => s.GetInstalledPackageMapAsync(It.IsAny<IReadOnlySet<string>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -285,7 +284,7 @@ public class AppIconResolverTests : IDisposable
     {
         var def = Def("windows-app-editor", appxName: "Vendor.Editor");
         await File.WriteAllTextAsync(Path.Combine(_tempCacheDir, def.Id + ".12345678.png"), "old artwork");
-        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<CancellationToken>()))
+        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<IReadOnlySet<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, string>());
 
         await _resolver.ResolveBatchAsync(new[] { def });
@@ -299,7 +298,7 @@ public class AppIconResolverTests : IDisposable
     public async Task ResolveBatchAsync_OuterException_LogsErrorAndReturnsWithoutThrowing()
     {
         var def = Def("windows-app-x", appxName: "Microsoft.App1");
-        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<CancellationToken>()))
+        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<IReadOnlySet<string>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("PackageManager unavailable"));
 
         var act = async () => await _resolver.ResolveBatchAsync(new[] { def });
@@ -317,7 +316,7 @@ public class AppIconResolverTests : IDisposable
         var def = Def("windows-app-app1", appxName: "Microsoft.App1");
         var fullName = "Microsoft.App1_1.0.0_x64__abc";
 
-        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<CancellationToken>()))
+        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<IReadOnlySet<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, string> { ["Microsoft.App1"] = fullName });
         _mockIconSource.Setup(s => s.GetLogoStreamAsync(fullName, It.IsAny<Size>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(PngBytes("app1"));
@@ -341,7 +340,7 @@ public class AppIconResolverTests : IDisposable
         Directory.CreateDirectory(_tempCacheDir);
         File.WriteAllBytes(cachePath, new byte[] { 0x89, 0x50, 0x4E, 0x47 });
 
-        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<CancellationToken>()))
+        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<IReadOnlySet<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, string> { ["Microsoft.App1"] = fullName });
 
         await _resolver.ResolveBatchAsync(new[] { def });
@@ -363,7 +362,7 @@ public class AppIconResolverTests : IDisposable
         var oldPath = Path.Combine(_tempCacheDir, BuildCacheFileName(def.Id, oldFullName));
         File.WriteAllText(oldPath, "old version bytes");
 
-        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<CancellationToken>()))
+        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<IReadOnlySet<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, string> { ["Microsoft.App1"] = newFullName });
         _mockIconSource.Setup(s => s.GetLogoStreamAsync(newFullName, It.IsAny<Size>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(PngBytes("v2"));
@@ -382,7 +381,7 @@ public class AppIconResolverTests : IDisposable
         var def1 = Def("windows-app-app1", appxName: "Microsoft.App1");
         var def2 = Def("windows-app-app2", appxName: "Microsoft.App2");
 
-        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<CancellationToken>()))
+        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<IReadOnlySet<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, string>
             {
                 ["Microsoft.App1"] = "Microsoft.App1_1.0.0_x64__abc",
@@ -415,7 +414,7 @@ public class AppIconResolverTests : IDisposable
         };
         var legacyFullName = "Microsoft.XboxApp_48.86.5.0_x64__8wekyb3d8bbwe";
 
-        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<CancellationToken>()))
+        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<IReadOnlySet<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, string> { ["Microsoft.XboxApp"] = legacyFullName });
         _mockIconSource.Setup(s => s.GetLogoStreamAsync(legacyFullName, It.IsAny<Size>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(PngBytes("xbox-legacy"));
@@ -438,7 +437,7 @@ public class AppIconResolverTests : IDisposable
         var fullName = "Vendor.WhiteApp_1.0.0_x64__abc";
         var whitePngBytes = await PngTestHelper.MakeSolidPngAsync(16, 16, 0xFF, 0xFF, 0xFF);
 
-        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<CancellationToken>()))
+        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<IReadOnlySet<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, string> { ["Vendor.WhiteApp"] = fullName });
         _mockIconSource.Setup(s => s.GetLogoStreamAsync(fullName, It.IsAny<Size>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new MemoryStream(whitePngBytes));
@@ -459,7 +458,7 @@ public class AppIconResolverTests : IDisposable
         var fullName = "Vendor.XboxGameBarLike_1.0.0_x64__abc";
         var greyPngBytes = await PngTestHelper.MakeSolidPngAsync(16, 16, 0x33, 0x33, 0x33);
 
-        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<CancellationToken>()))
+        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<IReadOnlySet<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, string> { ["Vendor.XboxGameBarLike"] = fullName });
         _mockIconSource.Setup(s => s.GetLogoStreamAsync(fullName, It.IsAny<Size>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new MemoryStream(greyPngBytes));
@@ -488,7 +487,7 @@ public class AppIconResolverTests : IDisposable
                 : ((byte)0x40, (byte)0x40, (byte)0x40, (byte)0xFF);  // dark-grey backplate
         });
 
-        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<CancellationToken>()))
+        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<IReadOnlySet<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, string> { ["Vendor.StickyNotesLike"] = fullName });
         _mockIconSource.Setup(s => s.GetLogoStreamAsync(fullName, It.IsAny<Size>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new MemoryStream(input));
@@ -514,7 +513,7 @@ public class AppIconResolverTests : IDisposable
                 : ((byte)0x00, (byte)0x00, (byte)0x00, (byte)0x00);  // fully transparent
         });
 
-        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<CancellationToken>()))
+        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<IReadOnlySet<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, string> { ["Vendor.TransparentBorder"] = fullName });
         _mockIconSource.Setup(s => s.GetLogoStreamAsync(fullName, It.IsAny<Size>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new MemoryStream(input));
@@ -536,7 +535,7 @@ public class AppIconResolverTests : IDisposable
         var fullName = "Vendor.WhiteLogo_1.0.0_x64__abc";
         var whitePngBytes = await PngTestHelper.MakeSolidPngAsync(16, 16, 0xFF, 0xFF, 0xFF);
 
-        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<CancellationToken>()))
+        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<IReadOnlySet<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, string> { ["Vendor.WhiteLogo"] = fullName });
         _mockIconSource.Setup(s => s.GetLogoStreamAsync(fullName, It.IsAny<Size>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new MemoryStream(whitePngBytes));
@@ -562,7 +561,7 @@ public class AppIconResolverTests : IDisposable
                 : ((byte)0x40, (byte)0x40, (byte)0x40, (byte)0xFF);
         });
 
-        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<CancellationToken>()))
+        _mockIconSource.Setup(s => s.GetInstalledPackageMapAsync(It.IsAny<IReadOnlySet<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, string> { ["Vendor.FramedLogo"] = fullName });
         _mockIconSource.Setup(s => s.GetLogoStreamAsync(fullName, It.IsAny<Size>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new MemoryStream(input));

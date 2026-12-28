@@ -27,10 +27,6 @@ public class ExternalAppsService(
 
     public void InvalidateStatusCache() => appStatusDiscoveryService.InvalidateCache();
 
-    /// <summary>Merges registered installed programs with the app catalogue.</summary>
-    public async Task<IEnumerable<ItemDefinition>> GetAppsAsync() =>
-        MergeCatalogue(await installedPrograms.ReadAsync().ConfigureAwait(false));
-
     /// <summary>Uses the same registration snapshot for catalogue discovery and installation detection.</summary>
     public async Task<ExternalAppInventory> ReadInventoryAsync()
     {
@@ -94,8 +90,4 @@ public class ExternalAppsService(
         }
     }
 
-    public async Task<Dictionary<string, bool>> CheckBatchInstalledAsync(IEnumerable<ItemDefinition> definitions)
-    {
-        return await appStatusDiscoveryService.GetExternalAppsInstallationStatusAsync(definitions).ConfigureAwait(false);
-    }
 }

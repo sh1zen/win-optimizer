@@ -99,12 +99,6 @@ public sealed partial class SectionPageView : UserControl
         ViewModel.OnNavigatedFrom();
     }
 
-    /// <summary>Routes category selection through the shell journal.</summary>
-    public void NavigateToSection(string sectionKey, string? searchText = null)
-    {
-        _navigate(new SectionPageNavigation(sectionKey, searchText));
-    }
-
     /// <summary>Renders the shell journal's destination without creating a second navigation history.</summary>
     private void ShowDestination(SectionPageNavigation? destination)
     {
@@ -119,7 +113,7 @@ public sealed partial class SectionPageView : UserControl
         }
 
         ViewModel.CurrentSectionKey = item.Key;
-        var searchText = destination?.SearchText;
+        string? searchText = null;
         if (destination?.Setting is { } setting)
         {
             var key = SettingLocalizationKeys.Name(setting);
@@ -131,9 +125,6 @@ public sealed partial class SectionPageView : UserControl
             throw new InvalidOperationException($"Cannot navigate to section {item.Key}.");
         if (_review.IsInReviewMode) _review.MarkFeatureVisited(item.Route.Section.ModuleId);
     }
-
-    /// <summary>Returns to the overview and recomputes badges from the current setting state.</summary>
-    public void NavigateToOverview() => _navigate(null);
 
     private void InnerContentFrame_Navigated(object sender, NavigationEventArgs e)
     {
@@ -190,7 +181,7 @@ public sealed partial class SectionPageView : UserControl
     {
         if (sender is FrameworkElement { DataContext: SectionNavigationItem item })
         {
-            NavigateToSection(item.Key);
+            _navigate(new SectionPageNavigation(item.Key));
         }
     }
 }

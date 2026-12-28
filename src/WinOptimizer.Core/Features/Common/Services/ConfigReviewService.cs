@@ -263,18 +263,6 @@ public class ConfigReviewService : IConfigReviewService, IConfigReviewModeServic
         return _builderEdits.Values.ToList();
     }
 
-    public void SetBuilderTarget(BuilderTarget target)
-    {
-        if (CurrentMode != WinOptimizerMode.Builder || CurrentBuilderTarget == target)
-        {
-            return;
-        }
-
-        CurrentBuilderTarget = target;
-        _logService.Log(LogLevel.Info, $"[ConfigReviewService] Builder target switched to {target}");
-        ModeChanged?.Invoke(this, EventArgs.Empty);
-    }
-
     public void EnterNormalMode()
     {
         if (CurrentMode == WinOptimizerMode.Normal)

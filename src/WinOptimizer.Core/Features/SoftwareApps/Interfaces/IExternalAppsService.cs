@@ -6,12 +6,10 @@ namespace WinOptimizer.Core.Features.SoftwareApps.Interfaces;
 public interface IExternalAppsService
 {
     string DomainName { get; }
-    Task<IEnumerable<ItemDefinition>> GetAppsAsync();
     /// <summary>Discovers external apps and captures evidence for the corresponding status check.</summary>
     Task<ExternalAppInventory> ReadInventoryAsync();
     void InvalidateStatusCache();
     event EventHandler? WinGetReady;
 
     Task<OperationResult<bool>> UninstallAppAsync(ItemDefinition item, IProgress<TaskProgressDetail>? progress = null);
-    Task<Dictionary<string, bool>> CheckBatchInstalledAsync(IEnumerable<ItemDefinition> definitions);
 }
