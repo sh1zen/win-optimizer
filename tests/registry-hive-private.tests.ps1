@@ -1,9 +1,9 @@
 param([string]$BuildRoot = (Join-Path $PSScriptRoot '..\build\isolated'), [switch]$SimulateRestart)
 $ErrorActionPreference = 'Stop'
-[void][Reflection.Assembly]::LoadFrom((Join-Path $BuildRoot 'WinOptimizer.Core.dll'))
-$a = [Reflection.Assembly]::LoadFrom((Join-Path $BuildRoot 'WinOptimizer.Infrastructure.dll'))
-$operations = [WinOptimizer.Infrastructure.Features.Cleaner.WindowsRegistryHiveOperations]::new()
-$method = $a.GetType('WinOptimizer.Infrastructure.Features.Cleaner.RegistryHiveCompactor').GetMethod(
+[void][Reflection.Assembly]::LoadFrom((Join-Path $BuildRoot 'DeskMole.Core.dll'))
+$a = [Reflection.Assembly]::LoadFrom((Join-Path $BuildRoot 'DeskMole.Infrastructure.dll'))
+$operations = [DeskMole.Infrastructure.Features.Cleaner.WindowsRegistryHiveOperations]::new()
+$method = $a.GetType('DeskMole.Infrastructure.Features.Cleaner.RegistryHiveCompactor').GetMethod(
     'CompactOffline', [Reflection.BindingFlags]'Static,NonPublic')
 Add-Type -TypeDefinition @'
 using System.Runtime.InteropServices;
@@ -133,14 +133,14 @@ if ($SimulateRestart) {
         throw 'Run -SimulateRestart elevated to export a private application hive.'
     }
     # PowerShell can host the net10.0 application assemblies on a newer System.Runtime.
-    Add-Type -CompilerOptions '/nowarn:1701' -ReferencedAssemblies @($a.Location, (Join-Path $BuildRoot 'WinOptimizer.Core.dll'), 'Microsoft.Win32.Registry') -TypeDefinition @'
+    Add-Type -CompilerOptions '/nowarn:1701' -ReferencedAssemblies @($a.Location, (Join-Path $BuildRoot 'DeskMole.Core.dll'), 'Microsoft.Win32.Registry') -TypeDefinition @'
 using System;
 using System.IO;
 using System.Threading;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
-using WinOptimizer.Infrastructure.Features.Cleaner;
-using WinOptimizer.Core.Features.Cleaner.Models;
+using DeskMole.Infrastructure.Features.Cleaner;
+using DeskMole.Core.Features.Cleaner.Models;
 using System.Collections.Generic;
 public sealed class PrivateRestart : IRegistryHiveOperations, ICleanerBackupVault, ICleanerRegistrySessions, ICleanerRegistrySession {
     public string UserPrefix => "HKEY_CURRENT_USER";
@@ -188,11 +188,11 @@ public sealed class PrivateRestart : IRegistryHiveOperations, ICleanerBackupVaul
         $null = [IO.Directory]::CreateDirectory((Join-Path $system 'config'))
         $fake = [PrivateRestart]::new()
         $fake.RootDirectory = Join-Path $system 'vault'
-        $type = $a.GetType('WinOptimizer.Infrastructure.Features.Cleaner.RegistryHiveCompactor')
+        $type = $a.GetType('DeskMole.Infrastructure.Features.Cleaner.RegistryHiveCompactor')
         $ctor = $type.GetConstructors([Reflection.BindingFlags]'Instance,NonPublic') | Where-Object { $_.GetParameters().Length -eq 4 }
         $fake.ProfileDirectory = Join-Path $system 'config'
         $compactor = $ctor.Invoke(@($fake,$fake,$fake,$system))
-        $restart = $a.GetType('WinOptimizer.Infrastructure.Features.Cleaner.RegistryRestart').GetMethod('Read',[Reflection.BindingFlags]'Static,NonPublic')
+        $restart = $a.GetType('DeskMole.Infrastructure.Features.Cleaner.RegistryRestart').GetMethod('Read',[Reflection.BindingFlags]'Static,NonPublic')
         foreach ($name in 'SYSTEM','SOFTWARE','DEFAULT','NTUSER.DAT','UsrClass.dat') {
             $fake.BootId = 'before'
             $fake.Candidate = $fake.Previous = $null
@@ -212,10 +212,10 @@ public sealed class PrivateRestart : IRegistryHiveOperations, ICleanerBackupVaul
                     'UsrClass.dat' { $fake.UserClassesPath }
                     default { "HKEY_LOCAL_MACHINE\$name" }
                 }
-                $target = [WinOptimizer.Core.Features.Cleaner.Models.CleanerHiveTarget]::new([string]$identity)
+                $target = [DeskMole.Core.Features.Cleaner.Models.CleanerHiveTarget]::new([string]$identity)
                 $target.SourcePath = $path
                 $target.RequiresRestart = $true
-                $privilege = [Activator]::CreateInstance($a.GetType('WinOptimizer.Infrastructure.Features.Cleaner.RegistryPrivilegeScope'),@('SeBackupPrivilege'))
+                $privilege = [Activator]::CreateInstance($a.GetType('DeskMole.Infrastructure.Features.Cleaner.RegistryPrivilegeScope'),@('SeBackupPrivilege'))
                 try { $backup = $compactor.Compact($target,[Threading.CancellationToken]::None) }
                 finally { $privilege.Dispose() }
                 if (!$restart.Invoke($null,@($fake,$fake,$path,$before)).Pending) { throw 'Missing pending receipt.' }

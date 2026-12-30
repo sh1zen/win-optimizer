@@ -42,7 +42,7 @@ In **External Software**, **Select All** applies to installed programs that
 match the current search.
 
 Desktop programs use their registered uninstaller when the app can identify
-one exact match. win-optimizer minimizes and waits for the uninstaller to exit.
+one exact match. DeskMole minimizes and waits for the uninstaller to exit.
 If there is no exact match, a prompt offers automatic removal from the available
 package manager or detected installation files. Cancel the prompt to keep the
 program.
@@ -60,7 +60,7 @@ refreshes the inventory after the operation, including after a partial failure
 or cancellation. The results confirm each removal only after verification.
 
 AppX inventory, desktop app removal, and portable app paths use the signed-in
-account, also when you run win-optimizer with another administrator's credentials.
+account, also when you run DeskMole with another administrator's credentials.
 
 ## Review leftovers after uninstallation
 
@@ -90,7 +90,7 @@ that the current search hides.
 
 Select **Delete selected** to start cleanup. The same backup requirement
 applies. Select **Refresh** to scan again. See
-[scan scope and eligibility rules](../src/WinOptimizer.Infrastructure/Features/SoftwareApps/Leftover/README.md).
+[scan scope and eligibility rules](../src/DeskMole.Infrastructure/Features/SoftwareApps/Leftover/README.md).
 
 To select or remove apps from a configuration file, see
 [configuration import](CONFIGURATION-RECOVERY.md#import-and-export-configurations).

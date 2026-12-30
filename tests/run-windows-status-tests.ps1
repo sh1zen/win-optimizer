@@ -6,7 +6,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 $statusRoot = Split-Path -Parent $PSScriptRoot
 if (-not $BuildRoot) { $BuildRoot = Join-Path $statusRoot 'build/windows-status-tests' }
 $statusExecutable = & (Join-Path $PSScriptRoot 'Build-NativeTestHost.ps1') `
-    -ProjectName WinOptimizer.WindowsStatus.Tests -BuildRoot $BuildRoot -MSBuildPath $MSBuildPath
+    -ProjectName DeskMole.WindowsStatus.Tests -BuildRoot $BuildRoot -MSBuildPath $MSBuildPath
 & $statusExecutable `
     (Join-Path $statusRoot 'build/test-results/windows-status')
 if ($LASTEXITCODE -ne 0) { throw "Windows status checks failed: $LASTEXITCODE" }

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="DeskMole.UI.Features.Management.ManagementPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:fluent="using:FluentIcons.WinUI"
+    xmlns:common="using:DeskMole.UI.Features.Common.Controls">
+    <common:CatalogPageView x:Name="Catalog" Title="{x:Bind ViewModel.Heading, Mode=OneWay}" Description="{x:Bind ViewModel.Description, Mode=OneWay}" Icon="Board">
+        <common:CatalogPageView.Cards>
+            <common:NavigationCard IsTile="True" x:Name="EnvironmentCard" Title="{x:Bind ViewModel.EnvironmentDisplayName, Mode=OneWay}" Description="{x:Bind ViewModel.EnvironmentDescription, Mode=OneWay}" Click="EnvironmentCard_Click">
+                <common:NavigationCard.Icon><fluent:FluentIcon Icon="Code" IconVariant="Regular" FontSize="22"/></common:NavigationCard.Icon>
+            </common:NavigationCard>
+            <common:NavigationCard IsTile="True" x:Name="HostsCard" Title="{x:Bind ViewModel.HostsDisplayName, Mode=OneWay}" Description="{x:Bind ViewModel.HostsDescription, Mode=OneWay}" Click="HostsCard_Click">
+                <common:NavigationCard.Icon><fluent:FluentIcon Icon="Globe" IconVariant="Regular" FontSize="22"/></common:NavigationCard.Icon>
+            </common:NavigationCard>
+            <common:NavigationCard IsTile="True" x:Name="BatteryCard" Title="{x:Bind ViewModel.BatteryDisplayName, Mode=OneWay}" Description="{x:Bind ViewModel.BatteryDescription, Mode=OneWay}" Click="BatteryCard_Click">
+                <common:NavigationCard.Icon><fluent:FluentIcon Icon="BatteryCharge" IconVariant="Regular" FontSize="22"/></common:NavigationCard.Icon>
+            </common:NavigationCard>
+            <common:NavigationCard IsTile="True" x:Name="AutorunsCard" Title="{x:Bind ViewModel.AutorunsDisplayName, Mode=OneWay}" Description="{x:Bind ViewModel.AutorunsDescription, Mode=OneWay}" Click="AutorunsCard_Click">
+                <common:NavigationCard.Icon><fluent:FluentIcon Icon="PlayCircle" IconVariant="Regular" FontSize="22"/></common:NavigationCard.Icon>
+            </common:NavigationCard>
+        </common:CatalogPageView.Cards>
+    </common:CatalogPageView>
+</Page>

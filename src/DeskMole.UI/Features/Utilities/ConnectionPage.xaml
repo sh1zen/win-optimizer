@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:DeskMole.UI.Features.Utilities.ViewModels" xmlns:controls="using:CommunityToolkit.WinUI.Controls" xmlns:common="using:DeskMole.UI.Features.Common.Controls" x:Class="DeskMole.UI.Features.Utilities.ConnectionPage">
+    <Page.Resources>
+        <DataTemplate x:Key="TrafficStat" x:DataType="vm:ConnectionTrafficStat">
+            <StackPanel Spacing="4" MinWidth="175" Margin="0,0,24,8">
+                <TextBlock Text="{x:Bind Label}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                <TextBlock Text="{x:Bind Value}" FontSize="22" FontWeight="SemiBold" IsTextSelectionEnabled="True"/>
+            </StackPanel>
+        </DataTemplate>
+    </Page.Resources>
+    <ScrollViewer Style="{StaticResource PageScrollViewerStyle}">
+        <StackPanel Style="{StaticResource PageStackStyle}">
+            <common:PageHeader Title="{x:Bind ViewModel.Title, Mode=OneWay}" Description="{x:Bind ViewModel.Description, Mode=OneWay}" Icon="Globe"/>
+            <Border Style="{StaticResource PageCardStyle}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="{x:Bind ViewModel.LiveTitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap"/>
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.LiveStats, Mode=OneWay}" ItemTemplate="{StaticResource TrafficStat}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                    <controls:WrapPanel HorizontalSpacing="20" VerticalSpacing="6">
+                        <StackPanel Orientation="Horizontal" Spacing="6"><Border x:Name="ReceivedLegend" Width="12" Height="12" CornerRadius="3" Background="{ThemeResource AccentFillColorTertiaryBrush}"/><TextBlock Text="{x:Bind ViewModel.ReceivedLabel, Mode=OneWay}"/></StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6"><Border x:Name="SentLegend" Width="12" Height="12" CornerRadius="3" Background="{ThemeResource AccentFillColorDefaultBrush}"/><TextBlock Text="{x:Bind ViewModel.SentLabel, Mode=OneWay}"/></StackPanel>
+                    </controls:WrapPanel>
+                    <TextBlock Text="{x:Bind ViewModel.LiveScale, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12"/>
+                    <Canvas x:Name="LiveChart" Height="160" SizeChanged="Chart_SizeChanged" AutomationProperties.Name="{x:Bind ViewModel.LiveTitle, Mode=OneWay}"/>
+                    <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <TextBlock Text="{x:Bind ViewModel.FifteenMinutesAgoLabel, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.NowLabel, Mode=OneWay}" HorizontalAlignment="Right" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    </Grid>
+                    <TextBlock Text="{x:Bind ViewModel.LiveCoverage, Mode=OneWay}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{x:Bind ViewModel.LiveDiagnostic, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasLiveDiagnostic, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                    <TextBlock Text="{x:Bind ViewModel.LiveHint, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource PageCardStyle}">
+                <StackPanel Spacing="10">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="{x:Bind ViewModel.HistoryTitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap"/>
+                        <ProgressRing Grid.Column="1" IsActive="{x:Bind ViewModel.IsHistoryLoading, Mode=OneWay}"
+                                      Visibility="{x:Bind ViewModel.IsHistoryLoading, Mode=OneWay}" Width="20" Height="20"
+                                      AutomationProperties.Name="{x:Bind ViewModel.HistoryTitle, Mode=OneWay}"/>
+                    </Grid>
+                    <TextBlock x:Name="HistoryTimestamp" Text="{x:Bind ViewModel.HistoryCapturedAt, Mode=OneWay}"
+                               Visibility="{x:Bind ViewModel.HasHistorySnapshot, Mode=OneWay}" TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="{x:Bind ViewModel.HistoryTotal, Mode=OneWay}" FontSize="24" FontWeight="SemiBold" IsTextSelectionEnabled="True"/>
+                    <TextBlock Text="{x:Bind ViewModel.HistorySummary, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                    <controls:WrapPanel HorizontalSpacing="20" VerticalSpacing="6">
+                        <StackPanel Orientation="Horizontal" Spacing="6"><Border Width="12" Height="12" CornerRadius="3" Background="{ThemeResource AccentFillColorTertiaryBrush}"/><TextBlock Text="{x:Bind ViewModel.ReceivedLabel, Mode=OneWay}"/></StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6"><Border Width="12" Height="12" CornerRadius="3" Background="{ThemeResource AccentFillColorDefaultBrush}"/><TextBlock Text="{x:Bind ViewModel.SentLabel, Mode=OneWay}"/></StackPanel>
+                    </controls:WrapPanel>
+                    <TextBlock Text="{x:Bind ViewModel.HistoryScale, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12"/>
+                    <Canvas x:Name="DailyChart" Height="180" SizeChanged="Chart_SizeChanged" AutomationProperties.Name="{x:Bind ViewModel.HistoryTitle, Mode=OneWay}"/>
+                    <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <TextBlock Text="{x:Bind ViewModel.HistoryStart, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.HistoryEnd, Mode=OneWay}" HorizontalAlignment="Right" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    </Grid>
+                    <TextBlock Text="{x:Bind ViewModel.HistoryDiagnostic, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasHistoryDiagnostic, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                    <TextBlock Text="{x:Bind ViewModel.HistoryHint, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

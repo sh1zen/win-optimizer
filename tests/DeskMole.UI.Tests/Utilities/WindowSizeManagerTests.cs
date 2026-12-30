@@ -1,0 +1,251 @@
+using FluentAssertions;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Moq;
+using Windows.Graphics;
+using DeskMole.Core.Features.Common.Constants;
+using DeskMole.Core.Features.Common.Interfaces;
+using DeskMole.Core.Features.Common.Models;
+using DeskMole.UI.Features.Common.Utilities;
+using DeskMole.UI.Helpers;
+using Xunit;
+
+namespace DeskMole.UI.Tests.Utilities;
+
+public class WindowSizeManagerTests
+{
+    private static UserPreferencesSnapshot Snapshot(Dictionary<string, object> values) =>
+        new(new Dictionary<string, object>(values), Mock.Of<ILogService>());
+
+    /// <summary>Uses the production placement owner with isolated, typed preferences.</summary>
+    private static Mock<IUserPreferencesService> Preferences(Dictionary<string, object> values)
+    {
+        var preferences = new Mock<IUserPreferencesService>();
+        preferences.Setup(service => service.UpdatePreferencesAsync(It.IsAny<IReadOnlyDictionary<string, object>>()))
+            .Returns((IReadOnlyDictionary<string, object> saved) =>
+            {
+                foreach (var pair in saved) values[pair.Key] = pair.Value;
+                return Task.FromResult(OperationResult.Succeeded());
+            });
+        return preferences;
+    }
+
+    /// <summary>First launch uses the same fixed dimensions on any screen.</summary>
+    [Fact]
+    public void InitializeWithoutSavedSizeUsesFixedDefault()
+    {
+        var window = new Window();
+        try
+        {
+            var manager = new WindowSizeManager(window.AppWindow, Preferences(new()).Object, Mock.Of<ILogService>());
+            manager.Initialize(Snapshot(new()));
+            window.AppWindow.Size.Width.Should().Be(1280);
+            window.AppWindow.Size.Height.Should().Be(800);
+            window.AppWindow.IsVisible.Should().BeFalse();
+        }
+        finally { window.Close(); }
+    }
+
+    /// <summary>Malformed saved dimensions use the fixed first-launch placement.</summary>
+    [Theory]
+    [InlineData(double.NaN, 720d)]
+    [InlineData(1050d, double.PositiveInfinity)]
+    [InlineData(-1d, 720d)]
+    public void InvalidDimensionsUseFixedDefault(double width, double height)
+    {
+        var window = new Window();
+        var values = new Dictionary<string, object>
+        {
+            [UserPreferenceKeys.WindowWidth] = width, [UserPreferenceKeys.WindowHeight] = height
+        };
+        try
+        {
+            new WindowSizeManager(window.AppWindow, Preferences(values).Object, Mock.Of<ILogService>()).Initialize(Snapshot(values));
+            window.AppWindow.Size.Width.Should().Be(1280);
+            window.AppWindow.Size.Height.Should().Be(800);
+        }
+        finally { window.Close(); }
+    }
+
+    /// <summary>A stale monitor position is corrected without changing the saved size.</summary>
+    [Fact]
+    public void OffScreenPlacementRetainsSavedDimensions()
+    {
+        var window = new Window();
+        var values = new Dictionary<string, object>
+        {
+            [UserPreferenceKeys.WindowWidth] = 1050d, [UserPreferenceKeys.WindowHeight] = 720d,
+            [UserPreferenceKeys.WindowLeft] = -100000d, [UserPreferenceKeys.WindowTop] = -100000d
+        };
+        try
+        {
+            new WindowSizeManager(window.AppWindow, Preferences(values).Object, Mock.Of<ILogService>()).Initialize(Snapshot(values));
+            window.AppWindow.Size.Width.Should().Be(1050);
+            window.AppWindow.Size.Height.Should().Be(720);
+            window.AppWindow.Position.X.Should().NotBe(-100000);
+        }
+        finally { window.Close(); }
+    }
+
+    /// <summary>Closing after a resize persists the latest bounds for the next activation.</summary>
+    [Fact]
+    public async Task SaveAndReopenRetainsLastUsedSize()
+    {
+        var values = new Dictionary<string, object>();
+        var preferences = Preferences(values);
+        var content = new Grid();
+        var window = new Window { Content = content };
+        try
+        {
+            var manager = new WindowSizeManager(window.AppWindow, preferences.Object, Mock.Of<ILogService>());
+            manager.Initialize(Snapshot(values));
+            window.Activate();
+            window.AppWindow.Resize(new SizeInt32(1100, 750));
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(content, () => Task.CompletedTask);
+            values["Theme"] = "Dark";
+            await manager.SaveWindowSettingsAsync();
+            Assert.Equal("Dark", values["Theme"]);
+            preferences.Verify(service => service.UpdatePreferencesAsync(It.Is<IReadOnlyDictionary<string, object>>(patch => patch.Count == 5 && !patch.ContainsKey("Theme"))), Times.Once);
+            preferences.Verify(service => service.GetPreferencesAsync(), Times.Never);
+        }
+        finally { window.Close(); }
+
+        var reopened = new Window();
+        try
+        {
+            new WindowSizeManager(reopened.AppWindow, preferences.Object, Mock.Of<ILogService>()).Initialize(Snapshot(values));
+            reopened.AppWindow.Size.Width.Should().Be(1100);
+            reopened.AppWindow.Size.Height.Should().Be(750);
+            reopened.AppWindow.IsVisible.Should().BeFalse();
+        }
+        finally { reopened.Close(); }
+    }
+
+    /// <summary>Maximized launches retain their normal dimensions across repeated saves.</summary>
+    [Fact]
+    public async Task RestoredMaximizedWindowPreservesNormalSize()
+    {
+        var values = new Dictionary<string, object>
+        {
+            [UserPreferenceKeys.WindowWidth] = 1050d, [UserPreferenceKeys.WindowHeight] = 720d,
+            [UserPreferenceKeys.WindowMaximized] = true
+        };
+        var preferences = Preferences(values);
+        var content = new Grid();
+        var window = new Window { Content = content };
+        try
+        {
+            var manager = new WindowSizeManager(window.AppWindow, preferences.Object, Mock.Of<ILogService>());
+            manager.Initialize(Snapshot(values));
+            ((OverlappedPresenter)window.AppWindow.Presenter).State.Should().Be(OverlappedPresenterState.Maximized);
+            window.AppWindow.IsVisible.Should().BeFalse();
+            window.Activate();
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(content, () => Task.CompletedTask);
+            ((OverlappedPresenter)window.AppWindow.Presenter).State.Should().Be(OverlappedPresenterState.Maximized);
+            await manager.SaveWindowSettingsAsync();
+            values[UserPreferenceKeys.WindowWidth].Should().Be(1050d);
+            values[UserPreferenceKeys.WindowHeight].Should().Be(720d);
+            values[UserPreferenceKeys.WindowMaximized].Should().Be(true);
+        }
+        finally { window.Close(); }
+    }
+
+    private static RectInt32 R(int x, int y, int w, int h) => new(x, y, w, h);
+
+    /// <summary>Centering keeps oversized windows' title bars inside small, offset and negative-coordinate displays.</summary>
+    [Theory]
+    [InlineData(0, 0, 1280, 680, 1280, 800, 0, 0)]
+    [InlineData(0, 0, 1024, 728, 1280, 800, 0, 0)]
+    [InlineData(-1280, -720, 1280, 680, 1280, 800, -1280, -720)]
+    [InlineData(0, 40, 1920, 1040, 1280, 800, 320, 160)]
+    [InlineData(1920, 0, 1280, 680, 1050, 720, 2035, 0)]
+    public void CenteredPosition_KeepsTitleBarReachable(int x, int y, int w, int h, int width, int height, int expectedX, int expectedY)
+    {
+        var work = R(x, y, w, h);
+        var point = WindowSizeManager.GetCenteredPosition(new SizeInt32(width, height), work);
+        point.X.Should().Be(expectedX);
+        point.Y.Should().Be(expectedY);
+        WindowSizeManager.IsWindowRectVisible(R(point.X, point.Y, width, height), [work]).Should().BeTrue();
+    }
+
+    /// <summary>An overlapping body cannot make an off-screen title bar a usable saved placement.</summary>
+    [Theory]
+    [InlineData(0, -60, 1280, 680)]
+    [InlineData(-1280, -780, 1280, 680)]
+    [InlineData(0, 0, 1920, 1040)]
+    public void SavedPosition_RejectsTitleBarAboveWorkArea(int x, int y, int w, int h)
+    {
+        WindowSizeManager.IsWindowRectVisible(R(x, y, 1280, 800), [R(x, y + 60, w, h)]).Should().BeFalse();
+    }
+
+    /// <summary>Minimization preserves the latest resize and the prior maximized state.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SavingWhileMinimizedRetainsLastVisiblePlacement(bool maximized)
+    {
+        var values = new Dictionary<string, object>();
+        var content = new Grid();
+        var window = new Window { Content = content };
+        try
+        {
+            var manager = new WindowSizeManager(window.AppWindow, Preferences(values).Object, Mock.Of<ILogService>());
+            manager.Initialize(Snapshot(values));
+            window.Activate();
+            window.AppWindow.Resize(new SizeInt32(1100, 750));
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(content, () => Task.CompletedTask);
+            var presenter = (OverlappedPresenter)window.AppWindow.Presenter;
+            if (maximized)
+            {
+                presenter.Maximize();
+                await StartupUiCoordinator.RunAfterFirstRenderAsync(content, () => Task.CompletedTask);
+            }
+            presenter.Minimize();
+            await manager.SaveWindowSettingsAsync();
+            values[UserPreferenceKeys.WindowWidth].Should().Be(1100d);
+            values[UserPreferenceKeys.WindowHeight].Should().Be(750d);
+            values[UserPreferenceKeys.WindowMaximized].Should().Be(maximized);
+        }
+        finally { window.Close(); }
+    }
+
+    // A single 1920x1080 primary display with a standard taskbar reserved.
+    private static readonly RectInt32[] SingleDisplay = { R(0, 0, 1920, 1032) };
+
+    // Two displays side-by-side: primary (1920x1080) + secondary to the right (1920x1080).
+    private static readonly RectInt32[] DualDisplay = { R(0, 0, 1920, 1032), R(1920, 0, 1920, 1032) };
+
+    [Theory]
+    [InlineData(100, 100, true)]
+    [InlineData(-1524, 200, false)] // Disconnected monitor to the left.
+    [InlineData(-1270, 100, false)] // Only ten pixels overlap.
+    [InlineData(100, 2000, false)]
+    public void SavedPlacementRequiresVisibleTitleBar(int x, int y, bool visible)
+    {
+        WindowSizeManager.IsWindowRectVisible(R(x, y, 1280, 800), SingleDisplay).Should().Be(visible);
+    }
+
+    [Fact]
+    public void SecondaryPlacementBecomesInvalidAfterDisconnect()
+    {
+        var placement = R(2500, 100, 1280, 800);
+        WindowSizeManager.IsWindowRectVisible(placement, DualDisplay).Should().BeTrue();
+        WindowSizeManager.IsWindowRectVisible(placement, SingleDisplay).Should().BeFalse();
+    }
+
+    [Fact]
+    public void TitleBarOverlapRequiresAtLeastTheMinimumWidth()
+    {
+        int x = 1920 - WindowSizeManager.MinVisibleWidth;
+        WindowSizeManager.IsWindowRectVisible(R(x, 100, 1280, 800), SingleDisplay).Should().BeTrue();
+        WindowSizeManager.IsWindowRectVisible(R(x + 1, 100, 1280, 800), SingleDisplay).Should().BeFalse();
+    }
+
+    [Fact]
+    public void IsWindowRectVisible_EmptyDisplayList_ReturnsFalse()
+    {
+        WindowSizeManager.IsWindowRectVisible(R(0, 0, 1280, 800), System.Array.Empty<RectInt32>())
+            .Should().BeFalse();
+    }
+}

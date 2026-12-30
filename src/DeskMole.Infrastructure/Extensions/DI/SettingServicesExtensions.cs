@@ -1,0 +1,143 @@
+using Microsoft.Extensions.DependencyInjection;
+using DeskMole.Core.Features.Common.Constants;
+using DeskMole.Core.Features.Common.Interfaces;
+using DeskMole.Core.Features.Customize.Interfaces;
+using DeskMole.Core.Features.Optimize.Interfaces;
+using DeskMole.Core.Features.SoftwareApps.Interfaces;
+using DeskMole.Infrastructure.Features.Common.Services;
+using DeskMole.Infrastructure.Features.Customize.Services;
+using DeskMole.Infrastructure.Features.Optimize.Services;
+using DeskMole.Infrastructure.Features.SoftwareApps.Services;
+using DeskMole.Infrastructure.Features.SoftwareApps.Services.WinGet;
+using DeskMole.Core.Features.Common.Events;
+
+namespace DeskMole.Infrastructure.Extensions.DI;
+
+/// <summary>
+/// Extension methods for registering setting services and dispatcher registries.
+/// </summary>
+public static class SettingServicesExtensions
+{
+    /// <summary>
+    /// Registers all setting services for the DeskMole application.
+    /// </summary>
+    public static IServiceCollection AddSettingServices(this IServiceCollection services)
+    {
+        services
+            .AddCustomizationServices()
+            .AddOptimizationServices()
+            .AddSoftwareAppServices();
+
+        // Id-keyed dispatcher registries â€” settingId â†’ handler mapping.
+        services.AddSingleton<ISpecialSettingHandlerRegistry>(sp =>
+            new SpecialSettingHandlerRegistry(new Dictionary<string, ISpecialSettingHandler>
+            {
+                [SettingIds.PowerPlanSelection] = sp.GetRequiredService<PowerService>(),
+                [SettingIds.UpdatesPolicyMode]  = sp.GetRequiredService<UpdateService>(),
+                [SettingIds.ThemeModeWindows]   = sp.GetRequiredService<ThemeWallpaperApplier>(),
+            }));
+
+        // Only handlers that override DiscoverSpecialSettingsAsync (i.e. self-filter
+        // and return raw values) belong in the discovery registry.
+        services.AddSingleton<ISpecialDiscoveryRegistry>(sp =>
+            new SpecialDiscoveryRegistry(new List<ISpecialSettingHandler>
+            {
+                sp.GetRequiredService<PowerService>(),
+                sp.GetRequiredService<UpdateService>(),
+            }));
+
+        return services;
+    }
+
+    /// <summary>
+    /// Registers customization setting services.
+    /// </summary>
+    public static IServiceCollection AddCustomizationServices(this IServiceCollection services)
+    {
+        // Register WallpaperService (consumed by ThemeWallpaperApplier)
+        services.AddSingleton<IWallpaperService, WallpaperService>();
+
+        // Register ThemeWallpaperApplier (special handler for theme-mode-windows;
+        // the explorer refresh is now declarative via SettingDefinition.RestartProcess).
+        services.AddSingleton<ThemeWallpaperApplier>();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Registers optimization setting services.
+    /// </summary>
+    public static IServiceCollection AddOptimizationServices(this IServiceCollection services)
+    {
+        // Register PowerService (keeps factory â€” IPowerService forwards to the concrete)
+        services.AddSingleton<PowerService>(sp => new PowerService(
+            sp.GetRequiredService<ILogService>(),
+            sp.GetRequiredService<IPowerSettingsQueryService>(),
+            sp.GetRequiredService<ICompatibleSettingsRegistry>(),
+            sp.GetRequiredService<IEventBus>(),
+            sp.GetRequiredService<IPowerPlanComboBoxService>(),
+            sp.GetRequiredService<IProcessExecutor>(),
+            sp.GetRequiredService<IFileSystemService>(),
+            sp.GetRequiredService<IPowerSchemeOperations>(),
+            sp.GetRequiredService<IConfigImportState>()
+        ));
+        services.AddSingleton<IPowerService>(sp => sp.GetRequiredService<PowerService>());
+
+        // Register UpdateService
+        services.AddSingleton<UpdateService>();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Registers software apps setting services.
+    /// </summary>
+    public static IServiceCollection AddSoftwareAppServices(this IServiceCollection services)
+    {
+        // Software apps services (Singleton - consumed by Singleton ViewModels)
+        services.AddSingleton<IWindowsAppsService, WindowsAppsService>();
+        services.AddSingleton<IExternalAppsService, ExternalAppsService>();
+        services.AddSingleton<IInstalledProgramSource, WindowsInstalledProgramSource>();
+        services.AddSingleton<DeskMole.Infrastructure.Features.SoftwareApps.Leftover.IInstallerInventory,
+            DeskMole.Infrastructure.Features.SoftwareApps.Leftover.WindowsInstallerInventory>();
+        services.AddSingleton<DeskMole.Infrastructure.Features.SoftwareApps.Leftover.ILeftoverSource,
+            DeskMole.Infrastructure.Features.SoftwareApps.Leftover.WindowsLeftoverSource>();
+        services.AddSingleton<ILeftoverService, DeskMole.Infrastructure.Features.SoftwareApps.Leftover.LeftoverService>();
+        services.AddSingleton<IWindowsAppUninstallService, WindowsAppUninstallService>();
+
+        // AppX package source (PackageManager COM â†’ WMI â†’ PowerShell fallback)
+        services.AddSingleton<IAppxPackageSource, AppxPackageSource>();
+        services.AddSingleton<IAppxDeployment, WindowsAppxDeployment>();
+        services.AddSingleton<IWindowsComponentStatusSource, WindowsComponentStatusSource>();
+
+        // AppX icon source (PackageManager + AppListEntry.DisplayInfo.GetLogo,
+        // covers current-user / all-users / provisioned scopes)
+        services.AddSingleton<IAppxIconSource, AppxIconSource>();
+        services.AddSingleton<IDesktopAppIconSource, DesktopAppIconSource>();
+
+        // App icon resolver (cache-first, called from WindowsAppsViewModel after install-status discovery)
+        services.AddSingleton<IAppIconResolver, AppIconResolver>();
+
+        // App Status Discovery Service (Singleton - Expensive operation)
+        services.AddSingleton<IAppStatusDiscoveryService, AppStatusDiscoveryService>();
+        services.AddSingleton<IAppMetadataSource, WindowsAppMetadataSource>();
+
+        // WinGet decomposed services
+        services.AddSingleton<WinGetComSession>();
+        services.AddSingleton<IWinGetBootstrapper, WinGetBootstrapper>();
+        services.AddSingleton<IWinGetDetectionService, WinGetDetectionService>();
+        services.AddSingleton<IWinGetPackageInstaller, WinGetPackageInstaller>();
+
+        // Chocolatey inventory and removal
+        services.AddSingleton<IChocolateyService, ChocolateyService>();
+
+        // App Uninstall Service
+        services.AddSingleton<IExternalAppUninstallService, ExternalAppUninstallService>();
+        services.AddSingleton<IUninstallCommandSource, WindowsUninstallCommandSource>();
+
+        services.AddSingleton<IBloatRemovalService, BloatRemovalService>();
+
+        return services;
+    }
+
+}

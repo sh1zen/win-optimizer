@@ -2,12 +2,12 @@
 
 <#
 .SYNOPSIS
-Builds win-optimizer with Visual Studio MSBuild and restores NuGet packages.
+Builds DeskMole with Visual Studio MSBuild and restores NuGet packages.
 .DESCRIPTION
 Requires the .NET 11 SDK, the Windows SDK, and Visual
 Studio 2026 / MSBuild 18 or later with the .NET desktop and C++ desktop
 workloads (or Build Tools).
-The default build writes the executable to build/win-optimizer.exe and the log
+The default build writes the executable to build/DeskMole.exe and the log
 to build/logs/build.log. Use -Platform x86 to write the output under build/x86.
 Version.props supplies the YY.MM.DD build-date version. Use -Version to select
 an explicit date for a release.
@@ -43,14 +43,14 @@ $ErrorActionPreference = 'Stop'
 # Check native exit codes explicitly, including in PowerShell 7 hosts.
 $PSNativeCommandUseErrorActionPreference = $false
 
-$projectPath = Join-Path $PSScriptRoot 'src\WinOptimizer.UI\WinOptimizer.UI.csproj'
+$projectPath = Join-Path $PSScriptRoot 'src\DeskMole.UI\DeskMole.UI.csproj'
 if (-not $BuildRoot) {
     $outputDirectory = if ($Platform -eq 'x86') { 'build/x86' } else { 'build' }
     $BuildRoot = Join-Path $PSScriptRoot $outputDirectory
 }
 # A trailing forward slash also survives PowerShell 5.1's native argument quoting.
 $BuildRoot = [System.IO.Path]::GetFullPath($BuildRoot).TrimEnd('\', '/') + '/'
-$exePath = Join-Path $BuildRoot 'win-optimizer.exe'
+$exePath = Join-Path $BuildRoot 'DeskMole.exe'
 $buildLog = Join-Path $BuildRoot 'logs\build.log'
 
 if (-not (Test-Path -LiteralPath $projectPath -PathType Leaf)) {
@@ -58,7 +58,7 @@ if (-not (Test-Path -LiteralPath $projectPath -PathType Leaf)) {
 }
 
 $null = [IO.Directory]::CreateDirectory($BuildRoot)
-$lockPath = Join-Path $BuildRoot '.win-optimizer-build.lock'
+$lockPath = Join-Path $BuildRoot '.DeskMole-build.lock'
 $buildLock = $null
 try {
     try {
@@ -84,16 +84,16 @@ try {
         "-target:$target"
         "-property:Configuration=$Configuration"
         "-property:Platform=$Platform"
-        "-property:WinOptimizerBuildRoot=$BuildRoot"
+        "-property:DeskMoleBuildRoot=$BuildRoot"
         '-verbosity:minimal'
         '-nologo'
         '-fileLogger'
         "-fileLoggerParameters:LogFile=$buildLog;Verbosity=normal;Encoding=UTF-8"
     )
     if (-not $NoRestore) { $buildArguments += @('-restore', '-property:RestoreUseStaticGraphEvaluation=true') }
-    if ($Version) { $buildArguments += "-property:WinOptimizerVersion=$Version" }
+    if ($Version) { $buildArguments += "-property:DeskMoleVersion=$Version" }
 
-    Write-Host "Building win-optimizer ($Configuration/$Platform) using $MSBuildPath" -ForegroundColor Cyan
+    Write-Host "Building DeskMole ($Configuration/$Platform) using $MSBuildPath" -ForegroundColor Cyan
     # Resolve relative project paths from the repository root.
     $originalPath = $env:PATH
     Push-Location -LiteralPath $PSScriptRoot

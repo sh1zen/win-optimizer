@@ -7,7 +7,7 @@ settings. The draft holds your edits during the session.
 
 | Exit option | Result |
 | --- | --- |
-| **Export config** | Saves setting values and app selections in a `.win-optimizer` file. The app keeps the draft if the export fails or you cancel it. |
+| **Export config** | Saves setting values and app selections in a `.deskmole` file. The app keeps the draft if the export fails or you cancel it. |
 | **Apply changes** | Applies only edited settings through the configuration workflow. |
 | **Discard** | Removes the draft. Closing the exit dialog also removes the draft. |
 
@@ -30,7 +30,7 @@ File Explorer restarts. A wallpaper-only request uses the current Windows
 theme.
 
 To apply **Windows Defaults**, confirm the operation in **Restore**. Windows
-Defaults clears the policy values that win-optimizer manages.
+Defaults clears the policy values that DeskMole manages.
 
 The app saves an initial configuration backup at startup. If the backup fails
 or times out, the app tries again at the next launch.
@@ -70,7 +70,7 @@ mode. To remove a saved snapshot, select **Delete** on its card and confirm the 
 The comparison shows changes to supported registry values, scheduled tasks,
 and app preferences. The comparison includes changes from other programs.
 TimeMachine checks the current state before each write and reports conflicts
-individually. Some changes require a restart of win-optimizer, File Explorer,
+individually. Some changes require a restart of DeskMole, File Explorer,
 or Windows.
 
 ### Driver package and cleanup recovery

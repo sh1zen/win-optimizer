@@ -1,4 +1,4 @@
-win-optimizer is licensed under the Apache License, Version 2.0 (Apache-2.0).
+DeskMole is licensed under the Apache License, Version 2.0 (Apache-2.0).
 See LICENSE for the project license. This file lists the licenses and
 attributions for third-party libraries, source material and resources.
 Versions below follow the UI application's resolved NuGet dependencies and the
@@ -308,4 +308,4 @@ programs' registered local EXE, DLL or ICO resources, then cached locally.
 Product names, logos and brands remain the property of their respective owners.
 They identify the corresponding software; no affiliation or endorsement is
 implied. Application artwork attribution is documented in:
-src/WinOptimizer.UI/Assets/ICON-ATTRIBUTION.md
+src/DeskMole.UI/Assets/ICON-ATTRIBUTION.md

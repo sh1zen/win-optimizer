@@ -17,17 +17,17 @@ if ($publish -eq $buildRoot -or $publish.StartsWith($buildRoot + '\', [StringCom
     $buildRoot.StartsWith($publish + '\', [StringComparison]::OrdinalIgnoreCase)) {
     throw 'The published payload and native test build must use separate directories.'
 }
-$executable = & (Join-Path $PSScriptRoot 'Build-NativeTestHost.ps1') -ProjectName "WinOptimizer.$Suite.Tests" `
+$executable = & (Join-Path $PSScriptRoot 'Build-NativeTestHost.ps1') -ProjectName "DeskMole.$Suite.Tests" `
     -BuildRoot $buildRoot -MSBuildPath $MSBuildPath -DisableSharedCompilation
 $hostDirectory = Split-Path -Parent $executable
 $originalHostFiles = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 foreach ($file in Get-ChildItem -LiteralPath $hostDirectory -Recurse -File) { $null = $originalHostFiles.Add($file.FullName) }
-$executable = & (Join-Path $PSScriptRoot 'Build-NativeTestHost.ps1') -ProjectName "WinOptimizer.$Suite.Tests" `
+$executable = & (Join-Path $PSScriptRoot 'Build-NativeTestHost.ps1') -ProjectName "DeskMole.$Suite.Tests" `
     -BuildRoot $buildRoot -MSBuildPath $MSBuildPath -DisableSharedCompilation -SelfContained
 $addedHostFiles = @(Get-ChildItem -LiteralPath $hostDirectory -Recurse -File | Where-Object { -not $originalHostFiles.Contains($_.FullName) })
 $result = Join-Path $buildRoot 'published-result.txt'
 $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
-$fixtureName = 'win-optimizer-published-ui-' + [guid]::NewGuid().ToString('N')
+$fixtureName = 'DeskMole-published-ui-' + [guid]::NewGuid().ToString('N')
 $fixture = [IO.Directory]::CreateDirectory((Join-Path $tempRoot $fixtureName))
 
 # Stage the exact published bytes. Reject links before walking into another directory.
@@ -64,7 +64,7 @@ try {
     }
     $fixture.Delete($true)
     # Restore normal settings and remove only the extra runtime files introduced by this fixture.
-    $null = & (Join-Path $PSScriptRoot 'Build-NativeTestHost.ps1') -ProjectName "WinOptimizer.$Suite.Tests" `
+    $null = & (Join-Path $PSScriptRoot 'Build-NativeTestHost.ps1') -ProjectName "DeskMole.$Suite.Tests" `
         -BuildRoot $buildRoot -MSBuildPath $MSBuildPath -DisableSharedCompilation
     foreach ($file in $addedHostFiles) { if (Test-Path -LiteralPath $file.FullName) { Remove-Item -LiteralPath $file.FullName -Force } }
     $global:LASTEXITCODE = $testExitCode

@@ -9,7 +9,7 @@ results directory use `build/test-results/<suite>/`.
 ## Main suites
 
 ```powershell
-./extras/run-win-optimizer-tests.ps1
+./extras/run-DeskMole-tests.ps1
 ```
 
 The runner executes Core, Application, Infrastructure and integration suites,
@@ -50,6 +50,8 @@ widths. Fake installation dates cover the 20-day boundary, unknown dates,
 and the combination with search and hidden apps in the inventory views.
 The application owns Windows App SDK runtime initialization for these hosts.
 The Startup host opens Optimize, Control, and Customize from title-bar search.
+It checks that settings discovery runs off the UI thread and that the UI
+thread creates the setting view models.
 It checks the heading-to-card spacing in those pages and Advanced Tools at
 desktop and compact widths.
 The Startup host checks Dashboard drive readings on navigation and Refresh.
@@ -170,7 +172,8 @@ Registry service and context-menu tests exercise native `RegistryKey` APIs on
 empty temporary hives opened with `RegLoadAppKey`. Each fixture owns its handles
 and file. Context-menu notifications and hardware inventory use synthetic
 providers. The default test runner can run with host registry writes denied.
-Power-setting write tests simulate the native scheme operations, including Windows
+`PowerSettingsQueryServiceTests` checks end of enumeration, Windows errors
+and incomplete power GUIDs. Power-setting write tests simulate the native scheme operations, including Windows
 errors during lookup, AC/DC writes and activation.
 Lenovo charging tests simulate firmware inventory and driver requests. They cover
 eligibility, the 80% and 100% settings, denied access, and mismatched readback.
@@ -245,7 +248,7 @@ GitHub Actions runs the installer test with Windows PowerShell in the fresh
 `windows-2025` VM for the job. The `-GitHubHostedRunner` switch requires a
 GitHub-hosted Windows runner.
 
-See the [language-resource guide](../src/WinOptimizer.UI/Features/Common/Localization/README.md)
+See the [language-resource guide](../src/DeskMole.UI/Features/Common/Localization/README.md)
 for translation coverage and format validation.
 
 ## Domain filters
@@ -253,7 +256,7 @@ for translation coverage and format validation.
 For focused Infrastructure checks, set the project once and choose a filter below:
 
 ```powershell
-$infrastructureTests = './tests/WinOptimizer.Infrastructure.Tests/WinOptimizer.Infrastructure.Tests.csproj'
+$infrastructureTests = './tests/DeskMole.Infrastructure.Tests/DeskMole.Infrastructure.Tests.csproj'
 dotnet test $infrastructureTests --filter 'FullyQualifiedName~PowerShellRunner'
 ```
 
@@ -293,17 +296,17 @@ Other projects:
 
 ```powershell
 # Configuration and preference queues
-dotnet test ./tests/WinOptimizer.Application.Tests/WinOptimizer.Application.Tests.csproj
+dotnet test ./tests/DeskMole.Application.Tests/DeskMole.Application.Tests.csproj
 # Security scan authority
-dotnet test ./tests/WinOptimizer.Core.Tests/WinOptimizer.Core.Tests.csproj --filter FullyQualifiedName~SecurityScanServiceTests
+dotnet test ./tests/DeskMole.Core.Tests/DeskMole.Core.Tests.csproj --filter FullyQualifiedName~SecurityScanServiceTests
 # Driver matching, package identity, source outcomes and removal protection
-dotnet test ./tests/WinOptimizer.Core.Tests/WinOptimizer.Core.Tests.csproj --filter FullyQualifiedName~Drivers
+dotnet test ./tests/DeskMole.Core.Tests/DeskMole.Core.Tests.csproj --filter FullyQualifiedName~Drivers
 # Language resources
-dotnet test ./tests/WinOptimizer.IntegrationTests/WinOptimizer.IntegrationTests.csproj --filter FullyQualifiedName~Localization
+dotnet test ./tests/DeskMole.IntegrationTests/DeskMole.IntegrationTests.csproj --filter FullyQualifiedName~Localization
 # Check preset item types and resolve each setting ID in its feature
-dotnet test ./tests/WinOptimizer.IntegrationTests/WinOptimizer.IntegrationTests.csproj --filter FullyQualifiedName~ConfigSchemaValidationTests
+dotnet test ./tests/DeskMole.IntegrationTests/DeskMole.IntegrationTests.csproj --filter FullyQualifiedName~ConfigSchemaValidationTests
 # Preview file and folder metadata, text, Office packages and path checks
-dotnet test ./tests/WinOptimizer.IntegrationTests/WinOptimizer.IntegrationTests.csproj --filter FullyQualifiedName~FilePreview
+dotnet test ./tests/DeskMole.IntegrationTests/DeskMole.IntegrationTests.csproj --filter FullyQualifiedName~FilePreview
 ```
 
 The startup host covers Drivers preferences, separate download and removal
@@ -359,7 +362,7 @@ Use an installed or portable build for these checks. See the
    text editor.
 5. Turn off **Preview with Space**. Verify that **Space** does not open the
    popup. Turn the same switch on. Verify that the popup opens again.
-6. Run win-optimizer with administrator permissions. Verify both Preview
+6. Run DeskMole with administrator permissions. Verify both Preview
    switches from the desktop account. Verify background activation at
    sign-in. Verify that the background Preview process exits during an
    update. Repeat for both installation types.

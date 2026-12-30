@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $tokens = $null; $parseErrors = $null
 $runner = [Management.Automation.Language.Parser]::ParseFile(
-    (Join-Path $repoRoot 'extras/run-win-optimizer-tests.ps1'), [ref]$tokens, [ref]$parseErrors)
+    (Join-Path $repoRoot 'extras/run-DeskMole-tests.ps1'), [ref]$tokens, [ref]$parseErrors)
 if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
 $function = $runner.FindAll({ param($node)
     $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Run-TestProject'
@@ -75,7 +75,7 @@ try {
     }, $true)
     if (@($uiBranch).Count -ne 1) { throw 'Expected one UI-test compilation branch.' }
     $uiFlow = [Management.Automation.Language.Parser]::ParseInput($uiBranch.Extent.Text,
-        (Join-Path $repoRoot 'extras/run-win-optimizer-tests.ps1'), [ref]$tokens, [ref]$parseErrors).GetScriptBlock()
+        (Join-Path $repoRoot 'extras/run-DeskMole-tests.ps1'), [ref]$tokens, [ref]$parseErrors).GetScriptBlock()
     if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
     $fixture = Join-Path $resultsRoot 'ui-fixture'
     $null = New-Item -ItemType Directory -Path (Join-Path $fixture 'build') -Force
@@ -94,7 +94,7 @@ $global:LASTEXITCODE = [int](Get-Content -LiteralPath (Join-Path $PSScriptRoot '
     )) {
         $invocation = Join-Path $fixture 'invocation.json'
         if (Test-Path -LiteralPath $invocation) { Remove-Item -LiteralPath $invocation }
-        foreach ($file in @('win-optimizer.exe', 'win-optimizer.dll')) {
+        foreach ($file in @('DeskMole.exe', 'DeskMole.dll')) {
             $path = Join-Path $fixture "build/$file"
             if ($scenario.Application) { Set-Content -LiteralPath $path -Value 'preserve application' }
             elseif (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
@@ -115,13 +115,13 @@ $global:LASTEXITCODE = [int](Get-Content -LiteralPath (Join-Path $PSScriptRoot '
             $expectedConfiguration = $(if ($scenario.Reuse) { 'Release' } else { 'Debug' })
             $expectedRoot = Join-Path $fixture $(if ($scenario.Reuse) { 'build' } else { 'build/ui-test-build' })
             if ($arguments -notcontains "-property:Configuration=$expectedConfiguration" -or
-                $arguments -notcontains "-property:WinOptimizerBuildRoot=$expectedRoot/" -or
+                $arguments -notcontains "-property:DeskMoleBuildRoot=$expectedRoot/" -or
                 ($arguments -contains '-property:BuildProjectReferences=false') -ne $scenario.Reuse) {
                 throw 'UI tests did not use the expected application outputs and dependency-build policy.'
             }
         }
         if ($scenario.Application -and
-            (Get-Content -LiteralPath (Join-Path $fixture 'build/win-optimizer.dll') -Raw).Trim() -ne 'preserve application') {
+            (Get-Content -LiteralPath (Join-Path $fixture 'build/DeskMole.dll') -Raw).Trim() -ne 'preserve application') {
             throw 'UI compilation changed the existing application.'
         }
         $passed++

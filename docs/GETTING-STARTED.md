@@ -1,9 +1,9 @@
-# Get started with win-optimizer
+# Get started with DeskMole
 
-## Install win-optimizer
+## Install DeskMole
 
 Check the [system requirements](../README.md#system-requirements). Then use the
-[Windows x64 installer](../README.md#download-win-optimizer).
+[Windows x64 installer](../README.md#download-DeskMole).
 
 | Installation type | Windows integration |
 | --- | --- |
@@ -105,12 +105,12 @@ To reset a category, select the reset icon in its header. Use **Reset all settin
 to reset all preferences on the page. If the app cannot read the preferences file,
 it stops incremental saves to protect the existing settings.
 
-## Start win-optimizer at sign-in
+## Start DeskMole at sign-in
 
 Open **Settings → General → Info** and turn on
-**Start win-optimizer as administrator**. This requires your own administrator
+**Start DeskMole as administrator**. This requires your own administrator
 account and a protected installation under Program Files. Windows opens
-win-optimizer at sign-in without another UAC prompt. Turn off the switch to
+DeskMole at sign-in without another UAC prompt. Turn off the switch to
 remove the sign-in task.
 
 ## Update the app
@@ -136,7 +136,11 @@ off.
 
 ## Remove the app and its data
 
-Installations share the data in `%ProgramData%\win-optimizer`. The app stores
+DeskMole starts with its own settings and scheduled tasks. It does not migrate
+data from the previous product. Restore any Cleaner backups you need with
+the application that created them.
+
+DeskMole installations share the data in `%ProgramData%\DeskMole`. The app stores
 account data in `Users\<SID>` subfolders. See the
 [storage paths and permissions](../ARCHITECTURE.md#storage).
 

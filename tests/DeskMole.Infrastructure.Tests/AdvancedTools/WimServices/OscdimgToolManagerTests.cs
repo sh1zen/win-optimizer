@@ -1,0 +1,177 @@
+using FluentAssertions;
+using Moq;
+using Moq.Protected;
+using DeskMole.Core.Features.Common.Models;
+using DeskMole.Core.Features.Common.Interfaces;
+using DeskMole.Core.Features.SoftwareApps.Interfaces;
+using DeskMole.Infrastructure.Features.AdvancedTools.Services;
+using Xunit;
+
+namespace DeskMole.Infrastructure.Tests.AdvancedTools.WimServices;
+
+public class OscdimgToolManagerTests
+{
+    private readonly Mock<IFileSystemService> _mockFileSystem = new();
+    private readonly Mock<ILogService> _mockLogService = new();
+    private readonly Mock<HttpMessageHandler> _mockHttpHandler = new();
+    private readonly HttpClient _httpClient;
+    private readonly Mock<IWinGetPackageInstaller> _mockWinGetInstaller = new();
+    private readonly Mock<IWinGetBootstrapper> _mockWinGetBootstrapper = new();
+    private readonly Mock<ILocalizationService> _mockLocalization = new();
+    private readonly Mock<IDismProcessRunner> _mockDismRunner = new();
+    private readonly OscdimgToolManager _service;
+
+    public OscdimgToolManagerTests()
+    {
+        _httpClient = new HttpClient(_mockHttpHandler.Object);
+
+        _mockFileSystem
+            .Setup(fs => fs.CombinePath(It.IsAny<string[]>()))
+            .Returns((string[] paths) => string.Join("\\", paths));
+
+        _mockLocalization
+            .Setup(l => l.GetString(It.IsAny<string>(), It.IsAny<object[]>()))
+            .Returns((string key, object[] args) => key);
+        _mockLocalization
+            .Setup(l => l.GetString(It.IsAny<string>()))
+            .Returns((string key) => key);
+
+        _service = new OscdimgToolManager(
+            _mockFileSystem.Object,
+            _mockLogService.Object,
+            _httpClient,
+            _mockWinGetInstaller.Object,
+            _mockWinGetBootstrapper.Object,
+            _mockLocalization.Object,
+            _mockDismRunner.Object);
+    }
+
+    #region GetOscdimgPath
+
+    [Fact]
+    public void GetOscdimgPath_FoundInAdkPath_ReturnsPath()
+    {
+        // Arrange - make the first ADK path return true
+        _mockFileSystem
+            .Setup(fs => fs.FileExists(It.Is<string>(
+                p => p.Contains("Windows Kits") && p.Contains("amd64"))))
+            .Returns(true);
+
+        // Act
+        var result = _service.GetOscdimgPath();
+
+        // Assert
+        result.Should().Contain("Windows Kits");
+        result.Should().Contain("oscdimg.exe");
+    }
+
+    [Fact]
+    public void GetOscdimgPath_NotFoundAnywhere_ReturnsEmptyString()
+    {
+        // Arrange - no files exist
+        _mockFileSystem.Setup(fs => fs.FileExists(It.IsAny<string>())).Returns(false);
+        _mockFileSystem.Setup(fs => fs.DirectoryExists(It.IsAny<string>())).Returns(false);
+
+        // Act
+        var result = _service.GetOscdimgPath();
+
+        // Assert
+        result.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void GetOscdimgPath_FoundInWingetPackagesDir_ReturnsPath()
+    {
+        // Arrange - known search paths return false
+        _mockFileSystem.Setup(fs => fs.FileExists(It.IsAny<string>())).Returns(false);
+        // WinGet packages directory exists
+        _mockFileSystem.Setup(fs => fs.DirectoryExists(It.Is<string>(p => p.Contains("WinGet\\Packages"))))
+            .Returns(true);
+        _mockFileSystem.Setup(fs => fs.GetDirectories(
+            It.Is<string>(p => p.Contains("WinGet\\Packages")),
+            It.Is<string>(p => p.Contains("Microsoft.OSCDIMG"))))
+            .Returns(new[] { @"C:\Program Files\WinGet\Packages\Microsoft.OSCDIMG_1.0" });
+        // The candidate inside the matched dir
+        _mockFileSystem.Setup(fs => fs.FileExists(It.Is<string>(
+            p => p.Contains("Microsoft.OSCDIMG_1.0") && p.Contains("oscdimg.exe"))))
+            .Returns(true);
+
+        // Act
+        var result = _service.GetOscdimgPath();
+
+        // Assert
+        result.Should().Contain("Microsoft.OSCDIMG_1.0");
+        result.Should().Contain("oscdimg.exe");
+    }
+
+    #endregion
+
+    #region IsOscdimgAvailableAsync
+
+    [Fact]
+    public async Task IsOscdimgAvailableAsync_PathNotFound_ReturnsFalse()
+    {
+        // Arrange
+        _mockFileSystem.Setup(fs => fs.FileExists(It.IsAny<string>())).Returns(false);
+        _mockFileSystem.Setup(fs => fs.DirectoryExists(It.IsAny<string>())).Returns(false);
+
+        // Act
+        var result = await _service.IsOscdimgAvailableAsync();
+
+        // Assert
+        result.Should().BeFalse();
+    }
+
+    #endregion
+
+    #region EnsureOscdimgAvailableAsync
+
+    [Fact]
+    public async Task EnsureOscdimgAvailableAsync_AlreadyAvailable_ReturnsTrueWithoutInstalling()
+    {
+        // Arrange - oscdimg already available
+        _mockFileSystem
+            .Setup(fs => fs.FileExists(It.Is<string>(p => p.Contains("Windows Kits"))))
+            .Returns(true);
+
+        // Act
+        var result = await _service.EnsureOscdimgAvailableAsync();
+
+        // Assert
+        result.Should().BeTrue();
+        // Should not have tried to install anything
+        _mockWinGetInstaller.Verify(
+            w => w.IsWinGetInstalledAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Theory]
+    [InlineData(true, true, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, true)]
+    [InlineData(false, false, false)]
+    public async Task EnsureOscdimgAvailableAsync_PreparesWinGetForEachPackageAttempt(bool ready, bool bootstrapSuccess, bool lightweightFails)
+    {
+        var installed = false;
+        _mockFileSystem.Setup(fs => fs.FileExists(It.IsAny<string>())).Returns(() => installed);
+        _mockWinGetInstaller.Setup(w => w.IsWinGetInstalledAsync(It.IsAny<CancellationToken>())).ReturnsAsync(ready);
+        _mockWinGetBootstrapper.Setup(w => w.InstallWinGetAsync(It.IsAny<CancellationToken>())).ReturnsAsync(bootstrapSuccess);
+        _mockHttpHandler.Protected().Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .ThrowsAsync(new HttpRequestException("isolated download failure"));
+        _mockDismRunner.Setup(r => r.RunProcessWithProgressAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IProgress<TaskProgressDetail>?>(), It.IsAny<CancellationToken>()))
+            .Returns((string file, string arguments, IProgress<TaskProgressDetail>? progress, CancellationToken ct) =>
+            {
+                installed = !lightweightFails || arguments.Contains("Microsoft.WindowsADK");
+                return Task.FromResult((installed ? 0 : 1, ""));
+            });
+
+        Assert.Equal(ready || bootstrapSuccess, await _service.EnsureOscdimgAvailableAsync());
+        var attempts = lightweightFails || !ready && !bootstrapSuccess ? 2 : 1;
+        _mockWinGetInstaller.Verify(w => w.IsWinGetInstalledAsync(It.IsAny<CancellationToken>()), Times.Exactly(attempts));
+        _mockWinGetBootstrapper.Verify(w => w.InstallWinGetAsync(It.IsAny<CancellationToken>()), Times.Exactly(ready ? 0 : attempts));
+        _mockDismRunner.Verify(r => r.RunProcessWithProgressAsync(It.IsAny<string>(), It.Is<string>(args => args.Contains("Microsoft.WindowsADK")),
+            It.IsAny<IProgress<TaskProgressDetail>?>(), It.IsAny<CancellationToken>()), lightweightFails ? Times.Once() : Times.Never());
+    }
+
+    #endregion
+}

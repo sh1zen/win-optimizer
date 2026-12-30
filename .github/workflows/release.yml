@@ -29,7 +29,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       RELEASE_TAG: ${{ github.ref_name }}
       RUN_ID: ${{ github.run_id }}
-      INSTALLER_ARTIFACT: win-optimizer-windows-x64-v${{ needs.installer.outputs.version }}
+      INSTALLER_ARTIFACT: DeskMole-windows-x64-v${{ needs.installer.outputs.version }}
     steps:
       - name: Check out sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,10 +48,10 @@ jobs:
           if (-not $notes) { throw "CHANGELOG.md has no release notes for $env:RELEASE_TAG." }
           gh run download $env:RUN_ID --repo $env:GH_REPO --name $env:INSTALLER_ARTIFACT --dir build/installers
           if ($LASTEXITCODE -ne 0) { throw 'Installer artifact download failed.' }
-          $notesFile = Join-Path ([IO.Path]::GetTempPath()) ('win-optimizer-release-notes-' + [guid]::NewGuid().ToString('N') + '.md')
+          $notesFile = Join-Path ([IO.Path]::GetTempPath()) ('DeskMole-release-notes-' + [guid]::NewGuid().ToString('N') + '.md')
           try {
             [IO.File]::WriteAllText($notesFile, $notes, [Text.UTF8Encoding]::new($false))
-            gh release create $env:RELEASE_TAG build/installers/win-optimizer.Installer.exe --repo $env:GH_REPO --verify-tag --notes-file $notesFile --title "win-optimizer $env:RELEASE_TAG"
+            gh release create $env:RELEASE_TAG build/installers/DeskMole.Installer.exe --repo $env:GH_REPO --verify-tag --notes-file $notesFile --title "DeskMole $env:RELEASE_TAG"
             if ($LASTEXITCODE -ne 0) { throw 'GitHub Release publication failed.' }
           } finally {
             if (Test-Path -LiteralPath $notesFile) { Remove-Item -LiteralPath $notesFile }

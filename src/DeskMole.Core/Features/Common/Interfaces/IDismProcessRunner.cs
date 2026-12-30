@@ -1,0 +1,14 @@
+using DeskMole.Core.Features.Common.Models;
+
+namespace DeskMole.Core.Features.Common.Interfaces;
+
+public interface IDismProcessRunner
+{
+    Task<(int ExitCode, string Output)> RunProcessWithProgressAsync(
+        string fileName,
+        string arguments,
+        IProgress<TaskProgressDetail>? progress,
+        CancellationToken cancellationToken);
+
+    Task<bool> CheckDiskSpaceAsync(string path, long requiredBytes, string operationName);
+}

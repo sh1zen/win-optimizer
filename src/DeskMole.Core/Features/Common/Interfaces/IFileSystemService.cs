@@ -1,0 +1,58 @@
+namespace DeskMole.Core.Features.Common.Interfaces;
+
+/// <summary>
+/// Abstracts file system operations for testability.
+/// Wraps System.IO.File, System.IO.Directory, and System.IO.Path static calls.
+/// </summary>
+public interface IFileSystemService
+{
+    // File operations
+    bool FileExists(string path);
+    System.IO.Stream OpenRead(string path);
+    /// <summary>Opens a seekable read stream shared with active writers and log clearing.</summary>
+    System.IO.Stream OpenReadShared(string path);
+    /// <summary>Acquires an exclusive file handle shared by the application and its companions.</summary>
+    Task<System.IO.Stream> OpenExclusiveFileAsync(string path);
+    string ReadAllText(string path);
+    Task<string> ReadAllTextAsync(string path, CancellationToken ct = default);
+    void WriteAllText(string path, string contents);
+    void AppendAllText(string path, string contents, System.Text.Encoding encoding);
+    Task WriteAllTextAsync(string path, string contents, CancellationToken ct = default);
+    Task<byte[]> ReadAllBytesAsync(string path, CancellationToken ct = default);
+    Task WriteAllBytesAsync(string path, byte[] bytes, CancellationToken ct = default);
+    void DeleteFile(string path);
+    void CopyFile(string source, string destination, bool overwrite = false);
+    void MoveFile(string source, string destination);
+    /// <summary>Atomically replaces an existing destination with a file on the same volume, retaining its access rules.</summary>
+    void ReplaceFile(string source, string destination);
+    string ReadAllText(string path, System.Text.Encoding encoding);
+    long GetFileSize(string path);
+    void SetFileAttributes(string path, System.IO.FileAttributes attributes);
+    DateTime GetLastWriteTime(string path);
+
+    // Directory operations
+    bool DirectoryExists(string path);
+    IEnumerable<string> EnumerateFiles(string path, string pattern, string? excludedDirectory, CancellationToken token);
+    bool HasEntries(string path);
+    void MoveDirectory(string source, string destination);
+    void CreateDirectory(string path);
+    void DeleteDirectory(string path, bool recursive = false);
+    string[] GetFiles(string path, string searchPattern = "*", System.IO.SearchOption searchOption = System.IO.SearchOption.TopDirectoryOnly);
+    string[] GetDirectories(string path, string searchPattern = "*", System.IO.SearchOption searchOption = System.IO.SearchOption.TopDirectoryOnly);
+    /// <summary>Gets the combined length of the files under a directory, including its subdirectories.</summary>
+    long GetDirectoryFileSize(string path) =>
+        GetFiles(path, "*", System.IO.SearchOption.AllDirectories).Sum(GetFileSize);
+
+    /// <summary>Gets immediate directories and files in their enumeration order.</summary>
+    (IReadOnlyList<string> Directories, IReadOnlyList<string> Files) ReadDirectoryContents(string path) =>
+        (GetDirectories(path), GetFiles(path));
+
+    // Path operations
+    string GetTempPath();
+    string CombinePath(params string[] paths);
+    string GetFileName(string path);
+    string? GetDirectoryName(string path);
+    string GetExtension(string path);
+    string GetFileNameWithoutExtension(string path);
+    string GetPathRoot(string path);
+}

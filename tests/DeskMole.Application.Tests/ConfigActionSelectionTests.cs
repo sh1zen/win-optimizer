@@ -1,0 +1,45 @@
+using DeskMole.Application.Configuration;
+using DeskMole.Core.Features.Common.Constants;
+using DeskMole.Core.Features.Common.Models;
+using Xunit;
+
+namespace DeskMole.Application.Tests;
+
+/// <summary>Protects action-only scope and selection order shared by direct and reviewed imports.</summary>
+public sealed class ConfigActionSelectionTests
+{
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IncludeSections_PreservesSelectedSettingsAndAddsOnlyMissingActionSections(bool parentSelected)
+    {
+        var taskbar = $"Customize_{FeatureIds.Taskbar}";
+        var start = $"Customize_{FeatureIds.StartMenu}";
+        var selections = new List<string> { "Optimize", taskbar };
+        if (parentSelected) selections.Add("Customize");
+        var options = new ImportOptions
+        {
+            ApplyCleanTaskbar = true, ApplyCleanStartMenu = true, ApplyThemeWallpaper = true,
+            ProcessWindowsAppsRemoval = true, IsWindowsDefaults = true
+        };
+
+        var result = ConfigActionSelection.IncludeSections(selections, options);
+
+        Assert.Equal(new[] { "Optimize", taskbar, "Customize", start }, selections);
+        Assert.Equal(start, Assert.Single(result.ActionOnlySubsections));
+        Assert.True(result.ApplyThemeWallpaper);
+        Assert.True(result.ProcessWindowsAppsRemoval);
+        Assert.True(result.IsWindowsDefaults);
+        Assert.Empty(options.ActionOnlySubsections);
+    }
+
+    [Fact]
+    public void IncludeSections_NoActions_PreservesSelectionAndClearsPriorActionScope()
+    {
+        var selections = new List<string> { "Optimize" };
+        var options = new ImportOptions { ActionOnlySubsections = ["Customize_Taskbar"] };
+        var result = ConfigActionSelection.IncludeSections(selections, options);
+        Assert.Equal(new[] { "Optimize" }, selections);
+        Assert.Empty(result.ActionOnlySubsections);
+    }
+}

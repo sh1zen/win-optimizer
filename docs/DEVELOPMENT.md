@@ -1,4 +1,4 @@
-# Build, package, and release win-optimizer
+# Build, package, and release DeskMole
 
 ## Build requirements
 
@@ -8,7 +8,7 @@
 - The .NET desktop and C++ desktop workloads.
 - The Windows SDK.
 
-Open [win-optimizer.sln](../win-optimizer.sln) in Visual Studio. GitHub
+Open [DeskMole.sln](../DeskMole.sln) in Visual Studio. GitHub
 Actions uses the same .NET SDK. The application targets .NET 10 and the
 installer includes its runtime.
 
@@ -24,10 +24,10 @@ Release for x64 by default.
 ./build.ps1 -NoRestore
 ```
 
-The build writes `build/win-optimizer.exe` and `build/logs/build.log`.
-The x86 build writes `build/x86/win-optimizer.exe` and
+The build writes `build/DeskMole.exe` and `build/logs/build.log`.
+The x86 build writes `build/x86/DeskMole.exe` and
 `build/x86/logs/build.log`. Use a separate output folder for each architecture.
-The UI project imports [apphost compatibility properties](../src/WinOptimizer.Infrastructure/Features/Hardware/AppHostCompatibility.props)
+The UI project imports [apphost compatibility properties](../src/DeskMole.Infrastructure/Features/Hardware/AppHostCompatibility.props)
 for both architectures.
 Use `-Clean` for a clean rebuild. Use `-MSBuildPath` to select MSBuild.
 Use `-NoRestore` for incremental code builds after a successful restore.
@@ -59,7 +59,7 @@ Install Inno Setup 6. Run the installer build from the repository root.
 ```
 
 The script packages `build/publish/` into
-`build/installers/win-optimizer.Installer.exe`. Use `-SkipSigning` to build
+`build/installers/DeskMole.Installer.exe`. Use `-SkipSigning` to build
 an unsigned installer without signing prompts. Use
 `-InnoCompiler <path-to-ISCC.exe>` with a portable Inno Setup installation.
 See [build configuration](../ARCHITECTURE.md#build-configuration) for build
@@ -68,7 +68,7 @@ ownership, reuse of test and build outputs, and signing order.
 Use `-SignApplication -CertificateThumbprint <thumbprint>` with a code-signing
 certificate in the Windows current-user personal store. Packaging signs the app
 and companion executables, the project assemblies such as
-`WinOptimizer.Infrastructure.dll`, the installer, and its uninstaller. A signed
+`DeskMole.Infrastructure.dll`, the installer, and its uninstaller. A signed
 build succeeds only after SignTool verifies the embedded signatures.
 
 For distribution that requires embedded Authenticode signatures on every
@@ -81,7 +81,7 @@ intermediates. Deployment and publish folders exclude these files. Debug
 builds keep debugger settings and put symbols beside the binaries.
 
 Packaging exports the matching Release symbols to
-`build/symbols/win-optimizer-vYY.MM.DD-win-x64.zip`. Keep the symbol ZIP
+`build/symbols/DeskMole-vYY.MM.DD-win-x64.zip`. Keep the symbol ZIP
 with its release for debugging and crash analysis. To export symbols from
 an existing Release build, run the following command.
 
@@ -100,9 +100,9 @@ The optional version uses `YY.MM.DD`. The default is the build date.
 
 | Artifact | Retention |
 | --- | --- |
-| Validated unsigned installer, `win-optimizer-windows-x64-vYY.MM.DD` | 30 days |
-| Matching symbols, `win-optimizer-symbols-windows-x64-vYY.MM.DD` | 30 days |
-| Test results and x86 and x64 build logs, `win-optimizer-validation-vYY.MM.DD` | 14 days, including failures |
+| Validated unsigned installer, `DeskMole-windows-x64-vYY.MM.DD` | 30 days |
+| Matching symbols, `DeskMole-symbols-windows-x64-vYY.MM.DD` | 30 days |
+| Test results and x86 and x64 build logs, `DeskMole-validation-vYY.MM.DD` | 14 days, including failures |
 
 If version resolution fails, the validation artifact uses `vunresolved` in
 the version field.
@@ -145,7 +145,7 @@ installed app icons in inventory screenshots.
 
 Use the full-window captures to make guide illustrations in `docs/images/`.
 
-See [application artwork](../src/WinOptimizer.UI/Assets/ICON-ATTRIBUTION.md)
+See [application artwork](../src/DeskMole.UI/Assets/ICON-ATTRIBUTION.md)
 for icon authoring, generation, and attribution. Examine the
 [third-party notices](../THIRD-PARTY-NOTICES.txt) when you change package
 references or update the WinGet bundle. The notices cover resolved

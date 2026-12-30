@@ -12,7 +12,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
-if ($ProjectName -notmatch '^WinOptimizer\.[A-Za-z]+\.Tests$') {
+if ($ProjectName -notmatch '^DeskMole\.[A-Za-z]+\.Tests$') {
     throw "Invalid native test project name: $ProjectName"
 }
 $projectPath = Join-Path $PSScriptRoot "$ProjectName/$ProjectName.csproj"
@@ -22,7 +22,7 @@ $buildDirectory = [IO.Path]::GetFullPath($BuildRoot).TrimEnd('\', '/') + '/'
 $packageCache = $env:NUGET_PACKAGES
 if (-not $packageCache) { $packageCache = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.nuget/packages' }
 $buildArguments = @($projectPath, '-restore', '-maxCpuCount:1', '-nodeReuse:false',
-    "-p:Configuration=$Configuration", '-p:Platform=x64', "-p:WinOptimizerBuildRoot=$buildDirectory",
+    "-p:Configuration=$Configuration", '-p:Platform=x64', "-p:DeskMoleBuildRoot=$buildDirectory",
     '-p:NuGetAudit=false', "-p:RestoreSources=$packageCache", '-verbosity:minimal', '-nologo')
 if ($DisableSharedCompilation) { $buildArguments += '-p:UseSharedCompilation=false' }
 if ($SelfContained) { $buildArguments += '-p:SelfContained=true' }

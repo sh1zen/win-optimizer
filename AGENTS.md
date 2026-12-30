@@ -1,6 +1,6 @@
 # AGENTS.md
 
-## win-optimizer
+## DeskMole
 
 - Use the [development guide](docs/DEVELOPMENT.md) for Windows setup, build, and packaging commands.
 - Reuse `build/` and its incremental outputs for application builds. For an isolated build, use a stable path under `build/`, such as `build/isolated/`. Preserve the runnable build and reusable intermediates when you clean up.

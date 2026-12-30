@@ -9,11 +9,11 @@ function Test-InstallerTestEnvironment([string]$TestDirectory, [switch]$GitHubHo
         return $true
     }
     $account = [Security.Principal.WindowsIdentity]::GetCurrent().Name.Split('\')[-1]
-    $guestTests = Join-Path ([IO.Path]::GetTempPath()) 'WinOptimizerInstallerGuest\tests'
+    $guestTests = Join-Path ([IO.Path]::GetTempPath()) 'DeskMoleInstallerGuest\tests'
     return $account -eq 'WDAGUtilityAccount' -and
         [IO.Path]::GetFullPath($TestDirectory) -eq [IO.Path]::GetFullPath($guestTests) -and
-        (Test-Path -LiteralPath 'C:\WinOptimizerTestInput\launch.ps1' -PathType Leaf) -and
-        (Test-Path -LiteralPath 'C:\WinOptimizerTestOutput' -PathType Container)
+        (Test-Path -LiteralPath 'C:\DeskMoleTestInput\launch.ps1' -PathType Leaf) -and
+        (Test-Path -LiteralPath 'C:\DeskMoleTestOutput' -PathType Container)
 }
 
 function New-InstallerSandboxConfiguration([string]$InputFolder, [string]$OutputFolder,
@@ -30,11 +30,11 @@ function New-InstallerSandboxConfiguration([string]$InputFolder, [string]$Output
   <AudioInput>Disable</AudioInput>
   <VideoInput>Disable</VideoInput>
   <MappedFolders>
-    <MappedFolder><HostFolder>$inputPath</HostFolder><SandboxFolder>C:\WinOptimizerTestInput</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder>
-    <MappedFolder><HostFolder>$publishPath</HostFolder><SandboxFolder>C:\WinOptimizerPublish</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder>
-    <MappedFolder><HostFolder>$outputPath</HostFolder><SandboxFolder>C:\WinOptimizerTestOutput</SandboxFolder><ReadOnly>false</ReadOnly></MappedFolder>
+    <MappedFolder><HostFolder>$inputPath</HostFolder><SandboxFolder>C:\DeskMoleTestInput</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder>
+    <MappedFolder><HostFolder>$publishPath</HostFolder><SandboxFolder>C:\DeskMolePublish</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder>
+    <MappedFolder><HostFolder>$outputPath</HostFolder><SandboxFolder>C:\DeskMoleTestOutput</SandboxFolder><ReadOnly>false</ReadOnly></MappedFolder>
   </MappedFolders>
-  <LogonCommand><Command>powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File C:\WinOptimizerTestInput\launch.ps1</Command></LogonCommand>
+  <LogonCommand><Command>powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File C:\DeskMoleTestInput\launch.ps1</Command></LogonCommand>
 </Configuration>
 "@
 }
@@ -48,15 +48,15 @@ function Invoke-InstallerSandboxTest([string]$RepoRoot, [string]$InstallerPath, 
     $installer = Get-Item -LiteralPath $InstallerPath
     $publish = Get-Item -LiteralPath $PublishDirectory
     if ($installer.PSIsContainer -or -not $publish.PSIsContainer -or
-        -not (Test-Path -LiteralPath (Join-Path $publish.FullName 'win-optimizer.dll') -PathType Leaf)) {
-        throw 'Expected an installer file and a win-optimizer publish directory.'
+        -not (Test-Path -LiteralPath (Join-Path $publish.FullName 'DeskMole.dll') -PathType Leaf)) {
+        throw 'Expected an installer file and a DeskMole publish directory.'
     }
     if ($publish.FullName -notmatch '^[a-zA-Z]:\\.+' -or $publish.Attributes -band [IO.FileAttributes]::ReparsePoint) {
         throw 'The Windows Sandbox publish directory must be a regular directory on a local drive.'
     }
 
     $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
-    $stageName = 'win-optimizer-installer-sandbox-' + [guid]::NewGuid().ToString('N')
+    $stageName = 'DeskMole-installer-sandbox-' + [guid]::NewGuid().ToString('N')
     $stage = [IO.Directory]::CreateDirectory((Join-Path $tempRoot $stageName))
     $launcher = $null
     try {
@@ -64,7 +64,7 @@ function Invoke-InstallerSandboxTest([string]$RepoRoot, [string]$InstallerPath, 
         $outputFolder = $stage.CreateSubdirectory('output').FullName
         $sourceFolder = Join-Path $inputFolder 'source'
         foreach ($file in 'tests/packaged-payload.tests.ps1', 'tests/InstallerSandbox.ps1',
-            'src/WinOptimizer.UI/Features/Common/Localization') {
+            'src/DeskMole.UI/Features/Common/Localization') {
             $destination = Join-Path $sourceFolder $file
             [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination))
             Copy-Item -LiteralPath (Join-Path $RepoRoot $file) -Destination $destination -Recurse
@@ -72,17 +72,17 @@ function Invoke-InstallerSandboxTest([string]$RepoRoot, [string]$InstallerPath, 
         Copy-Item -LiteralPath $installer.FullName -Destination (Join-Path $inputFolder 'installer.exe')
         $guestLauncher = @'
 $ErrorActionPreference = 'Stop'
-$output = 'C:\WinOptimizerTestOutput'
-$guestRoot = Join-Path ([IO.Path]::GetTempPath()) 'WinOptimizerInstallerGuest'
+$output = 'C:\DeskMoleTestOutput'
+$guestRoot = Join-Path ([IO.Path]::GetTempPath()) 'DeskMoleInstallerGuest'
 $status = 'FAIL'
 try {
     [void][IO.Directory]::CreateDirectory($guestRoot)
-    foreach ($item in (Get-ChildItem -LiteralPath 'C:\WinOptimizerTestInput\source')) {
+    foreach ($item in (Get-ChildItem -LiteralPath 'C:\DeskMoleTestInput\source')) {
         Copy-Item -LiteralPath $item.FullName -Destination $guestRoot -Recurse
     }
-    Copy-Item -LiteralPath 'C:\WinOptimizerTestInput\installer.exe' -Destination $guestRoot
+    Copy-Item -LiteralPath 'C:\DeskMoleTestInput\installer.exe' -Destination $guestRoot
     & (Join-Path $guestRoot 'tests\packaged-payload.tests.ps1') -InstallerPath (Join-Path $guestRoot 'installer.exe') `
-        -PublishDirectory 'C:\WinOptimizerPublish' *> (Join-Path $output 'run.log')
+        -PublishDirectory 'C:\DeskMolePublish' *> (Join-Path $output 'run.log')
     $status = 'PASS'
 }
 catch { $_ | Out-String | Add-Content -LiteralPath (Join-Path $output 'run.log') }

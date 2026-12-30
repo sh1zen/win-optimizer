@@ -9,7 +9,7 @@ $passed = 0
 try {
     $buildScript = Join-Path $repoRoot 'build.ps1'
     $compiler = Join-Path $fixture 'MSBuild.ps1'
-    $lockPath = Join-Path $fixture '.win-optimizer-build.lock'
+    $lockPath = Join-Path $fixture '.DeskMole-build.lock'
     # Only the external compiler is replaced. The production script owns arguments and errors.
     Set-Content -LiteralPath $compiler -Value @'
 if ($args -contains '-version') {
@@ -18,15 +18,15 @@ if ($args -contains '-version') {
     return
 }
 $scenario = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'scenario.json') -Raw | ConvertFrom-Json
-$rootArgument = $args | Where-Object { $_ -like '-property:WinOptimizerBuildRoot=*' }
-$outputRoot = $rootArgument.Substring('-property:WinOptimizerBuildRoot='.Length)
+$rootArgument = $args | Where-Object { $_ -like '-property:DeskMoleBuildRoot=*' }
+$outputRoot = $rootArgument.Substring('-property:DeskMoleBuildRoot='.Length)
 $args | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outputRoot 'arguments.json')
 if (Test-Path -LiteralPath (Join-Path $outputRoot 'hold-compiler')) {
     Set-Content -LiteralPath (Join-Path $outputRoot 'compiler-started') -Value $PID
     Start-Sleep -Seconds 30
     throw 'Timed out waiting for the contention test to stop the build process.'
 }
-if ($scenario.Executable) { Set-Content -LiteralPath (Join-Path $outputRoot 'win-optimizer.exe') -Value 'fixture' }
+if ($scenario.Executable) { Set-Content -LiteralPath (Join-Path $outputRoot 'DeskMole.exe') -Value 'fixture' }
 $global:LASTEXITCODE = $scenario.ExitCode
 '@
     foreach ($scenario in @(
@@ -38,7 +38,7 @@ $global:LASTEXITCODE = $scenario.ExitCode
         @{ Options = @{}; Restore = $true; Target = 'Build'; ExitCode = 0; Executable = $false; Error = 'executable was not found' }
     )) {
         $scenario | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $fixture 'scenario.json')
-        $executable = Join-Path $fixture 'win-optimizer.exe'
+        $executable = Join-Path $fixture 'DeskMole.exe'
         if (Test-Path -LiteralPath $executable) { Remove-Item -LiteralPath $executable }
         $originalPath = $env:PATH
         $originalLocation = (Get-Location).Path

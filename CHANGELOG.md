@@ -2,8 +2,13 @@
 
 ## [Unreleased]
 
+## [v26.12.30] - 2026-12-30
+
 ### Changed
 
+- Improved performances
+- Improved UI
+- DeskMole uses a new data folder, .deskmole configuration files and separate startup tasks. It does not import previous settings or read previous Cleaner backups. Recalculate saved folder digests.
 - Cleaner verifies per-key permissions for signed-out profiles and can request replacement of active SYSTEM, SOFTWARE, .DEFAULT, NTUSER.DAT and UsrClass.dat at restart without ADK or Windows PE. The next scan compares current data and permissions with the verified backup. Changes after export can be lost. Recovery is manual.
 
 ## [v26.12.17] - 2026-12-17
@@ -178,7 +183,7 @@
 ### Fixed
 
 - Report rejected Acer battery settings and warn when charging continues above the reported limit.
-- Exit win-optimizer when the main window closes while SysMonitor and Notch run in a separate desktop companion.
+- Exit DeskMole when the main window closes while SysMonitor and Notch run in a separate desktop companion.
 - Complete missing UI translations and clarify battery charge limits.
 - Include application libraries and desktop companions in signed installer builds.
 
@@ -277,7 +282,7 @@
 - Automatically refresh app inventories after uninstallation finishes, including partial or cancelled operations.
 - Use the .NET 11 SDK specified in `global.json` for development and CI.
 - Align Windows runtime references and initialization across the application and native test hosts.
-- Clarify that win-optimizer is licensed under Apache 2.0.
+- Clarify that DeskMole is licensed under Apache 2.0.
 
 
 ## [v26.11.04] - 2026-11-04

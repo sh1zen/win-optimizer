@@ -1,7 +1,7 @@
 # Exercises production disk recovery and registry boundaries with synthetic data only.
 $ErrorActionPreference='Stop'
-$sourcePath=Join-Path $PSScriptRoot '../src/WinOptimizer.Infrastructure/Features/Management/Scripts/Startup.ps1'
-$storageSource=Get-Content -LiteralPath (Join-Path $PSScriptRoot '../src/WinOptimizer.Core/Features/Common/Constants/AppStorageScript.cs') -Raw
+$sourcePath=Join-Path $PSScriptRoot '../src/DeskMole.Infrastructure/Features/Management/Scripts/Startup.ps1'
+$storageSource=Get-Content -LiteralPath (Join-Path $PSScriptRoot '../src/DeskMole.Core/Features/Common/Constants/AppStorageScript.cs') -Raw
 $helpers=[regex]::Match($storageSource,'(?s)public const string Helpers = """\r?\n(.*?)\r?\n""";').Groups[1].Value
 if (-not $helpers) { throw 'The production storage helpers are missing.' }
 . ([scriptblock]::Create($helpers))
@@ -15,7 +15,7 @@ $testParent=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../build/autoruns-s
 $testRoot=Join-Path $testParent ([Guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($testRoot)
 # This is the sole filesystem boundary replacement; the production serialization and recovery functions run unchanged.
-function Get-WinOptimizerDataRoot { $testRoot }
+function Get-DeskMoleDataRoot { $testRoot }
 $passed=0
 function Assert-Equal($expected,$actual) { if ($expected -cne $actual) { throw "Expected '$expected', received '$actual'." } }
 function Assert-Fails([scriptblock]$action) {
@@ -90,7 +90,7 @@ try {
     $id=New-Identity; $active=New-Active $id
     $path=Join-Path $testRoot 'normal.json'
     Save-DisabledRegistryValue $active $id $path
-    $saved=Read-WinOptimizerJson $path
+    $saved=Read-DeskMoleJson $path
     Assert-Equal 0 $active.Values.Count; Assert-Equal $id.Value $saved.Value; Assert-Equal 'ExpandString' $saved.Kind; $passed++
     Restore-DisabledRegistryValue $active $id $path
     Assert-Equal $id.Value $active.Values['Example']; Assert-Equal 'ExpandString' $active.Kinds['Example']; Assert-Equal $false ([IO.File]::Exists($path)); $passed++
@@ -108,7 +108,7 @@ try {
 
     $active=New-Active $id
     Save-DisabledRegistryValue $active $id $path
-    $saved=Read-WinOptimizerJson $path
+    $saved=Read-DeskMoleJson $path
     $active.Values[$id.Name]='new active entry'
     Assert-Fails { Remove-StartupRegistryValue $active $saved $path }
     Assert-Equal $true ([IO.File]::Exists($path))
@@ -120,7 +120,7 @@ try {
         switch ($scenario) {
             'changedValue' { $active.Values['Example']='new data' }
             'changedType' { $active.Kinds['Example']='String' }
-            'existingBackup' { Save-WinOptimizerJson $path @{Value='older data'} }
+            'existingBackup' { Save-DeskMoleJson $path @{Value='older data'} }
             'saveDenied' { $parent=Join-Path $testRoot 'blocked'; [IO.File]::WriteAllText($parent,'block'); $path=Join-Path $parent 'saved.json' }
             'deleteDenied' { $active.FailDelete=$true }
             'changedDuringSave' { $active.MutateOnRead=2 }
@@ -128,9 +128,9 @@ try {
         Assert-Fails { Save-DisabledRegistryValue $active $id $path }
         $expected=if ($scenario -eq 'changedValue') { 'new data' } elseif ($scenario -eq 'changedDuringSave') { 'changed during preservation' } else { $id.Value }
         Assert-Equal $expected $active.Values['Example']
-        if ($scenario -eq 'existingBackup') { Assert-Equal 'older data' (Read-WinOptimizerJson $path).Value }
+        if ($scenario -eq 'existingBackup') { Assert-Equal 'older data' (Read-DeskMoleJson $path).Value }
         if ($scenario -eq 'deleteDenied') {
-            Assert-Equal $id.Value (Read-WinOptimizerJson $path).Value
+            Assert-Equal $id.Value (Read-DeskMoleJson $path).Value
             $active.FailDelete=$false
             Save-DisabledRegistryValue $active $id $path
             Assert-Equal 0 $active.Values.Count
@@ -169,14 +169,14 @@ try {
     Assert-Equal $true $savedByKey[$onceId.Key][0].Stored; $passed++
 
     $pending=Join-Path $testRoot 'State\pending.json'
-    Save-WinOptimizerJson $pending @{Version=1; Value=0}
-    Save-WinOptimizerJson $pending @{Version=1; Value=1} -ReplaceExisting
-    Assert-Equal 1 (Read-WinOptimizerCompletionMarker $pending).Value; $passed++
+    Save-DeskMoleJson $pending @{Version=1; Value=0}
+    Save-DeskMoleJson $pending @{Version=1; Value=1} -ReplaceExisting
+    Assert-Equal 1 (Read-DeskMoleCompletionMarker $pending).Value; $passed++
     $invalid=Join-Path $testRoot 'State\invalid.json'
-    Save-WinOptimizerJson $invalid @{Other='data'}
-    Assert-Fails { Read-WinOptimizerCompletionMarker $invalid }; $passed++
-    Assert-Fails { Save-WinOptimizerJson (Join-Path $testRoot '..\outside.json') @{Value=1} }; $passed++
-    Assert-Fails { Get-WinOptimizerUserDirectory '..\outside' }; $passed++
+    Save-DeskMoleJson $invalid @{Other='data'}
+    Assert-Fails { Read-DeskMoleCompletionMarker $invalid }; $passed++
+    Assert-Fails { Save-DeskMoleJson (Join-Path $testRoot '..\outside.json') @{Value=1} }; $passed++
+    Assert-Fails { Get-DeskMoleUserDirectory '..\outside' }; $passed++
 
     $startup=Join-Path $testRoot 'synthetic-startup'; [void][IO.Directory]::CreateDirectory($startup)
     $file=Join-Path $startup 'Example.lnk'; [IO.File]::WriteAllText($file,'Synthetic startup bytes')
@@ -196,7 +196,7 @@ try {
     Assert-Fails { Restore-DisabledStartupFile $id $paths }
     Assert-Equal 'New active file' ([IO.File]::ReadAllText($file)); Assert-Equal $true ([IO.File]::Exists($paths.Record)); $passed++
 
-    $savedFile=Read-WinOptimizerJson $paths.Record
+    $savedFile=Read-DeskMoleJson $paths.Record
     Assert-Fails { Remove-StartupFileEntry $savedFile $paths }
     Assert-Equal 'New active file' ([IO.File]::ReadAllText($file))
     Assert-Equal $true ([IO.File]::Exists($paths.Payload))
@@ -207,7 +207,7 @@ try {
     [IO.File]::WriteAllText($file,'Save for a partial deletion')
     $id.Hash=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
     Save-DisabledStartupFile $id $paths
-    $savedFile=Read-WinOptimizerJson $paths.Record
+    $savedFile=Read-DeskMoleJson $paths.Record
     [IO.File]::Delete($paths.Payload)
     Remove-StartupFileEntry $savedFile $paths
     Assert-Equal $false ([IO.File]::Exists($paths.Record)); $passed++

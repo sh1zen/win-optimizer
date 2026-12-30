@@ -34,7 +34,7 @@ off to close the preview and release its media resources.
 
 **Start with Windows** activates the shortcut in the background at the
 desktop user's next sign-in. Regular and portable installations include
-`win-optimizer-preview.exe` and `win-optimizer-preview.pri`.
+`DeskMole-preview.exe` and `DeskMole-preview.pri`.
 
 Use **Background opacity** to set the opacity of the blurred background for
 the Windows account. The scale goes from 0 to 10. The default is 8.

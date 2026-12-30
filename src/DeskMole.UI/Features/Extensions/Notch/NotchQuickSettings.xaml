@@ -1,0 +1,77 @@
+<UserControl x:Class="DeskMole.UI.Features.Extensions.Notch.NotchQuickSettings"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:fluent="using:FluentIcons.WinUI"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer x:Name="QuickSettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="8" Padding="0,0,4,2">
+            <StackPanel.Resources>
+                <Style x:Key="QuickButton" TargetType="Button">
+                    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                    <Setter Property="MinHeight" Value="34"/>
+                    <Setter Property="Padding" Value="5,4"/>
+                    <Setter Property="CornerRadius" Value="8"/>
+                </Style>
+                <Style x:Key="QuickToggle" TargetType="ToggleButton">
+                    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                    <Setter Property="VerticalAlignment" Value="Stretch"/>
+                    <Setter Property="MinHeight" Value="34"/>
+                    <Setter Property="Padding" Value="5,4"/>
+                    <Setter Property="CornerRadius" Value="8"/>
+                </Style>
+            </StackPanel.Resources>
+            <Grid ColumnSpacing="10" RowSpacing="2">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="42"/></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <FontIcon Glyph="&#xE706;" FontSize="17" AutomationProperties.AccessibilityView="Raw"/>
+                <Slider x:Name="Brightness" Grid.Column="1" Maximum="100" StepFrequency="1" SmallChange="1" LargeChange="10"
+                        IsEnabled="False" IsThumbToolTipEnabled="False" ValueChanged="OnBrightnessChanged"/>
+                <TextBlock x:Name="BrightnessValue" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+                <FontIcon Grid.Row="1" Glyph="&#xE767;" FontSize="17" AutomationProperties.AccessibilityView="Raw"/>
+                <Slider x:Name="Volume" Grid.Row="1" Grid.Column="1" Maximum="100" StepFrequency="1" SmallChange="1" LargeChange="10"
+                        IsEnabled="False" IsThumbToolTipEnabled="False" ValueChanged="OnVolumeChanged"/>
+                <TextBlock x:Name="VolumeValue" Grid.Row="1" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+            </Grid>
+            <Grid x:Name="QuickActions" ColumnSpacing="5" ColumnDefinitions="*,*,*,*,*,*,*,*"
+                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+                <ToggleButton x:Name="WiFi" Checked="OnWiFi" Unchecked="OnWiFi" Style="{StaticResource QuickToggle}">
+                    <StackPanel Orientation="Horizontal" Spacing="3">
+                        <fluent:FluentIcon Icon="WiFi" IconVariant="Regular" FontSize="20" AutomationProperties.AccessibilityView="Raw"/>
+                        <fluent:FluentIcon x:Name="WiFiLink" Icon="ArrowUpRight" FontSize="12" AutomationProperties.AccessibilityView="Raw"/>
+                    </StackPanel>
+                </ToggleButton>
+                <ToggleButton x:Name="Bluetooth" Grid.Column="1" Checked="OnBluetooth" Unchecked="OnBluetooth" Style="{StaticResource QuickToggle}">
+                    <StackPanel Orientation="Horizontal" Spacing="3">
+                        <fluent:FluentIcon Icon="Bluetooth" IconVariant="Regular" FontSize="20" AutomationProperties.AccessibilityView="Raw"/>
+                        <fluent:FluentIcon x:Name="BluetoothLink" Icon="ArrowUpRight" FontSize="12" AutomationProperties.AccessibilityView="Raw"/>
+                    </StackPanel>
+                </ToggleButton>
+                <ToggleButton x:Name="NightLight" Grid.Column="2" IsEnabled="False" Checked="OnNightLight" Unchecked="OnNightLight"
+                              Style="{StaticResource QuickToggle}">
+                    <fluent:FluentIcon Icon="WeatherMoon" IconVariant="Regular" FontSize="20" AutomationProperties.AccessibilityView="Raw"/>
+                </ToggleButton>
+                <ToggleButton x:Name="DoNotDisturb" Grid.Column="3" IsEnabled="False" Checked="OnDoNotDisturb" Unchecked="OnDoNotDisturb"
+                              Style="{StaticResource QuickToggle}">
+                    <fluent:FluentIcon Icon="AlertOff" IconVariant="Regular" FontSize="20" AutomationProperties.AccessibilityView="Raw"/>
+                </ToggleButton>
+                <ToggleButton x:Name="Mute" Grid.Column="4" Checked="OnMute" Unchecked="OnMute" Style="{StaticResource QuickToggle}">
+                    <fluent:FluentIcon Icon="SpeakerMute" IconVariant="Regular" FontSize="20" AutomationProperties.AccessibilityView="Raw"/>
+                </ToggleButton>
+                <ToggleButton x:Name="Efficiency" Grid.Column="5" Checked="OnEfficiency" Unchecked="OnEfficiency" Style="{StaticResource QuickToggle}">
+                    <fluent:FluentIcon Icon="LeafOne" IconVariant="Regular" FontSize="20" AutomationProperties.AccessibilityView="Raw"/>
+                </ToggleButton>
+                <ToggleButton x:Name="Balanced" Grid.Column="6" Checked="OnBalanced" Unchecked="OnBalanced" Style="{StaticResource QuickToggle}">
+                    <fluent:FluentIcon Icon="Scales" IconVariant="Regular" FontSize="20" AutomationProperties.AccessibilityView="Raw"/>
+                </ToggleButton>
+                <ToggleButton x:Name="Performance" Grid.Column="7" Checked="OnPerformance" Unchecked="OnPerformance" Style="{StaticResource QuickToggle}">
+                    <fluent:FluentIcon Icon="TopSpeed" IconVariant="Regular" FontSize="20" AutomationProperties.AccessibilityView="Raw"/>
+                </ToggleButton>
+                <Button x:Name="PowerSettings" Grid.Column="5" Grid.ColumnSpan="3" Click="OnPowerSettings" Style="{StaticResource QuickButton}">
+                    <StackPanel Orientation="Horizontal" Spacing="3">
+                        <fluent:FluentIcon Icon="PlugConnectedSettings" IconVariant="Regular" FontSize="20" AutomationProperties.AccessibilityView="Raw"/>
+                        <fluent:FluentIcon Icon="ArrowUpRight" FontSize="12" AutomationProperties.AccessibilityView="Raw"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -10,15 +10,15 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 if (-not $PublishDirectory) { $PublishDirectory = Join-Path $repoRoot 'build/publish' }
 $PublishDirectory = (Resolve-Path -LiteralPath $PublishDirectory).Path
-$version = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $PublishDirectory 'win-optimizer.dll')).ProductVersion.Trim()
-if (-not $SymbolArchive) { $SymbolArchive = Join-Path $repoRoot "build/symbols/win-optimizer-v$version-win-x64.zip" }
+$version = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $PublishDirectory 'DeskMole.dll')).ProductVersion.Trim()
+if (-not $SymbolArchive) { $SymbolArchive = Join-Path $repoRoot "build/symbols/DeskMole-v$version-win-x64.zip" }
 if ((Resolve-Path -LiteralPath $SymbolArchive).Path.StartsWith($PublishDirectory.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
     throw 'The symbol artifact must be outside the runtime payload.'
 }
 $msbuild = & (Join-Path $repoRoot 'extras/Resolve-MSBuild.ps1')
-$assemblies = @('win-optimizer', 'WinOptimizer.Core', 'WinOptimizer.Application', 'WinOptimizer.Infrastructure', 'WindowsPackageManager.Interop')
+$assemblies = @('DeskMole', 'DeskMole.Core', 'DeskMole.Application', 'DeskMole.Infrastructure', 'WindowsPackageManager.Interop')
 foreach ($assembly in $assemblies) {
-    $projectName = if ($assembly -eq 'win-optimizer') { 'WinOptimizer.UI' } else { $assembly }
+    $projectName = if ($assembly -eq 'DeskMole') { 'DeskMole.UI' } else { $assembly }
     $project = Join-Path $repoRoot "src/$projectName/$projectName.csproj"
     foreach ($configuration in @('Release', 'Debug')) {
         $result = & $msbuild $project -nologo -verbosity:quiet "-property:Configuration=$configuration" -property:Platform=x64 `
@@ -39,11 +39,11 @@ foreach ($assembly in $assemblies) {
 }
 
 if (@(Get-ChildItem -LiteralPath $PublishDirectory -Recurse -File -Filter '*.pdb').Count) { throw 'Debug symbols leaked into the runtime payload.' }
-foreach ($file in @('win-optimizer.exe', 'win-optimizer.pri', 'coreclr.dll', 'Microsoft.UI.Xaml.dll', 'WindowsPackageManager.Interop.dll')) {
+foreach ($file in @('DeskMole.exe', 'DeskMole.pri', 'coreclr.dll', 'Microsoft.UI.Xaml.dll', 'WindowsPackageManager.Interop.dll')) {
     if (-not (Test-Path -LiteralPath (Join-Path $PublishDirectory $file) -PathType Leaf)) { throw "Missing runtime file: $file" }
 }
-$appResourceHash = (Get-FileHash -LiteralPath (Join-Path $PublishDirectory 'win-optimizer.pri')).Hash
-foreach ($companion in @('win-optimizer-preview', 'win-optimizer-widgets')) {
+$appResourceHash = (Get-FileHash -LiteralPath (Join-Path $PublishDirectory 'DeskMole.pri')).Hash
+foreach ($companion in @('DeskMole-preview', 'DeskMole-widgets')) {
     if (-not (Test-Path -LiteralPath (Join-Path $PublishDirectory "$companion.exe") -PathType Leaf)) {
         throw "Missing companion executable: $companion.exe"
     }

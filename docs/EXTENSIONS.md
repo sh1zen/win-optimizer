@@ -10,9 +10,9 @@ below the main switch. SysMonitor and Notch need a desktop administrator
 account for this option. If you move a portable installation, open it again
 to update the paths in its sign-in tasks.
 
-Closing the main window exits win-optimizer. SysMonitor and Notch stay active in
+Closing the main window exits DeskMole. SysMonitor and Notch stay active in
 the desktop widget companion. Select a widget’s settings icon to open its page
-in win-optimizer. Turn off both widget switches to exit the companion.
+in DeskMole. Turn off both widget switches to exit the companion.
 SysMonitor and Notch use the app color selected in **Settings**.
 
 ## Monitor hardware with SysMonitor
@@ -123,7 +123,7 @@ undercounted. Notch combines process names that differ only in letter case, even
 restart. It saves pending totals before the widget exits.
 Tracking starts when you enable the module. It cannot recover earlier activity.
 Turning off the module stops tracking. The local file
-`%LOCALAPPDATA%\win-optimizer\notch-screen-time.json` contains the limit and
+`%LOCALAPPDATA%\DeskMole\notch-screen-time.json` contains the limit and
 daily totals by process name. Notch drops days outside the seven-day window
 when tracking runs. To erase the history and reset the limit, close Notch
 and delete this file.

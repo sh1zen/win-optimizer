@@ -8,10 +8,10 @@ Feature references describe local rules and Windows interfaces.
 
 | Project | Owns | Project dependencies |
 | --- | --- | --- |
-| `WinOptimizer.Core` | Domain models, catalogues, state, contracts and domain services such as Cleaner and driver classification | None |
-| `WinOptimizer.Application` | Configuration presets/load/export/execution/review, uninstall orchestration, background update scheduling and preference save queues | Core |
-| `WinOptimizer.Infrastructure` | Windows APIs/processes, setting handlers, app discovery/removal, persistence and hardware access | Core, WindowsPackageManager.Interop |
-| `WinOptimizer.UI` | WinUI pages, controls, view models, navigation and desktop adapters | Core, Application, Infrastructure |
+| `DeskMole.Core` | Domain models, catalogues, state, contracts and domain services such as Cleaner and driver classification | None |
+| `DeskMole.Application` | Configuration presets/load/export/execution/review, uninstall orchestration, background update scheduling and preference save queues | Core |
+| `DeskMole.Infrastructure` | Windows APIs/processes, setting handlers, app discovery/removal, persistence and hardware access | Core, WindowsPackageManager.Interop |
+| `DeskMole.UI` | WinUI pages, controls, view models, navigation and desktop adapters | Core, Application, Infrastructure |
 | `WindowsPackageManager.Interop` | WinGet WinRT projections, metadata and COM factories | None |
 
 `CompositionRoot` calls `AddInfrastructureServices`, `AddApplicationServices` and
@@ -27,13 +27,13 @@ Test hosts, boundaries and commands are in the [test guide](tests/README.md).
 | --- | --- |
 | Project manifests | Frameworks, dependencies and x86 and x64 application runtime selection |
 | `global.json` | Shared .NET SDK selection for local builds and CI |
-| `Directory.Build.props` | Output roots, `WinOptimizerBuildRoot`, shared Windows projection version and WinRT metadata selection |
+| `Directory.Build.props` | Output roots, `DeskMoleBuildRoot`, shared Windows projection version and WinRT metadata selection |
 | `Directory.Build.targets` | Release symbol-copy policy and compiler PDB output groups |
 | `Version.props` | Shared date-version defaults, validation and application metadata |
 | `build.ps1` / `extras/Resolve-MSBuild.ps1` | Local build entry point, exclusive output-directory lock and Visual Studio discovery |
 | UI publish targets | Runtime payload, compiled XAML resource index and distribution license files |
 | `extras/build-and-package.ps1` | Dependency refresh, build/test/publish orchestration, symbol export, signing and installer inputs |
-| `extras/win-optimizer.Installer.iss` | Installed payload, regular/portable integration and uninstallation |
+| `extras/DeskMole.Installer.iss` | Installed payload, regular/portable integration and uninstallation |
 | `build-installer.yml` / `release.yml` | Release builds for x86 and x64, x64 installer validation and tag-triggered publication |
 | `CHANGELOG.md` | Curated release notes |
 | `THIRD-PARTY-NOTICES.txt` | Dependency versions, component attribution and license notices |
@@ -137,7 +137,7 @@ relaunch.
 
 ## Configuration and application mode
 
-Core's `ConfigurationItem` defines `.win-optimizer` records. Application owns
+Core's `ConfigurationItem` defines `.deskmole` records. Application owns
 presets and load/export/execution/review through its configuration services.
 UI adapters supply app selections, pickers, dialogs and overlays.
 Imports select Windows and external apps for removal only when the matching
@@ -223,7 +223,11 @@ Its atomic field-update operation owns read/merge/write synchronization;
 `WindowSizeManager` submits only its five placement fields.
 
 Optimize/Customize share `SectionPageView`, `BaseSettingsFeatureViewModel` and
-`SettingsLoadingService`. Core defines the ordered setting factories in
+`SettingsLoadingService`. During page load, the service reads Windows settings
+on a worker thread and creates view models on the UI thread.
+`PowerSettingsQueryService` stops a native enumeration on the first Windows
+error or incomplete GUID. It logs the failure and leaves failed plan reads uncached.
+Core defines the ordered setting factories in
 `FeatureDefinitions.SettingProviders`. The registry and catalogue tests use
 the same factories. Each factory creates its group on demand.
 `CompatibleSettingsRegistry` prepares the catalogue on a worker before the
@@ -265,7 +269,7 @@ The Network card summarizes TCP auto-tuning and RSS from the same readback used
 by the individual editors in Network settings.
 The view model combines search with a comparison of the live value and the
 displayed suggestion. A setting without a fixed suggestion uses its saved original.
-The [network guide](src/WinOptimizer.Infrastructure/Features/Optimize/README.md)
+The [network guide](src/DeskMole.Infrastructure/Features/Optimize/README.md)
 defines their boundary formats. The Internet page uses `IInternetSpeedTest` for
 explicit, cancellable measurements. `CloudflareInternetSpeedTest` owns HTTPS
 probes, payload limits and timing. The view model keeps the two latest successful
@@ -288,7 +292,7 @@ section. Feature actions use `ISettingApplicationService` and
 | `TaskProgressService` / `TaskProgressViewModel` / `TaskProgressControl` | Shared task state, queue position, output and cancellation in the title-bar task popup. Pages can present their own progress. |
 | `TerminalProgressBar` | Block character recognition shared by WinGet, task progress and the terminal dialog |
 | `ScrollBarAutoHide` | Control-scoped idle visibility and input subscriptions |
-| `AppBranding` | UI image URI and shell icon path; [application artwork](src/WinOptimizer.UI/Assets/ICON-ATTRIBUTION.md) |
+| `AppBranding` | UI image URI and shell icon path; [application artwork](src/DeskMole.UI/Assets/ICON-ATTRIBUTION.md) |
 
 The title bar and Settings support commands use `IProcessExecutor` to open the
 PayPal destination owned by UI's `SupportLinks` in the user's browser.
@@ -315,7 +319,7 @@ It stops when it finds all requested names and keeps the first match for each.
 preserves signed resource indices and releases native icon/GDI handles after PNG
 encoding. `AppIconResolver` owns versioned PNG caches and glyph fallbacks;
 `BaseDefinition` owns the default icon-pack value. Vector authoring and generation
-are documented in the [artwork guide](src/WinOptimizer.UI/Assets/ICON-ATTRIBUTION.md#interface-artwork).
+are documented in the [artwork guide](src/DeskMole.UI/Assets/ICON-ATTRIBUTION.md#interface-artwork).
 
 `ExternalAppsService` merges the installation catalogue with `IInstalledProgramSource`
 registrations, retaining catalogue identities for matching products and leaving
@@ -375,7 +379,7 @@ references protect their target or named directory without claiming sibling cach
 file backup, deletion and recovery. Evidence retains its account and filesystem
 boundary. `LeftoverAppsViewModel` owns the third tab's results and confirmation;
 `SoftwareAppsViewModel` routes tab/search/actions and excludes cleanup from Builder
-and configuration-review modes. Local rules are in the [leftover guide](src/WinOptimizer.Infrastructure/Features/SoftwareApps/Leftover/README.md).
+and configuration-review modes. Local rules are in the [leftover guide](src/DeskMole.Infrastructure/Features/SoftwareApps/Leftover/README.md).
 Uninstall backup recovery observes the shared task lifecycle and completes only its
 captured task; its dialog releases the progress subscription when closed.
 
@@ -617,9 +621,9 @@ receipts and active native write units finish before stopping.
 
 ## Hardware adapters and policies
 
-Keep model-dependent Windows access in [Infrastructure Hardware](src/WinOptimizer.Infrastructure/Features/Hardware).
+Keep model-dependent Windows access in [Infrastructure Hardware](src/DeskMole.Infrastructure/Features/Hardware).
 Each manufacturer has one folder with separate files for its adapters and rules.
-For example, [Lenovo](src/WinOptimizer.Infrastructure/Features/Hardware/Lenovo)
+For example, [Lenovo](src/DeskMole.Infrastructure/Features/Hardware/Lenovo)
 contains its firmware provider, charge driver, and driver catalog adapter.
 Shared catalogs and contracts sit at the root of `Hardware`. The battery catalog
 resolves a firmware provider and OEM guidance. Driver adapters check Windows
@@ -629,10 +633,10 @@ and chassis types, graphics adapters, and virtual machines.
 `HardwareServices` registers the adapters. Services outside this layer read Windows
 evidence or use the capabilities and classifications they receive.
 
-The UI project imports the [apphost compatibility properties](src/WinOptimizer.Infrastructure/Features/Hardware/AppHostCompatibility.props)
+The UI project imports the [apphost compatibility properties](src/DeskMole.Infrastructure/Features/Hardware/AppHostCompatibility.props)
 from this layer. The same compatibility setting applies to the x64 and x86 builds.
 
-[Core Hardware](src/WinOptimizer.Core/Features/Hardware) owns driver source metadata,
+[Core Hardware](src/DeskMole.Core/Features/Hardware) owns driver source metadata,
 saved source and channel preferences, and the hardware-specific optimization
 definitions. It uses the same manufacturer names for its folders. The UI binds to
 the source catalog. The optimization catalog imports
@@ -809,16 +813,16 @@ units and propagates to process work; active synchronous native calls finish cle
 | --- | --- |
 | Environment editor | `EnvironmentEditorService` serializes compare-before-write edits; `WindowsEnvironmentVariableStore` preserves raw registry string types and interactive-user targeting. PATH rows project the same raw draft. |
 | Hosts editor | Core's `HostsText` / `HostsSyntax` own parsing and validation. `HostsEditorViewModel` owns one draft; `HostsEditorService` owns the fixed path, revision, encoding, backup and atomic replacement. |
-| Battery | The [battery model catalog](src/WinOptimizer.Infrastructure/Features/Hardware/BatteryModelCatalog.cs) registers providers and resolves their OEM support. Manufacturer folders own the model and firmware checks, setup links, and native protocols. `BatteryChargeService` uses the resolved provider to validate, apply, and confirm the requested thresholds. `BatteryWmi` marshals shared WMI data, and `BatteryTelemetryReader` joins standard Windows sensors. See the [provider guide](src/WinOptimizer.Infrastructure/Features/Utilities/README.md). |
+| Battery | The [battery model catalog](src/DeskMole.Infrastructure/Features/Hardware/BatteryModelCatalog.cs) registers providers and resolves their OEM support. Manufacturer folders own the model and firmware checks, setup links, and native protocols. `BatteryChargeService` uses the resolved provider to validate, apply, and confirm the requested thresholds. `BatteryWmi` marshals shared WMI data, and `BatteryTelemetryReader` joins standard Windows sensors. See the [provider guide](src/DeskMole.Infrastructure/Features/Utilities/README.md). |
 | Stats | `NetworkOptimizePage` starts loading the saved chart. On each visit, `ConnectionPage` starts drawing, live sampling, and a Windows history read after its first frame. The view model shows the last chart and capture time during the refresh. `ConnectionTrafficService` polls adapter counters for Core's bounded `ConnectionTrafficWindow`. `WindowsConnectionHistory` keeps up to four profile reads in flight. It batches contiguous 24-hour days with the trailing partial day when their boundaries align. If a batch cannot supply the expected buckets, it retries the completed days and the partial day separately. |
 | Saved Wi-Fi | `SavedWifiService` checks account scope; `WindowsSavedWifi` enumerates native WLAN profiles and reads keys in memory. The transient `SavedWifiViewModel` owns a page-scoped snapshot, with no persistence or logging of credentials. |
-| Windows servicing | `WindowsServicingService` owns ordered health checks, repair phases, restart gates, and cancellation of the active command. `WindowsServicingBackend` owns privileges, the verification marker, and DISM/SFC process boundaries. See the [servicing guide](src/WinOptimizer.Infrastructure/Features/Management/README.md). |
-| Autoruns | `AutorunService` owns snapshot/write authority and the app's per-account sign-in task. `ApplicationStartupExecutable` checks installation protection before `IScheduledTaskService` registers the launch. `AutorunPowerShellBackend` owns native scripts and `AutorunCsvReader` validates advanced inventory. See the [autorun guide](src/WinOptimizer.Infrastructure/Features/Management/AUTORUNS.md). |
-| Process monitor | `ProcessMonitorViewModel` samples while its tab is active and applies search and sort changes to the current rows. `ProcessMonitorService` owns serialized samples and selected-process resources. `WindowsProcessSource`, `WindowsProcessPorts`, `WindowsProcessFiles` and `WindowsProcessNetwork` own native boundaries. `ProcessTrafficLedger` aggregates bounded ETW totals. See the [measurement guide](src/WinOptimizer.Infrastructure/Features/Management/PROCESS-MONITOR.md). |
+| Windows servicing | `WindowsServicingService` owns ordered health checks, repair phases, restart gates, and cancellation of the active command. `WindowsServicingBackend` owns privileges, the verification marker, and DISM/SFC process boundaries. See the [servicing guide](src/DeskMole.Infrastructure/Features/Management/README.md). |
+| Autoruns | `AutorunService` owns snapshot/write authority and the app's per-account sign-in task. `ApplicationStartupExecutable` checks installation protection before `IScheduledTaskService` registers the launch. `AutorunPowerShellBackend` owns native scripts and `AutorunCsvReader` validates advanced inventory. See the [autorun guide](src/DeskMole.Infrastructure/Features/Management/AUTORUNS.md). |
+| Process monitor | `ProcessMonitorViewModel` samples while its tab is active and applies search and sort changes to the current rows. `ProcessMonitorService` owns serialized samples and selected-process resources. `WindowsProcessSource`, `WindowsProcessPorts`, `WindowsProcessFiles` and `WindowsProcessNetwork` own native boundaries. `ProcessTrafficLedger` aggregates bounded ETW totals. See the [measurement guide](src/DeskMole.Infrastructure/Features/Management/PROCESS-MONITOR.md). |
 | Task Manager | `TaskManagerPage` owns the Overview and File usage tabs. Sidebar navigation opens Overview. Process monitor search opens the same view and focuses process search. `TaskManagerPerformance` holds the live charts and local inventory. `ProcessMonitorView` lays out the charts, process list and inspector. The File usage tab uses the shared `WindowsFileDrop` helper to receive native shell drops. `WindowsFileUsageService` validates the path, serializes scans and checks process identity before ending a task. `WindowsProcessFiles` shares the native file snapshot worker with the Process monitor. |
 
 The Stats history cache stores one chart at
-`%ProgramData%/win-optimizer/Users/<SID>/StatsHistory.json` in the protected
+`%ProgramData%/DeskMole/Users/<SID>/StatsHistory.json` in the protected
 interactive account directory. It stores the capture time, aggregate daily
 counts, and profile coverage. It validates reads and replaces the file
 atomically. The view model reuses the loaded snapshot in memory across visits.
@@ -862,7 +866,7 @@ the snapshot.
 ## Desktop widget companion
 
 `DesktopWidgetsApplication` runs SysMonitor and Notch in the separate elevated
-`win-optimizer-widgets.exe` process. Either widget's SID-scoped logon task can
+`DeskMole-widgets.exe` process. Either widget's SID-scoped logon task can
 start the single companion. The widget settings buttons activate the main app
 at the relevant settings page. `ExtensionApplicationLifetime` drains sensor
 sessions when the companion exits. `WidgetPreferencesWatcher` applies committed
@@ -1121,7 +1125,7 @@ Groups reference the original presentation rows; a new page preserves expansion.
 `LogTopics` assigns message subjects when a writing workflow has no explicit topic.
 Readers use the topic stored in each diagnostic record.
 
-`AppDataPaths` in Core owns the layout beneath `%ProgramData%/win-optimizer`;
+`AppDataPaths` in Core owns the layout beneath `%ProgramData%/DeskMole`;
 path resolution performs no IO. Infrastructure's `AppDataStorage` owns explicit
 initialization and validates ownership, permissions and filesystem boundaries.
 Shared executables, machine state and recovery data are writable only by

@@ -55,13 +55,13 @@ preferences from the results page, then select **Scan again** to apply them.
 Select **Download selected** to download and verify the chosen packages. Review
 the publisher license when prompted. The app checks the signed INF, the upgrade
 match, and the saved WHQL filter before it saves a package under
-`%ProgramData%\win-optimizer\Downloads\Drivers`. The clock disappears when an
+`%ProgramData%\DeskMole\Downloads\Drivers`. The clock disappears when an
 offer becomes a verified candidate.
 Select **Open official support** if the publisher manages the download.
 
 Open the task icon in the title bar and select **Cancel** to stop a download. Scans
 and downloads read driver information without changing device bindings. See
-[official driver sources, package verification, and downloads](../src/WinOptimizer.Infrastructure/Features/Drivers/README.md).
+[official driver sources, package verification, and downloads](../src/DeskMole.Infrastructure/Features/Drivers/README.md).
 
 ## Remove unused packages or disconnected devices
 

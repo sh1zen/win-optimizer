@@ -3,14 +3,14 @@ using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
-namespace WinOptimizer.Tests.Fixtures;
+namespace DeskMole.Tests.Fixtures;
 
 /// <summary>Runs native registry operations against a temporary file accessible only through its process-local handle.</summary>
 internal sealed class PrivateRegistryHive : IDisposable
 {
     private const int KeyAllAccess = 0xF003F;
     private const int ProcessAppKey = 1;
-    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("win-optimizer-hive-");
+    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("DeskMole-hive-");
     private readonly Dictionary<RegistryHive, RegistryKey> _roots = new();
     public RegistryKey Root { get; }
 

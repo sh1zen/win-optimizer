@@ -1,7 +1,0 @@
-namespace WinOptimizer.Core.Features.Common.Exceptions;
-
-public class ExecutionPolicyException : InvalidOperationException
-{
-    public ExecutionPolicyException(string message) : base(message) { }
-    public ExecutionPolicyException(string message, Exception inner) : base(message, inner) { }
-}

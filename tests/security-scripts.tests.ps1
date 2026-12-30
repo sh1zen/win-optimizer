@@ -1,6 +1,6 @@
 # Runs the production security script against fake OS command and registry boundaries.
 $ErrorActionPreference = 'Stop'
-$scriptPath = Join-Path $PSScriptRoot '../src/WinOptimizer.Infrastructure/Features/Security/Scripts/Security.ps1'
+$scriptPath = Join-Path $PSScriptRoot '../src/DeskMole.Infrastructure/Features/Security/Scripts/Security.ps1'
 $request = [pscustomobject]@{ Ids = @(); Fix = $null; Sid = 'S-1-5-21-111-222-333-1001' }
 . $scriptPath | Out-Null
 $script:checks = 0

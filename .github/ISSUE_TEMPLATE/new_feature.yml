@@ -1,5 +1,5 @@
 name: "💡 Propose a new feature"
-description: "Propose a new feature or request software that could be useful in win-optimizer."
+description: "Propose a new feature or request software that could be useful in DeskMole."
 title: "[FEATURE] "
 labels: ["feature-request"]
 body:
@@ -53,7 +53,7 @@ body:
     id: software_details
     attributes:
       label: "Software Details (Only for 'New software to be added' requests)"
-      description: "If you're requesting new software to be added to win-optimizer, please provide the following information:"
+      description: "If you're requesting new software to be added to DeskMole, please provide the following information:"
       placeholder: |
         Software Name: 
         

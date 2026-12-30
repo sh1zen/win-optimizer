@@ -185,7 +185,7 @@ $global:LASTEXITCODE = if ($command -eq 'sign' -or (Test-Path -LiteralPath "$($a
         }
         Set-Content -LiteralPath (Join-Path $payload 'third-party.exe.signed') -Value 'signed'
         Set-Content -LiteralPath (Join-Path $payload 'text.dll') -Value 'not an executable'
-        $innoTemplate = Get-Content -LiteralPath (Join-Path $repoRoot 'extras/win-optimizer.Installer.iss') -Raw
+        $innoTemplate = Get-Content -LiteralPath (Join-Path $repoRoot 'extras/DeskMole.Installer.iss') -Raw
         $payloadFunctions = $packageAst.EndBlock.Statements | Where-Object {
             $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and
             $_.Name -in @('Test-EmbeddedSignature', 'Test-PortableExecutable', 'Set-PayloadSignatures', 'Set-ApplicationSignatures')
@@ -213,12 +213,12 @@ $global:LASTEXITCODE = if ($command -eq 'sign' -or (Test-Path -LiteralPath "$($a
         # Exercise the standard signing branch on the same layout produced by .NET publish.
         $appPayload = Join-Path $fixture 'application-payload'
         $null = New-Item -ItemType Directory -Path $appPayload
-        $hosts = @('win-optimizer.exe', 'win-optimizer-preview.exe', 'win-optimizer-widgets.exe')
-        $projects = @('win-optimizer.dll', 'WinOptimizer.Infrastructure.dll', 'WindowsPackageManager.Interop.dll')
+        $hosts = @('DeskMole.exe', 'DeskMole-preview.exe', 'DeskMole-widgets.exe')
+        $projects = @('DeskMole.dll', 'DeskMole.Infrastructure.dll', 'WindowsPackageManager.Interop.dll')
         foreach ($name in $hosts + $projects + @('third-party.dll')) {
             [IO.File]::WriteAllBytes((Join-Path $appPayload $name), $pe)
         }
-        $manifestPath = Join-Path $appPayload 'win-optimizer.deps.json'
+        $manifestPath = Join-Path $appPayload 'DeskMole.deps.json'
         $runtimeTarget = '.NETCoreApp,Version=v10.0/win-x64'
         $manifest = @{ runtimeTarget = @{ name = $runtimeTarget }; targets = @{ $runtimeTarget = @{} }; libraries = @{} }
         foreach ($name in $projects + @('third-party.dll')) {
@@ -243,10 +243,10 @@ $global:LASTEXITCODE = if ($command -eq 'sign' -or (Test-Path -LiteralPath "$($a
             if (Compare-Object $expected $actual) { throw "Unexpected application signing inputs: $actual" }
 
             # A refused DLL signature must propagate before Inno Setup can run.
-            Set-Content -LiteralPath (Join-Path $fixture 'reject-signing.txt') -Value 'WinOptimizer.Infrastructure.dll'
+            Set-Content -LiteralPath (Join-Path $fixture 'reject-signing.txt') -Value 'DeskMole.Infrastructure.dll'
             $failure = ''
             try { . $applicationSigningBlock } catch { $failure = $_.Exception.Message }
-            if ($failure -notmatch 'Could not sign published application executable: .*WinOptimizer\.Infrastructure\.dll') {
+            if ($failure -notmatch 'Could not sign published application executable: .*DeskMole\.Infrastructure\.dll') {
                 throw 'Application packaging accepted a refused Infrastructure signature.'
             }
 
@@ -331,7 +331,7 @@ $global:LASTEXITCODE = if ($command -eq 'sign' -or (Test-Path -LiteralPath "$($a
                 return $scenario.Valid
             }
             $shouldSign = $scenario.Signed
-            $installerPath = Join-Path $fixture 'win-optimizer.Installer.exe'
+            $installerPath = Join-Path $fixture 'DeskMole.Installer.exe'
             $signToolPath = 'C:\Windows SDK\signtool.exe'
             try { . $installerVerificationBlock; return '' } catch { return $_.Exception.Message }
         }

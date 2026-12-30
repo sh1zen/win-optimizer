@@ -6,7 +6,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 $startupRoot = Split-Path -Parent $PSScriptRoot
 if (-not $BuildRoot) { $BuildRoot = Join-Path $startupRoot 'build/startup-validation' }
 $startupExecutable = & (Join-Path $PSScriptRoot 'Build-NativeTestHost.ps1') `
-    -ProjectName WinOptimizer.Startup.Tests -BuildRoot $BuildRoot -MSBuildPath $MSBuildPath -DisableSharedCompilation
+    -ProjectName DeskMole.Startup.Tests -BuildRoot $BuildRoot -MSBuildPath $MSBuildPath -DisableSharedCompilation
 $arguments = if ($All) { (Join-Path $BuildRoot 'winui-result.txt'), '--all' }
              else { ,(Join-Path $BuildRoot 'startup-result.txt') }
 & $startupExecutable @arguments

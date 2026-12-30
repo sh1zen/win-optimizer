@@ -13,7 +13,7 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-RESOURCES = ROOT / "src/WinOptimizer.UI/Features/Common/Resources"
+RESOURCES = ROOT / "src/DeskMole.UI/Features/Common/Resources"
 KEY = "{http://schemas.microsoft.com/winfx/2006/xaml}Key"
 
 
@@ -361,7 +361,7 @@ def outputs() -> dict[Path, str]:
     lines.append('</ResourceDictionary>')
     catalog = '''using System.Collections.Generic;
 
-namespace WinOptimizer.UI.Features.Common.Resources;
+namespace DeskMole.UI.Features.Common.Resources;
 
 /// <summary>Maps catalogue icon names to the app's original vector resources.</summary>
 internal static class CustomIconCatalog

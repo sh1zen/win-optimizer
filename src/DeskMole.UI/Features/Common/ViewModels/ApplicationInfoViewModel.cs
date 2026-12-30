@@ -1,0 +1,134 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using DeskMole.UI.Features.Common.Helpers;
+using DeskMole.Core.Features.Common.Interfaces;
+using DeskMole.UI.ViewModels;
+
+namespace DeskMole.UI.Features.Common.ViewModels;
+
+/// <summary>
+/// Provides application version, update checking and help actions for Settings.
+/// </summary>
+public partial class ApplicationInfoViewModel : ObservableObject, IDisposable
+{
+    private bool _disposed;
+    private readonly ILocalizationService _localizationService;
+    private readonly IVersionService _versionService;
+    private readonly ILogService _logService;
+    private readonly IProcessExecutor _processExecutor;
+    public UpdateCheckViewModel Updates { get; }
+
+    [ObservableProperty]
+    public partial string VersionInfo { get; set; }
+
+    public ApplicationInfoViewModel(
+        ILocalizationService localizationService,
+        IVersionService versionService,
+        ILogService logService,
+        IProcessExecutor processExecutor,
+        UpdateCheckViewModel updates)
+    {
+        _localizationService = localizationService;
+        _versionService = versionService;
+        _logService = logService;
+        _processExecutor = processExecutor;
+        Updates = updates;
+        VersionInfo = "DeskMole";
+
+        // Subscribe to language changes
+        _localizationService.LanguageChanged += OnLanguageChanged;
+
+        InitializeVersionInfo();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _localizationService.LanguageChanged -= OnLanguageChanged;
+    }
+
+    /// <summary>
+    /// Handles language changes to update localized strings.
+    /// </summary>
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(DocumentationLabel));
+        OnPropertyChanged(nameof(ReportBugLabel));
+        OnPropertyChanged(nameof(SupportLabel));
+        OnPropertyChanged(nameof(VersionLabel));
+    }
+
+    private void InitializeVersionInfo()
+    {
+        try
+        {
+            var versionInfo = _versionService.GetCurrentVersion();
+            VersionInfo = $"DeskMole {versionInfo.Version}";
+        }
+        catch (Exception ex)
+        {
+            _logService.LogDebug($"[ApplicationInfoViewModel] Failed to get version info: {ex.Message}");
+            VersionInfo = "DeskMole";
+        }
+    }
+
+    #region Localized Strings
+
+    public string DocumentationLabel =>
+        _localizationService.GetString("Tooltip_Documentation") ?? "Documentation";
+
+    public string ReportBugLabel =>
+        _localizationService.GetString("Tooltip_ReportBug") ?? "Report a Bug";
+
+    public string SupportLabel =>
+        _localizationService.GetString("Menu_SupportDeskMole") ?? "Support DeskMole";
+
+    public string VersionLabel => _localizationService.GetString("Dialog_Update_CurrentVersion");
+
+    #endregion
+
+    #region Commands
+
+    [RelayCommand]
+    private async Task OpenDocsAsync()
+    {
+        try
+        {
+            await _processExecutor.ShellExecuteAsync("https://github.com/sh1zen/DeskMole#readme");
+        }
+        catch (Exception ex)
+        {
+            _logService.LogError($"Failed to open documentation page: {ex.Message}", ex);
+        }
+    }
+
+    [RelayCommand]
+    private async Task ReportBugAsync()
+    {
+        try
+        {
+            await _processExecutor.ShellExecuteAsync("https://github.com/sh1zen/DeskMole/issues");
+        }
+        catch (Exception ex)
+        {
+            _logService.LogError($"Failed to open bug report page: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>Opens the PayPal donation page in the user's browser.</summary>
+    [RelayCommand]
+    private async Task SupportDeskMoleAsync()
+    {
+        try
+        {
+            await _processExecutor.ShellExecuteAsync(SupportLinks.PayPalDonation);
+        }
+        catch (Exception ex)
+        {
+            _logService.LogError($"Failed to open donation page: {ex.Message}", ex);
+        }
+    }
+
+    #endregion
+}

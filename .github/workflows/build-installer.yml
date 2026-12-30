@@ -64,9 +64,9 @@ jobs:
             $version = $env:GITHUB_REF_NAME.Substring(1)
           }
           $msbuild = ./extras/Resolve-MSBuild.ps1
-          $arguments = @('Version.props', '-target:ValidateWinOptimizerVersion',
-            '-getProperty:WinOptimizerVersion', '-verbosity:quiet', '-nologo')
-          if ($version) { $arguments += "-property:WinOptimizerVersion=$version" }
+          $arguments = @('Version.props', '-target:ValidateDeskMoleVersion',
+            '-getProperty:DeskMoleVersion', '-verbosity:quiet', '-nologo')
+          if ($version) { $arguments += "-property:DeskMoleVersion=$version" }
           $resolved = & $msbuild @arguments
           if ($LASTEXITCODE -ne 0) { throw 'Package version resolution failed.' }
           "version=$(($resolved -join '').Trim())" >> $env:GITHUB_OUTPUT
@@ -83,12 +83,12 @@ jobs:
           PACKAGE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           ./build.ps1 -Configuration Release -Platform x86 -Version $env:PACKAGE_VERSION
-          $executable = [IO.File]::OpenRead((Join-Path $PWD 'build/x86/win-optimizer.exe'))
+          $executable = [IO.File]::OpenRead((Join-Path $PWD 'build/x86/DeskMole.exe'))
           try {
             $reader = [Reflection.PortableExecutable.PEReader]::new($executable, [Reflection.PortableExecutable.PEStreamOptions]::LeaveOpen)
             try {
               if ($reader.PEHeaders.CoffHeader.Machine -ne [Reflection.PortableExecutable.Machine]::I386) {
-                throw 'Expected an x86 executable at build/x86/win-optimizer.exe.'
+                throw 'Expected an x86 executable at build/x86/DeskMole.exe.'
               }
             } finally { $reader.Dispose() }
           } finally { $executable.Dispose() }
@@ -112,8 +112,8 @@ jobs:
       - name: Upload installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: win-optimizer-windows-x64-v${{ steps.version.outputs.version }}
-          path: build/installers/win-optimizer.Installer.exe
+          name: DeskMole-windows-x64-v${{ steps.version.outputs.version }}
+          path: build/installers/DeskMole.Installer.exe
           if-no-files-found: error
           overwrite: true
           compression-level: 0
@@ -122,8 +122,8 @@ jobs:
       - name: Upload matching debug symbols
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: win-optimizer-symbols-windows-x64-v${{ steps.version.outputs.version }}
-          path: build/symbols/win-optimizer-v${{ steps.version.outputs.version }}-win-x64.zip
+          name: DeskMole-symbols-windows-x64-v${{ steps.version.outputs.version }}
+          path: build/symbols/DeskMole-v${{ steps.version.outputs.version }}-win-x64.zip
           if-no-files-found: error
           overwrite: true
           compression-level: 0
@@ -133,7 +133,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: win-optimizer-validation-v${{ steps.version.outputs.version || 'unresolved' }}
+          name: DeskMole-validation-v${{ steps.version.outputs.version || 'unresolved' }}
           path: |
             build/test-results/**/*.trx
             build/logs/**

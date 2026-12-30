@@ -5,19 +5,19 @@
     <CsWinRTWindowsMetadata>sdk</CsWinRTWindowsMetadata>
     <!-- Keep Windows projections and their WinRT runtime consistent across project references. -->
     <WindowsSdkPackageVersion>10.0.26100.48</WindowsSdkPackageVersion>
-    <WinOptimizerBuildRoot>$(MSBuildThisFileDirectory)build\</WinOptimizerBuildRoot>
-    <BaseIntermediateOutputPath>$(WinOptimizerBuildRoot)obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
-    <BaseOutputPath>$(WinOptimizerBuildRoot)projects\$(MSBuildProjectName)\</BaseOutputPath>
+    <DeskMoleBuildRoot>$(MSBuildThisFileDirectory)build\</DeskMoleBuildRoot>
+    <BaseIntermediateOutputPath>$(DeskMoleBuildRoot)obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(DeskMoleBuildRoot)projects\$(MSBuildProjectName)\</BaseOutputPath>
     <!-- Ignore generated files left by earlier builds inside source folders. -->
     <DefaultItemExcludes>$(DefaultItemExcludes);**/obj/**;**/bin/**</DefaultItemExcludes>
   </PropertyGroup>
   <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('Tests'))">
-    <BaseOutputPath>$(WinOptimizerBuildRoot)tests\$(MSBuildProjectName)\</BaseOutputPath>
+    <BaseOutputPath>$(DeskMoleBuildRoot)tests\$(MSBuildProjectName)\</BaseOutputPath>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'WinOptimizer.UI'">
-    <OutputPath>$(WinOptimizerBuildRoot)</OutputPath>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'DeskMole.UI'">
+    <OutputPath>$(DeskMoleBuildRoot)</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
-    <PublishDir>$(WinOptimizerBuildRoot)publish\</PublishDir>
+    <PublishDir>$(DeskMoleBuildRoot)publish\</PublishDir>
   </PropertyGroup>
 </Project>

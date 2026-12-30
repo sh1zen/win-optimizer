@@ -8,7 +8,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-if (-not $InstallerPath) { $InstallerPath = Join-Path $repoRoot 'build/installers/win-optimizer.Installer.exe' }
+if (-not $InstallerPath) { $InstallerPath = Join-Path $repoRoot 'build/installers/DeskMole.Installer.exe' }
 if (-not $PublishDirectory) { $PublishDirectory = Join-Path $repoRoot 'build/publish' }
 . (Join-Path $PSScriptRoot 'InstallerSandbox.ps1')
 if (-not (Test-InstallerTestEnvironment $PSScriptRoot -GitHubHostedRunner:$GitHubHostedRunner)) {
@@ -19,7 +19,7 @@ $InstallerPath = (Resolve-Path -LiteralPath $InstallerPath).Path
 $PublishDirectory = (Resolve-Path -LiteralPath $PublishDirectory).Path.TrimEnd('\')
 
 # Validate required distribution files before comparing the installed payload byte for byte.
-foreach ($required in @('win-optimizer.exe', 'win-optimizer.dll', 'win-optimizer.pri',
+foreach ($required in @('DeskMole.exe', 'DeskMole.dll', 'DeskMole.pri',
         'coreclr.dll', 'Microsoft.UI.Xaml.dll', 'LICENSE', 'THIRD-PARTY-NOTICES.txt')) {
     if (-not (Test-Path -LiteralPath (Join-Path $PublishDirectory $required) -PathType Leaf)) {
         throw "Required published file is missing: $required"
@@ -45,14 +45,14 @@ function Assert-ArtifactVersion {
 }
 
 # Read the compiled entry assembly rather than recomputing the date after packaging.
-$appMetadata = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $PublishDirectory 'win-optimizer.dll'))
+$appMetadata = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $PublishDirectory 'DeskMole.dll'))
 $releaseVersion = $appMetadata.ProductVersion.Trim()
 if ($releaseVersion -cnotmatch '^[0-9]{2}\.[0-9]{2}\.[0-9]{2}$') {
     throw "The published application has an invalid version: $releaseVersion"
 }
 $null = [DateTime]::ParseExact("20$releaseVersion", 'yyyy.MM.dd', [Globalization.CultureInfo]::InvariantCulture)
-foreach ($artifactPath in @($InstallerPath, (Join-Path $PublishDirectory 'win-optimizer.exe'),
-        (Join-Path $PublishDirectory 'win-optimizer.dll'))) {
+foreach ($artifactPath in @($InstallerPath, (Join-Path $PublishDirectory 'DeskMole.exe'),
+        (Join-Path $PublishDirectory 'DeskMole.dll'))) {
     Assert-ArtifactVersion -Path $artifactPath -ExpectedVersion $releaseVersion
 }
 
@@ -89,7 +89,7 @@ try {
             throw "Unexpected file in the installed package: $relative"
         }
     }
-    foreach ($language in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'src/WinOptimizer.UI/Features/Common/Localization') -Filter '*.json') {
+    foreach ($language in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'src/DeskMole.UI/Features/Common/Localization') -Filter '*.json') {
         $installed = Join-Path $destination "Localization/$($language.Name)"
         if (-not (Test-Path -LiteralPath $installed) -or
             (Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath $language.FullName).Hash) {

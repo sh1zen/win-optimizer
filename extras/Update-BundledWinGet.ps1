@@ -18,8 +18,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$OutputDir = Join-Path $PSScriptRoot "..\src\WinOptimizer.Infrastructure\Features\SoftwareApps\Services\WinGet\winget-cli"
-$TempDir   = Join-Path ([System.IO.Path]::GetTempPath()) "win-optimizer-winget-update"
+$OutputDir = Join-Path $PSScriptRoot "..\src\DeskMole.Infrastructure\Features\SoftwareApps\Services\WinGet\winget-cli"
+$TempDir   = Join-Path ([System.IO.Path]::GetTempPath()) "DeskMole-winget-update"
 
 # Files we need from the extracted MSIX (excluding _app.dll VC++ Runtime variants,
 # which are only used inside the MSIX package context).
@@ -55,7 +55,7 @@ function Get-ReleaseInfo {
         $url = "https://api.github.com/repos/microsoft/winget-cli/releases/tags/$Version"
     }
     Write-Host "Fetching release info from $url ..."
-    return Invoke-RestMethod -Uri $url -Headers @{ 'User-Agent' = 'win-optimizer-Build' }
+    return Invoke-RestMethod -Uri $url -Headers @{ 'User-Agent' = 'DeskMole-Build' }
 }
 
 try {

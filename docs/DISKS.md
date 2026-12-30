@@ -54,12 +54,12 @@ Compare it with a folder digest from this tool.
    selected and the number shown out of the scan total. The selection stays
    active when you change folders or filters. Select **Recover selected** and
    choose an existing folder.
-4. Open the output folder from the result. WinOptimizer creates a new
+4. Open the output folder from the result. DeskMole creates a new
    `Recovered-…` folder, recreates known source folders and puts files with an
    unknown path in `_Unknown location`. Files with duplicate output names
    receive a numeric suffix.
 
-You can select a folder on the source volume. WinOptimizer reads the selected
+You can select a folder on the source volume. DeskMole reads the selected
 files into available memory before writing there. If the selection exceeds the
 memory budget, select fewer files or choose another volume. A different volume
 also protects other deleted files from being overwritten by the recovery.
@@ -85,7 +85,7 @@ It lists recognizable archives with unknown document types as ZIP. A PDF
 with incremental changes may be recovered at its first valid revision.
 
 Files found by signature appear as **Estimated** under **Unknown location**.
-WinOptimizer assigns a name from the starting cluster and the detected
+DeskMole assigns a name from the starting cluster and the detected
 extension. If the standard scan already has a complete entry for the same
 disk range, the results keep that entry with its original name. Restore
 checks the current allocation and verifies that the bytes match the scan.

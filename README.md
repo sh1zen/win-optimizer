@@ -1,6 +1,6 @@
-# win-optimizer for Windows 10 and 11
+# DeskMole for Windows 10 and 11
 
-win-optimizer is an open-source tool for Windows cleanup, optimization, and
+DeskMole is an open-source tool for Windows cleanup, optimization, and
 maintenance. Use it to free disk space, remove unwanted apps, change privacy
 and performance settings, and check Windows health.
 
@@ -9,11 +9,11 @@ to prepare supported changes in a draft. Use **TimeMachine** to browse saved
 snapshots, compare settings, and restore supported changes if necessary.
 Use the task icon in the title bar to check shared operation progress and output.
 
-## Download win-optimizer
+## Download DeskMole
 
-**[Download the latest Windows x64 installer](https://github.com/sh1zen/win-optimizer/releases/latest)**
+**[Download the latest Windows x64 installer](https://github.com/sh1zen/DeskMole/releases/latest)**
 
-![win-optimizer for Windows maintenance, with the Software & Apps inventory and Cleaner scan options](docs/images/win-optimizer.jpg)
+![DeskMole for Windows maintenance, with the Software & Apps inventory and Cleaner scan options](docs/images/DeskMole.jpg)
 
 ### System requirements
 
@@ -23,15 +23,15 @@ drivers. The installer includes the .NET and Windows App SDK runtimes.
 
 ### Install and open the app
 
-1. Open `win-optimizer.Installer.exe`.
+1. Open `DeskMole.Installer.exe`.
 2. Select **Regular** or **Portable**.
 3. Select the destination folder.
-4. Open `win-optimizer.exe` to see the Dashboard with hardware details, live CPU and memory usage, system drive capacity, and quick actions. Search from the title bar to see results over the current page.
+4. Open `DeskMole.exe` to see the Dashboard with hardware details, live CPU and memory usage, system drive capacity, and quick actions. Search from the title bar to see results over the current page.
 
 **Regular** adds Windows shortcuts and an uninstall entry. **Portable**
 installs the app in a folder you can move.
 
-Turn on **Start win-optimizer as administrator** under **Settings → General →
+Turn on **Start DeskMole as administrator** under **Settings → General →
 Info** to launch at sign-in. Select **Current Version** in the same section to
 check for updates. Manual checks show the result in a toast. The app verifies
 the installer against the SHA-256 digest published with its GitHub release
@@ -176,22 +176,22 @@ timeline. Use **Restore** to manage Windows restore points.
 
 ## Development
 
-- [Build, package, and release win-optimizer](docs/DEVELOPMENT.md)
+- [Build, package, and release DeskMole](docs/DEVELOPMENT.md)
 - [Run tests](tests/README.md)
 - [Read the architecture](ARCHITECTURE.md)
 - [Read the changelog](CHANGELOG.md)
 
 ## Support
 
-[Report a problem or request a feature](https://github.com/sh1zen/win-optimizer/issues).
+[Report a problem or request a feature](https://github.com/sh1zen/DeskMole/issues).
 To support development, select the heart icon in the title bar. You can also open
-**Settings → General → Support win-optimizer** or [donate through PayPal](https://www.paypal.com/donate/?hosted_button_id=8G8VR4APG9JRU).
+**Settings → General → Support DeskMole** or [donate through PayPal](https://www.paypal.com/donate/?hosted_button_id=8G8VR4APG9JRU).
 
-Microsoft Corporation owns the Windows trademark. win-optimizer is an independent
+Microsoft Corporation owns the Windows trademark. DeskMole is an independent
 project.
 
 ## License
 
-win-optimizer uses the [Apache License, Version 2.0 (Apache-2.0)](LICENSE).
+DeskMole uses the [Apache License, Version 2.0 (Apache-2.0)](LICENSE).
 Copyright © Andrea Frolli. The application folder contains the license and the
 [third-party notices](THIRD-PARTY-NOTICES.txt).

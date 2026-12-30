@@ -20,7 +20,7 @@ network, and optional-feature tools. See [Test mode](CONFIGURATION-RECOVERY.md#t
 On Windows 11, use **Customize > Taskbar > Show Widgets** to change the
 taskbar button for the signed-in user. If Windows rejects the change, select
 **Windows settings** in the message. Use **Widgets** under **Taskbar items**.
-Return to win-optimizer to see the current preference.
+Return to DeskMole to see the current preference.
 
 A Windows policy can hide the button even when the preference is on.
 
@@ -66,7 +66,7 @@ shows the first value the app successfully read on this PC next to its
 suggested value. The app keeps the original across reloads and restarts.
 The editor shows the live Windows value. Select a tuning control and confirm
 the change. The tool reports read errors and checks the value after a write.
-See the [network controls guide](../src/WinOptimizer.Infrastructure/Features/Optimize/README.md)
+See the [network controls guide](../src/DeskMole.Infrastructure/Features/Optimize/README.md)
 for the available settings, their limits, and restart requirements.
 
 #### Check network connections

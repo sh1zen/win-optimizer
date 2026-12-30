@@ -24,8 +24,8 @@ function Find-AppControl([string[]]$names) {
     throw "Timeout $names"
 }
 try {
-    if (Get-Process -Name win-optimizer -ErrorAction SilentlyContinue) {throw 'Already running'}
-    $app=Start-Process -FilePath "$root/build/win-optimizer.exe" -WorkingDirectory "$root/build" -PassThru
+    if (Get-Process -Name DeskMole -ErrorAction SilentlyContinue) {throw 'Already running'}
+    $app=Start-Process -FilePath "$root/build/DeskMole.exe" -WorkingDirectory "$root/build" -PassThru
     Write-CheckPoint "started $($app.Id)"
     $task=Find-AppControl @('Task Manager')
     Write-CheckPoint 'opening task manager'

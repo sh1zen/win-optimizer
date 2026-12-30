@@ -55,7 +55,7 @@ Compatible MSI models also offer 60%. **Resume charging** displays
 **Firmware-controlled** when the device manages the restart threshold.
 
 Support depends on the device, firmware, and drivers. See
-[battery support and firmware requirements](../src/WinOptimizer.Infrastructure/Features/Utilities/README.md).
+[battery support and firmware requirements](../src/DeskMole.Infrastructure/Features/Utilities/README.md).
 On a compatible Samsung Galaxy Book, use the battery protection controls in
 [Samsung Settings or Book Settings](https://www.samsung.com/us/support/troubleshoot/TSG10001493/).
 
@@ -63,10 +63,10 @@ On a compatible Samsung Galaxy Book, use the battery protection controls in
 
 Open **Autorun management** to see user, shared, and system startup entries.
 Select an entry and use its state switch to confirm a supported change. See
-[startup sources, permissions, and Microsoft Autorunsc](../src/WinOptimizer.Infrastructure/Features/Management/AUTORUNS.md).
+[startup sources, permissions, and Microsoft Autorunsc](../src/DeskMole.Infrastructure/Features/Management/AUTORUNS.md).
 
 To open the app at sign-in, see
-[Start win-optimizer at sign-in](GETTING-STARTED.md#start-win-optimizer-at-sign-in).
+[Start DeskMole at sign-in](GETTING-STARTED.md#start-DeskMole-at-sign-in).
 
 ## Task Manager
 
@@ -107,7 +107,7 @@ The list refreshes when you return to the tab or select another process while
 the tab is open. Windows permissions determine which processes you can
 inspect.
 
-See [process measurements and permissions](../src/WinOptimizer.Infrastructure/Features/Management/PROCESS-MONITOR.md)
+See [process measurements and permissions](../src/DeskMole.Infrastructure/Features/Management/PROCESS-MONITOR.md)
 for sort options, open-file queries, and network traffic.
 
 ## Diagnose and repair Windows
@@ -133,5 +133,5 @@ Run **Diagnose** again before starting another repair.
 Return to the overview to run **Diagnose** again or reopen the latest report.
 Repair and component cleanup require confirmation. Select the **Info** icon
 next to the page title for requirements, log locations, and Microsoft's repair guidance.
-See [Windows servicing operations](../src/WinOptimizer.Infrastructure/Features/Management/README.md)
+See [Windows servicing operations](../src/DeskMole.Infrastructure/Features/Management/README.md)
 for repair sources, restart restrictions, ResetBase, and cancellation.

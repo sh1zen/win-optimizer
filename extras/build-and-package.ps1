@@ -1,4 +1,4 @@
-# Builds, tests and packages win-optimizer, with optional certificate-store signing.
+# Builds, tests and packages DeskMole, with optional certificate-store signing.
 # See docs/DEVELOPMENT.md for build requirements, options, and examples.
 # Build ownership and ordering: ARCHITECTURE.md#build-configuration.
 [CmdletBinding()]
@@ -47,12 +47,12 @@ $InnoCompiler = (Resolve-Path -LiteralPath $InnoCompiler).Path
 $MSBuildPath = & (Join-Path $scriptRoot 'Resolve-MSBuild.ps1')
 $versionArguments = @(
     (Join-Path $solutionDir 'Version.props')
-    '-target:ValidateWinOptimizerVersion'
-    '-getProperty:WinOptimizerVersion'
+    '-target:ValidateDeskMoleVersion'
+    '-getProperty:DeskMoleVersion'
     '-verbosity:quiet'
     '-nologo'
 )
-if ($Version) { $versionArguments += "-property:WinOptimizerVersion=$Version" }
+if ($Version) { $versionArguments += "-property:DeskMoleVersion=$Version" }
 $resolvedVersion = & $MSBuildPath @versionArguments
 if ($LASTEXITCODE -ne 0) { throw 'Application version resolution failed. Use a valid date in YY.MM.DD format.' }
 $Version = ($resolvedVersion -join '').Trim()
@@ -217,7 +217,7 @@ function Set-ApplicationSignatures {
         [string]$SignToolPath
     )
 
-    $dependenciesPath = Join-Path $PublishDirectory 'win-optimizer.deps.json'
+    $dependenciesPath = Join-Path $PublishDirectory 'DeskMole.deps.json'
     $dependencies = Get-Content -LiteralPath $dependenciesPath -Raw | ConvertFrom-Json
     $runtimeTarget = $dependencies.runtimeTarget.name
     $runtimeLibraries = if ($runtimeTarget) { $dependencies.targets.$runtimeTarget }
@@ -231,11 +231,11 @@ function Set-ApplicationSignatures {
             foreach ($asset in $runtimeAssets.PSObject.Properties) { $asset.Name }
         }
     }
-    if ($assemblyNames -notcontains 'win-optimizer.dll' -or $assemblyNames -notcontains 'WinOptimizer.Infrastructure.dll') {
+    if ($assemblyNames -notcontains 'DeskMole.dll' -or $assemblyNames -notcontains 'DeskMole.Infrastructure.dll') {
         throw 'The published dependency manifest is missing required application assemblies.'
     }
-    $companionNames = (Get-ChildItem -LiteralPath $PublishDirectory -File -Filter 'win-optimizer-*.exe').Name
-    $fileNames = @('win-optimizer.exe') + @($companionNames) + @($assemblyNames)
+    $companionNames = (Get-ChildItem -LiteralPath $PublishDirectory -File -Filter 'DeskMole-*.exe').Name
+    $fileNames = @('DeskMole.exe') + @($companionNames) + @($assemblyNames)
 
     # Validate the complete set before modifying any of the published files.
     $files = foreach ($name in $fileNames | Where-Object { $_ } | Sort-Object -Unique) {
@@ -269,7 +269,7 @@ function Set-PayloadSignatures {
         [string]$SignToolPath
     )
 
-    $payloadSource = [regex]::Match($InnoContent, '(?m)^Source: "C:\\win-optimizer\\build\\publish\\\*"; Excludes: "([^"]*)";')
+    $payloadSource = [regex]::Match($InnoContent, '(?m)^Source: "C:\\DeskMole\\build\\publish\\\*"; Excludes: "([^"]*)";')
     if (-not $payloadSource.Success) { throw 'Could not read the installer payload exclusions for signing.' }
     $excludedPatterns = $payloadSource.Groups[1].Value -split ','
     $verifiedFiles = 0
@@ -292,7 +292,7 @@ function Set-PayloadSignatures {
 
 # MSBuild owns the publish payload; test outputs and local tools stay outside it.
 $publishOutputPath = [IO.Path]::GetFullPath((Join-Path $solutionDir 'build\publish'))
-$innoSetupScript = "$scriptRoot\win-optimizer.Installer.iss"
+$innoSetupScript = "$scriptRoot\DeskMole.Installer.iss"
 
 # Declare certificate variable at script scope so it's accessible throughout
 $certificate = $null
@@ -328,7 +328,7 @@ else {
 
 $signToolPath = if ($shouldSign) { Resolve-SignTool }
 
-Write-Host "Building win-optimizer v$Version..." -ForegroundColor Cyan
+Write-Host "Building DeskMole v$Version..." -ForegroundColor Cyan
 
 # Step 0: Update bundled WinGet CLI and VC++ Runtime DLLs
 Write-Host "Updating bundled WinGet and VC++ Runtime DLLs..." -ForegroundColor Green
@@ -345,7 +345,7 @@ Write-Host "Building solution..." -ForegroundColor Green
 # Step 3: Run tests
 if (-not $SkipTests) {
     Write-Host "Running tests..." -ForegroundColor Green
-    & "$scriptRoot\run-win-optimizer-tests.ps1" -UseExistingReleaseBuild -MSBuildPath $MSBuildPath
+    & "$scriptRoot\run-DeskMole-tests.ps1" -UseExistingReleaseBuild -MSBuildPath $MSBuildPath
     if ($LASTEXITCODE -ne 0) {
         Write-Host "Tests failed. Fix the failing tests before building the installer." -ForegroundColor Red
         exit 1
@@ -365,9 +365,9 @@ if (Test-Path -LiteralPath $publishOutputPath) {
     }
     [IO.Directory]::Delete($publishOutputPath, $true)
 }
-& $MSBuildPath (Join-Path $solutionDir 'src\WinOptimizer.UI\WinOptimizer.UI.csproj') `
+& $MSBuildPath (Join-Path $solutionDir 'src\DeskMole.UI\DeskMole.UI.csproj') `
     -target:Publish -property:Configuration=Release -property:Platform=x64 -property:NoBuild=true `
-    "-property:WinOptimizerVersion=$Version" `
+    "-property:DeskMoleVersion=$Version" `
     -verbosity:minimal -nologo
 if ($LASTEXITCODE -ne 0) { throw "Application publishing failed with exit code $LASTEXITCODE." }
 
@@ -377,7 +377,7 @@ if ($LASTEXITCODE -ne 0) { throw "Application publishing failed with exit code $
 # Step 4: Sign the application files or verify and sign the complete Store payload.
 $innoContent = Get-Content -LiteralPath $innoSetupScript -Raw
 if ($SignPackagePayload) {
-    $mainExecutable = Join-Path $publishOutputPath 'win-optimizer.exe'
+    $mainExecutable = Join-Path $publishOutputPath 'DeskMole.exe'
     if (-not (Test-Path -LiteralPath $mainExecutable -PathType Leaf)) { throw 'The published application executable is missing.' }
     Set-PayloadSignatures -PublishDirectory $publishOutputPath -InnoContent $innoContent -Certificate $certificate -SignToolPath $signToolPath
 }
@@ -394,19 +394,19 @@ Write-Host "Preparing InnoSetup script..." -ForegroundColor Green
 # Update version
 $innoContent = $innoContent -replace '#define MyAppVersion ".*"', "#define MyAppVersion `"$Version`""
 # Update AppVerName to include version in the installer header
-$innoContent = $innoContent -replace 'AppVerName=win-optimizer', "AppVerName=win-optimizer v$Version"
+$innoContent = $innoContent -replace 'AppVerName=DeskMole', "AppVerName=DeskMole v$Version"
 
 # Update paths
 $publishPath = $publishOutputPath.Replace("\", "\\")
 $outputPath = $OutputDir.Replace("\", "\\")
 $licensePath = "$solutionDir\LICENSE".Replace("\", "\\")
-$iconPath = "$solutionDir\src\WinOptimizer.UI\Assets\AppIcons\win-optimizer.ico".Replace("\", "\\")
+$iconPath = "$solutionDir\src\DeskMole.UI\Assets\AppIcons\DeskMole.ico".Replace("\", "\\")
 
-$innoContent = $innoContent -replace 'LicenseFile=C:\\win-optimizer\\LICENSE', "LicenseFile=$licensePath"
-$innoContent = $innoContent -replace 'OutputDir=C:\\win-optimizer\\build\\installers', "OutputDir=$outputPath"
-$innoContent = $innoContent -replace 'SetupIconFile=C:\\win-optimizer\\src\\WinOptimizer\.UI\\Assets\\AppIcons\\win-optimizer\.ico', "SetupIconFile=$iconPath"
-$innoContent = $innoContent -replace 'Source: "C:\\win-optimizer\\build\\publish\\', "Source: `"$publishPath\\"
-$innoContent = $innoContent -replace 'Source: "C:\\win-optimizer\\extras\\portable\.marker"', "Source: `"$scriptRoot\\portable.marker`""
+$innoContent = $innoContent -replace 'LicenseFile=C:\\DeskMole\\LICENSE', "LicenseFile=$licensePath"
+$innoContent = $innoContent -replace 'OutputDir=C:\\DeskMole\\build\\installers', "OutputDir=$outputPath"
+$innoContent = $innoContent -replace 'SetupIconFile=C:\\DeskMole\\src\\DeskMole\.UI\\Assets\\AppIcons\\DeskMole\.ico', "SetupIconFile=$iconPath"
+$innoContent = $innoContent -replace 'Source: "C:\\DeskMole\\build\\publish\\', "Source: `"$publishPath\\"
+$innoContent = $innoContent -replace 'Source: "C:\\DeskMole\\extras\\portable\.marker"', "Source: `"$scriptRoot\\portable.marker`""
 
 # Add uninstaller signing directives if code signing is enabled
 if ($shouldSign -and $certificate) {
@@ -450,7 +450,7 @@ try {
 }
 
 # Verify the final installer that Inno signed before reporting success.
-$installerPath = Join-Path $OutputDir 'win-optimizer.Installer.exe'
+$installerPath = Join-Path $OutputDir 'DeskMole.Installer.exe'
 if (-not (Test-Path -LiteralPath $installerPath -PathType Leaf)) {
     throw "Installer compiler completed without producing the expected file: $installerPath"
 }
