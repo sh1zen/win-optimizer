@@ -664,6 +664,8 @@ public sealed class DriversViewModelTests : IDisposable
             rows.ScrollIntoView(pendingRow, ScrollIntoViewAlignment.Leading);
             await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask);
             page.UpdateLayout();
+            var container = Assert.IsType<ListViewItem>(rows.ContainerFromItem(pendingRow));
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(container, () => Task.CompletedTask);
             AssertPendingMarker();
             Assert.True(_vm.CanDownload);
 
@@ -672,6 +674,7 @@ public sealed class DriversViewModelTests : IDisposable
                 var label = strings["Drivers_VerificationPending"];
                 var clock = Assert.Single(VisibleElements<FluentIcons.WinUI.FluentIcon>(rows),
                     icon => icon.Icon == FluentIcons.Common.Icon.Clock);
+                Assert.Same(Assert.Single(_vm.VisibleRows, row => row.IsVerificationPending), clock.DataContext);
                 Assert.Equal(label, ToolTipService.GetToolTip(clock));
                 Assert.Single(VisibleElements<Button>(rows), button => AutomationProperties.GetHelpText(button) == label);
                 Assert.DoesNotContain(VisibleElements<TextBlock>(rows), text => text.Text.Contains(label, StringComparison.Ordinal));
@@ -711,8 +714,13 @@ public sealed class DriversViewModelTests : IDisposable
             var details = Assert.IsType<StackPanel>(page.FindName("ScanDetailsPanel"));
             var driverMessage = Assert.IsType<TextBlock>(page.FindName("ScanDriversMessage"));
             var driverList = Assert.IsType<ItemsRepeater>(page.FindName("ScanDriverList"));
-            var toggleDetails = Assert.IsAssignableFrom<IToggleProvider>(
-                new ToggleButtonAutomationPeer(detailsButton).GetPattern(PatternInterface.Toggle));
+            void ToggleDetails()
+            {
+                Assert.True(detailsButton.IsLoaded);
+                Assert.True(detailsButton.IsEnabled);
+                var peer = FrameworkElementAutomationPeer.CreatePeerForElement(detailsButton);
+                Assert.IsAssignableFrom<IToggleProvider>(peer.GetPattern(PatternInterface.Toggle)).Toggle();
+            }
 
             Assert.Equal(Visibility.Collapsed, viewport.Visibility);
             var start = Assert.IsType<Button>(page.FindName("ScanButton"));
@@ -737,7 +745,8 @@ public sealed class DriversViewModelTests : IDisposable
             Assert.Equal(strings["Drivers_DetectingDevices"], title.Text);
             Assert.Single(activity.Items);
             Assert.Equal(Visibility.Collapsed, details.Visibility);
-            toggleDetails.Toggle();
+            await StartupUiCoordinator.RunAfterFirstRenderAsync(detailsButton, () => Task.CompletedTask);
+            ToggleDetails();
             Assert.Equal(Visibility.Visible, details.Visibility);
             Assert.Equal(strings["Drivers_Inventory"], driverMessage.Text);
 
@@ -757,7 +766,7 @@ public sealed class DriversViewModelTests : IDisposable
                 row => Assert.Equal(new("Wi-Fi adapter", "2.1.0"), row));
             Assert.Equal(Visibility.Collapsed, driverMessage.Visibility);
             _dialogs.Verify(dialogs => dialogs.ShowTaskOutputDialogAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>()), Times.Never);
-            toggleDetails.Toggle();
+            ToggleDetails();
             Assert.Equal(Visibility.Collapsed, details.Visibility);
             Assert.Equal(strings["Drivers_CheckingSourcesTitle"], title.Text);
             Assert.Collection(activity.Items.Cast<DriverScanActivity>(),
@@ -792,7 +801,8 @@ public sealed class DriversViewModelTests : IDisposable
             Assert.Equal(strings["Drivers_PreparingResults"], title.Text);
             Assert.True(_vm.ResultsMilestone.IsCurrent);
             Assert.Equal(Visibility.Collapsed, results.Visibility);
-            toggleDetails.Toggle();
+            ToggleDetails();
+            Assert.Equal(Visibility.Visible, details.Visibility);
             window.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(520, 800));
             await StartupUiCoordinator.RunAfterFirstRenderAsync(page, () => Task.CompletedTask);
             page.UpdateLayout();
