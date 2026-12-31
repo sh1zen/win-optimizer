@@ -21,6 +21,8 @@ Use a Windows 10 or Windows 11 PC that can run x64 apps. The main app requires
 administrator permissions. Some hardware tools require compatible firmware or
 drivers. The installer includes the .NET and Windows App SDK runtimes.
 
+[Why DeskMole requests administrator access and where it writes data](docs/ADMINISTRATOR-ACCESS.md)
+
 ### Install and open the app
 
 1. Open `DeskMole.Installer.exe`.
